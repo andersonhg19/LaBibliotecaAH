@@ -120,6 +120,10 @@ def test_sql_del_contrato():
     assert "SET estado='EN_CURSO', intentos=intentos+1, actualizado=now()" in s
     assert "WHERE estado='PENDIENTE'" in s and "ORDER BY prioridad, creado FOR UPDATE SKIP LOCKED LIMIT 1" in s
     assert s.endswith("RETURNING *")
+    # (auditoría 2026-12) espera creciente: lo que ya falló espera 60 s × intentos; lo nuevo (sin error) no espera
+    assert "AND (error IS NULL OR actualizado <= now() - make_interval(secs => 60 * intentos))" in s
+    assert R.SQL_TOMAR_HASTA.count("make_interval(secs => 60 * intentos)") == 1
+    assert R.SQL_HECHO.endswith("AND estado='EN_CURSO'") and R.SQL_FALLO.endswith("AND estado='EN_CURSO'")
     assert "EN_CURSO" in R.SQL_REINICIAR_ATASCADOS and "PENDIENTE" in R.SQL_REINICIAR_ATASCADOS
     assert "ON CONFLICT (archivo_id, voz_id, capitulo)" in R.SQL_AUDIO_UPSERT
 

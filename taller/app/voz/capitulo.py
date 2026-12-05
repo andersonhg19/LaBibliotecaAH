@@ -724,11 +724,22 @@ async def _sintetizar_y_ensamblar(
             "hz": ENVOLVENTE_HZ,
             "v": await asyncio.to_thread(audio.envolvente, ruta_pcm, ENVOLVENTE_HZ),
         }
-        m4a = dir_audio / f"{base}.m4a"
-        await asyncio.to_thread(
-            audio.codificar_1x_y_2x, ruta_pcm, m4a, dir_audio / f"{base}-2x.m4a", ganancia, duracion
-        )
-    _escribir_atomico(dir_audio / f"{base}.tiempos.json", json.dumps(tiempos, ensure_ascii=False))
+        # (auditoría 2026-12) 1x, 2x y tiempos se preparan con nombre temporal y se publican seguidos: al
+        # regenerar un capítulo que ya sonaba, antes se servía durante segundos el audio nuevo con los tiempos
+        # viejos (el resaltado iba desfasado). Si algo falla, los temporales se borran.
+        marca = uuid.uuid4().hex[:8]
+        nuevo_1x = dir_audio / f"{base}.{marca}.tmp.m4a"
+        nuevo_2x = dir_audio / f"{base}-2x.{marca}.tmp.m4a"
+        nuevos_tiempos = dir_audio / f"{base}.tiempos.json.{marca}.tmp"
+        try:
+            await asyncio.to_thread(audio.codificar_1x_y_2x, ruta_pcm, nuevo_1x, nuevo_2x, ganancia, duracion)
+            nuevos_tiempos.write_text(json.dumps(tiempos, ensure_ascii=False), encoding="utf-8")
+            os.replace(nuevo_1x, dir_audio / f"{base}.m4a")
+            os.replace(nuevo_2x, dir_audio / f"{base}-2x.m4a")
+            os.replace(nuevos_tiempos, dir_audio / f"{base}.tiempos.json")
+        finally:
+            for resto in (nuevo_1x, nuevo_2x, nuevos_tiempos):
+                resto.unlink(missing_ok=True)
     if manifiesto.partes:
         manifiesto.escribir(tiempos["frases"], completo=True, duracion=duracion)
     if seguir is not None and not seguir():

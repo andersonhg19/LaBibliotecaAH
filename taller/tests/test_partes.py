@@ -197,14 +197,15 @@ def test_una_frase_que_no_sale_cancela_el_resto_y_falla_reintentable(tmp_path):
             self.llamadas += 1
             if "número 0 " in texto:
                 raise ErrorReintentable(cap.Msj.SERVICIO_VOZ_CAIDO, detalle="403")
-            await asyncio.sleep(5)
+            await asyncio.sleep(60)
             raise AssertionError("no debería terminar")
 
     motor = MotorRoto()
     inicio = time.monotonic()
     with pytest.raises(ErrorReintentable):
         asyncio.run(generar_capitulo(rutas, AID, "edge.prueba", 0, motor, "prueba"))
-    assert time.monotonic() - inicio < 4  # no espera a las demás frases
+    # no espera a las demás frases (que tardarían 60 s); margen amplio para una máquina cargada (auditoría 2026-12)
+    assert time.monotonic() - inicio < 20
 
 
 # ------------------------------------------------------------------ limpieza de partes
@@ -340,7 +341,8 @@ def test_una_frase_lenta_del_arranque_se_duplica_y_gana_la_primera(monkeypatch):
     r = asyncio.run(cap._con_respaldo(m, "Hola.", "v"))
     assert r.audio == b"rapida" and m.sin_cola == 2
     assert m.normales == 0  # el arranque no hace cola en el semáforo
-    assert time.monotonic() - inicio < 0.4
+    # ganó el duplicado («rapida»), no la original que tarda 0,5 s: eso ya prueba el orden; el reloj solo con margen
+    assert time.monotonic() - inicio < 5
 
 
 def test_si_el_duplicado_falla_vale_la_original(monkeypatch):

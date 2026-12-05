@@ -67,7 +67,41 @@ def test_tomar_respeta_orden_tipo_e_intentos(con):
     repo.marcar_fallo(c, "sin arreglo", definitivo=True)
     estados = dict(con.execute("SELECT id, estado FROM bah_lib_trabajo").fetchall())
     assert estados[a] == "PENDIENTE" and estados[b] == "HECHO" and estados[c] == "ERROR"
+    # (auditoría 2026-12) el que falló no se retoma al instante: espera 60 s × intentos desde el fallo
+    assert repo.tomar(["CONVERTIR"]) is None
+    con.execute("UPDATE bah_lib_trabajo SET actualizado = now() - interval '61 s' WHERE id=%s", (a,))
     assert repo.tomar(["CONVERTIR"])["intentos"] == 2
+    repo.cerrar()
+
+
+def test_espera_creciente_entre_reintentos(con):
+    """Un corte de internet no agota los 3 intentos en un minuto: tras el 2.º fallo espera 120 s, y mientras tanto
+    los trabajos nuevos (sin error) siguen saliendo."""
+    fallido = insertar(con, prioridad=10)
+    repo = RepositorioPg(URL)
+    for _ in range(2):
+        con.execute("UPDATE bah_lib_trabajo SET actualizado = now() - interval '10 min' WHERE id=%s", (fallido,))
+        assert repo.tomar(["CONVERTIR"])["id"] == fallido
+        repo.marcar_fallo(fallido, "sin red", definitivo=False)
+    nuevo = insertar(con)
+    assert repo.tomar(["CONVERTIR"])["id"] == nuevo  # el fallido (más prioritario) espera; el nuevo no
+    con.execute("UPDATE bah_lib_trabajo SET actualizado = now() - interval '119 s' WHERE id=%s", (fallido,))
+    assert repo.tomar(["CONVERTIR"]) is None  # 2 intentos → 120 s
+    con.execute("UPDATE bah_lib_trabajo SET actualizado = now() - interval '121 s' WHERE id=%s", (fallido,))
+    assert repo.tomar(["CONVERTIR"])["intentos"] == 3
+    repo.cerrar()
+
+
+def test_hecho_y_fallo_solo_si_sigue_en_curso(con):
+    """Un hilo colgado cuyo trabajo ya se reabrió no pisa el estado al terminar."""
+    t = insertar(con)
+    repo = RepositorioPg(URL)
+    assert repo.tomar(["CONVERTIR"])["id"] == t
+    con.execute("UPDATE bah_lib_trabajo SET estado='PENDIENTE' WHERE id=%s", (t,))  # lo reabrió el barrendero
+    repo.marcar_hecho(t)
+    repo.marcar_fallo(t, "tarde", definitivo=True)
+    estado, error = con.execute("SELECT estado, error FROM bah_lib_trabajo WHERE id=%s", (t,)).fetchone()
+    assert estado == "PENDIENTE" and error is None
     repo.cerrar()
 
 

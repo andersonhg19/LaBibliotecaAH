@@ -8,7 +8,7 @@ import random
 import threading
 import weakref
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
 
 from ..dominio.mensajes import Msj
 from ..dominio.modelo import ErrorDefinitivo, ErrorReintentable
@@ -68,8 +68,17 @@ class EdgeTts:
     nombre = "edge"
     version = "edge-tts-7/48k-mono-mp3/v1"
 
+    # (auditoría 2026-12) Tope por intento: una conexión que se queda abierta sin mandar nada colgaba el hilo de voz
+    # para siempre (el latido seguía y el barrendero nunca lo reabría). Una frase tarda pocos segundos.
+    TIEMPO_POR_INTENTO_SEG = 60.0
+
     def __init__(
-        self, concurrencia: int = 4, reintentos: int = 5, pausa_base: float = 1.5, reintentos_sin_audio: int = 3
+        self,
+        concurrencia: int = 4,
+        reintentos: int = 5,
+        pausa_base: float = 1.5,
+        reintentos_sin_audio: int = 3,
+        tiempo_por_intento: float = TIEMPO_POR_INTENTO_SEG,
     ):
         # un semáforo por bucle de eventos: cada trabajo corre su propio asyncio.run y puede haber varios hilos de
         # voz a la vez (QA DA-19); compartir uno entre bucles daría "bound to a different event loop"
@@ -82,6 +91,7 @@ class EdgeTts:
         self.pausa_base = pausa_base
         # «sin audio» y «truncado» suelen ser del texto, no del servicio: menos intentos (V-17)
         self.reintentos_sin_audio = max(1, min(reintentos_sin_audio, reintentos))
+        self.tiempo_por_intento = tiempo_por_intento
 
     def fijar_concurrencia(self, n: int) -> None:
         """Tope de síntesis simultáneas SOLO para el bucle de eventos actual (un trabajo): el capítulo que alguien
@@ -117,13 +127,17 @@ class EdgeTts:
                 com = edge_tts.Communicate(texto, voz, boundary="WordBoundary")
                 audio = bytearray()
                 palabras: list[tuple[str, float, float]] = []
-                async for trozo in com.stream():
-                    tipo = trozo.get("type")
-                    if tipo == "audio":
-                        audio.extend(trozo["data"])
-                    elif tipo == "WordBoundary":
-                        t0 = trozo["offset"] / 1e7
-                        palabras.append((trozo["text"], t0, t0 + trozo["duration"] / 1e7))
+
+                async def recibir(com: Any = com, audio: bytearray = audio, palabras: list[Any] = palabras) -> None:
+                    async for trozo in com.stream():
+                        tipo = trozo.get("type")
+                        if tipo == "audio":
+                            audio.extend(trozo["data"])
+                        elif tipo == "WordBoundary":
+                            t0 = trozo["offset"] / 1e7
+                            palabras.append((trozo["text"], t0, t0 + trozo["duration"] / 1e7))
+
+                await asyncio.wait_for(recibir(), timeout=self.tiempo_por_intento)
                 if not audio:
                     raise _SinAudio("edge-tts no devolvió audio")
                 if audio_truncado(len(audio), palabras):

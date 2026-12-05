@@ -13,9 +13,14 @@ log = logging.getLogger(__name__)
 
 # SQL del contrato, con UNA diferencia documentada: el filtro `AND tipo = ANY(%(tipos)s)` para que el
 # trabajador de voz y el de conversión no se bloqueen entre sí (cada hilo toma solo sus tipos).
+# (auditoría 2026-12) Espera creciente entre reintentos: un trabajo que YA falló (tiene `error`) no se vuelve a tomar
+# hasta que pasen ESPERA_REINTENTO_SEG × intentos desde el fallo. Sin esto, un corte de internet agotaba los 3
+# intentos en un minuto y dejaba las precargas en ERROR definitivo. Los trabajos nuevos (sin error) salen al momento.
+ESPERA_REINTENTO_SEG = 60
 SQL_TOMAR = (
     "UPDATE bah_lib_trabajo SET estado='EN_CURSO', intentos=intentos+1, actualizado=now() "
     "WHERE id = (SELECT id FROM bah_lib_trabajo WHERE estado='PENDIENTE' AND tipo = ANY(%(tipos)s) "
+    f"AND (error IS NULL OR actualizado <= now() - make_interval(secs => {ESPERA_REINTENTO_SEG} * intentos)) "
     "ORDER BY prioridad, creado FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *"
 )
 # (v1.5) Igual, pero solo hasta una prioridad: el hilo de voz reservado al capítulo que alguien está escuchando
@@ -38,8 +43,15 @@ SQL_REINICIAR_ATASCADOS = (
     "AND au.capitulo=(r.payload->>'capitulo')::int AND au.estado='GENERANDO' RETURNING 1) "
     "SELECT count(*) AS n FROM r"
 )
-SQL_HECHO = "UPDATE bah_lib_trabajo SET estado='HECHO', error=NULL, actualizado=now() WHERE id=%(id)s"
-SQL_FALLO = "UPDATE bah_lib_trabajo SET estado=%(estado)s, error=%(error)s, actualizado=now() WHERE id=%(id)s"
+# Solo si el trabajo sigue EN_CURSO: un hilo que se quedó colgado y cuyo trabajo ya reabrió el barrendero (y quizá
+# tomó otro hilo) no pisa al terminar el estado de quien lo lleva ahora.
+SQL_HECHO = (
+    "UPDATE bah_lib_trabajo SET estado='HECHO', error=NULL, actualizado=now() WHERE id=%(id)s AND estado='EN_CURSO'"
+)
+SQL_FALLO = (
+    "UPDATE bah_lib_trabajo SET estado=%(estado)s, error=%(error)s, actualizado=now() "
+    "WHERE id=%(id)s AND estado='EN_CURSO'"
+)
 SQL_LATIDO = "UPDATE bah_lib_trabajo SET actualizado=now() WHERE id=%(id)s AND estado='EN_CURSO'"
 
 SQL_ARCHIVO_PROCESANDO = (

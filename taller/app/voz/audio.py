@@ -130,12 +130,12 @@ def codificar_m4a(
     """PCM → AAC-LC mono 48 kbps en .m4a con moov al principio (faststart). Escritura atómica."""
     tmp = _temporal(salida)
     filtro = filtro_volumen(ganancia_db, techo_db)
-    _ejecutar(
+    _codificar_a(
         ["ffmpeg", "-v", "error", "-nostdin", "-y", *_entrada_pcm(ruta_pcm)]
         + (["-af", f"{filtro},{A_S16}"] if filtro else [])
-        + _salida_aac(tmp)
+        + _salida_aac(tmp),
+        [(tmp, salida)],
     )
-    os.replace(tmp, salida)
 
 
 def _codificar_2x(ruta_pcm: Path, salida: Path, ganancia_db: float | None, techo_db: float) -> None:
@@ -145,8 +145,10 @@ def _codificar_2x(ruta_pcm: Path, salida: Path, ganancia_db: float | None, techo
     cadena = (filtro + "," if filtro else "") + "atempo=2.0"
     if filtro:
         cadena += "," + str(filtro_volumen(COMPENSACION_2X_DB, techo_db)) + "," + A_S16
-    _ejecutar(["ffmpeg", "-v", "error", "-nostdin", "-y", *_entrada_pcm(ruta_pcm), "-af", cadena, *_salida_aac(tmp)])
-    os.replace(tmp, salida)
+    _codificar_a(
+        ["ffmpeg", "-v", "error", "-nostdin", "-y", *_entrada_pcm(ruta_pcm), "-af", cadena, *_salida_aac(tmp)],
+        [(tmp, salida)],
+    )
 
 
 def codificar_1x_y_2x(
@@ -294,16 +296,15 @@ def _codificar_1x_y_2x(ruta_pcm: Path, salida_1x: Path, salida_2x: Path, gananci
     filtro_2x = filtro_volumen(COMPENSACION_2X_DB) if filtro else None
     cadena = (filtro + "," if filtro else "") + "asplit=2[a0][b];[b]atempo=2.0" + ("," + filtro_2x if filtro_2x else "")
     cadena += "[c0];[a0]" + (A_S16 if filtro else "anull") + "[a];[c0]" + (A_S16 if filtro else "anull") + "[c]"
-    _ejecutar(
+    _codificar_a(
         [
             *("ffmpeg", "-v", "error", "-nostdin", "-y", *_entrada_pcm(ruta_pcm)),
             *("-filter_complex", "[0:a]" + cadena),
             *("-map", "[a]", *_salida_aac(tmp1)),
             *("-map", "[c]", *_salida_aac(tmp2)),
-        ]
+        ],
+        [(tmp1, salida_1x), (tmp2, salida_2x)],
     )
-    os.replace(tmp1, salida_1x)
-    os.replace(tmp2, salida_2x)
 
 
 _LUFS = re.compile(r"I:\s+(-?[\d.]+|-inf) LUFS")
@@ -389,6 +390,18 @@ def envolvente(ruta_pcm: Path, hz: int = 10, paso: int = 4) -> list[int]:
 def _temporal(salida: Path) -> Path:
     """Nombre temporal único: dos hilos de voz pueden generar a la vez el mismo capítulo."""
     return salida.with_name(f"{salida.stem}.{uuid.uuid4().hex[:8]}.tmp.m4a")
+
+
+def _codificar_a(args: list[str], pares: list[tuple[Path, Path]]) -> None:
+    """Ejecuta ffmpeg y publica cada (temporal, destino) con os.replace. (Auditoría 2026-12) Si ffmpeg falla o se
+    agota el tiempo, los temporales se borran: antes quedaban `*.tmp.m4a` sueltos junto al audio para siempre."""
+    try:
+        _ejecutar(args)
+        for tmp, destino in pares:
+            os.replace(tmp, destino)
+    finally:
+        for tmp, _ in pares:
+            tmp.unlink(missing_ok=True)
 
 
 def variante_2x(entrada: Path, salida: Path) -> None:

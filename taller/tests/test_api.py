@@ -60,3 +60,32 @@ def test_arranque_con_trabajadores_y_bd_caida_no_tumba_el_servicio(tmp_path, mon
         ]
         assert all(t["vivo"] for t in cuerpo["trabajadores"])
     assert generadas == [tmp_path / "muestras"]
+
+
+def test_auditoria_sin_documentacion_publica(tmp_path):
+    """(Auditoría 2026-12) El taller es interno: no publica /docs, /redoc ni /openapi.json."""
+    with TestClient(crear_app(ajustes(tmp_path))) as c:
+        assert c.get("/docs").status_code == 404
+        assert c.get("/redoc").status_code == 404
+        assert c.get("/openapi.json").status_code == 404
+
+
+def test_auditoria_salud_503_si_un_trabajador_murio(tmp_path):
+    """(Auditoría 2026-12) Un trabajador muerto deja el taller «no sano» para el healthcheck y el vigía."""
+
+    class Muerto:
+        name = "voz"
+        procesados = 3
+        ultimo_error = "boom"
+
+        def is_alive(self):
+            return False
+
+    app = crear_app(ajustes(tmp_path))
+    with TestClient(app) as c:
+        app.state.taller.trabajadores = [Muerto()]
+        r = c.get("/salud")
+        assert r.status_code == 503
+        assert r.json()["estado"] == "trabajadores-caidos"
+        assert r.json()["trabajadores"][0] == {"nombre": "voz", "vivo": False, "procesados": 3, "ultimoError": "boom"}
+        app.state.taller.trabajadores = []

@@ -18,9 +18,11 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 
 from .. import __version__
 from ..cola.repositorio import Repositorio, RepositorioPg
+from ..cola.restos import barrer_restos
 from ..cola.trabajador import (
     Barrendero,
     ManejadorConvertir,
@@ -63,6 +65,7 @@ class Taller:
         if not a.trabajadores:
             log.warning("Trabajadores desactivados (TALLER_TRABAJADORES=false)")
             return
+        barrer_restos(self.rutas)  # (auditoría 2026-12) temporales de un proceso anterior que murió a medias
         conversion = ManejadorConvertir(
             self.rutas, a.aislar_conversion, a.memoria_conversion_mb, a.tiempo_conversion_seg
         )
@@ -125,13 +128,24 @@ def crear_app(ajustes: Ajustes) -> FastAPI:
         yield
         taller.detener()
 
-    app = FastAPI(title="Taller de La Biblioteca AH", version=__version__, lifespan=ciclo_de_vida)
+    # (auditoría 2026-12) sin /docs, /redoc ni /openapi.json: el taller es interno y no tiene por qué describirse
+    app = FastAPI(
+        title="Taller de La Biblioteca AH",
+        version=__version__,
+        lifespan=ciclo_de_vida,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
     app.state.taller = taller
 
-    @app.get("/salud")
-    def salud() -> dict[str, Any]:
-        return {
-            "estado": "ok",
+    @app.get("/salud", response_model=None)
+    def salud() -> dict[str, Any] | JSONResponse:
+        # (auditoría 2026-12) si un trabajador arrancado murió (y no es que se esté parando), el taller no está
+        # sano: 503, para que el healthcheck de Docker y el vigía lo vean. Antes respondía «ok» siempre.
+        muertos = [t.name for t in taller.trabajadores if not t.is_alive()] if not taller.parar.is_set() else []
+        cuerpo: dict[str, Any] = {
+            "estado": "ok" if not muertos else "trabajadores-caidos",
             "version": __version__,
             "datos": {"ruta": str(taller.rutas.raiz), "disponible": taller.rutas.raiz.is_dir()},
             "trabajadores": [
@@ -139,6 +153,9 @@ def crear_app(ajustes: Ajustes) -> FastAPI:
                 for t in taller.trabajadores
             ],
         }
+        if muertos:
+            return JSONResponse(cuerpo, status_code=503)
+        return cuerpo
 
     @app.get("/voces")
     def voces() -> list[dict[str, Any]]:

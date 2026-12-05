@@ -199,7 +199,7 @@ class ManejadorVoz(Manejador):
             raise ErrorDefinitivo(Msj.VOZ_DESCONOCIDA, voz=voz_id) from e
 
         def sigue_existiendo() -> bool:
-            return self.rutas.normalizados(archivo_id).is_dir()
+            return normalizado_presente(self.rutas, archivo_id)
 
         # (B17) Regenerar un capítulo ya LISTO (cambió el diccionario de pronunciación): el estado sigue LISTO y el
         # audio viejo sonando mientras se genera el nuevo, sin partes; los m4a y tiempos se sustituyen de forma
@@ -269,6 +269,15 @@ class ManejadorVoz(Manejador):
                 "ERROR" if definitivo else "PENDIENTE",
                 error=mensaje,
             )
+
+
+def normalizado_presente(rutas: Rutas, archivo_id: str) -> bool:
+    """¿Sigue el libro convertido? (Auditoría 2026-12) Una reconversión publica con dos `os.replace` seguidos
+    (`destino` → `destino.viejo` y luego el nuevo → `destino`): justo entre los dos la carpeta no existe, y la voz
+    que lo comprobaba en ese instante se daba por retirada y borraba el audio del capítulo. Mientras exista
+    `.viejo`, el libro sigue ahí."""
+    carpeta = rutas.normalizados(archivo_id)
+    return carpeta.is_dir() or carpeta.with_name(carpeta.name + ".viejo").is_dir()
 
 
 def mensaje_de(e: BaseException, manejador: Manejador) -> str:
