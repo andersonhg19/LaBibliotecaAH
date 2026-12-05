@@ -3,7 +3,7 @@
 Biblioteca personal de libros y audiolibros (Anderson y Samy). Servicio web en Docker en el servidor de casa,
 usado desde Safari (iPhone), Chrome (Android) y el PC por Tailscale.
 
-Versión en producción: **0.5.0** (Leyendo manda, libros sin conexión, diario y reproductor blindado).
+Versión en producción: **0.5.1** (Leyendo manda, libros sin conexión, diario y reproductor blindado).
 
 - Plan: `documentación/plan-maestro.md`
 - Contratos entre componentes: `documentación/contratos.md` (y `contratos-0.5.0.md`)
