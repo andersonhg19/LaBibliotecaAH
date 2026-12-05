@@ -201,7 +201,7 @@ function app(req) {
   return caches.match(req, { ignoreVary: true }).then(function (c) {
     if (c) return c
     return fetch(req).then(function (r) {
-      if (L.guardableComoApp(r, req.url)) guardarEn(CACHE_APP, req, r.clone())
+      if (L.guardableComoApp(r, req.url)) void guardarEn(CACHE_APP, req, r.clone())
       return r
     })
   })

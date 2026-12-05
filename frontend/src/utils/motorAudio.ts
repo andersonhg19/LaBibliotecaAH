@@ -1863,7 +1863,7 @@ export class MotorAudio {
     // Auditoría H09: en el primer capítulo con voz no hay anterior que sonar (los de antes están apartados de la
     // voz): se vuelve al principio de este, como en el capítulo 0, en vez de pedir uno que no tiene voz.
     if (ant < 0) return this.estado.fase === 'error' ? this.reintentar() : this.buscar(0)
-    this.cargar(ant, 0, this.seguirSonando())
+    void this.cargar(ant, 0, this.seguirSonando())
   }
 
   irACapitulo(capitulo: number, reproducir = true, via: ViaCambio = 'hoja') {

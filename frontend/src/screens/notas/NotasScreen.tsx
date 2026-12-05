@@ -119,7 +119,7 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
         primerFoco.current = false
         return
       }
-      cargar()
+      void cargar()
     })
     return () => quitar?.()
   }, [navigation, cargar])

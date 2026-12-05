@@ -399,7 +399,7 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
     const alSalir = () => {
       const p = ultimo.current
       if (!p) return
-      guardarProgresoLocal(p)
+      void guardarProgresoLocal(p)
       ultimoServidor.current = Date.now()
       guardarProgresoAlSalir(p)
     }

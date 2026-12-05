@@ -121,7 +121,7 @@ jobs:
           EXPO_PUBLIC_API_URL: https://casa.ejemplo.ts.net:7051
           EXPO_PUBLIC_MOCK: '0'
         run: |
-          npx expo export --platform web
+          ./node_modules/.bin/expo export --platform web
           test -f dist/foliate/view.js
           test -f dist/fuentes/Literata-Regular.ttf
           test -f dist/sw.js
