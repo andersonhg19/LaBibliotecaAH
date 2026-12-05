@@ -12,7 +12,10 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import java.util.List;
 import java.util.Map;
 
-/** Llamadas al taller (Python). Propaga el JWT y el X-Request-Id de la peticion en curso. */
+/**
+ * Llamadas al taller (Python). Propaga solo el X-Request-Id de la peticion en curso: (auditoria 2026-12) el JWT
+ * del usuario ya no se reenvia, el taller no autentica y no tiene por que ver la credencial de nadie.
+ */
 @Slf4j
 @Component
 public class TallerClient {
@@ -33,8 +36,6 @@ public class TallerClient {
 
     private void propagar(HttpHeaders cabeceras) {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes atributos) {
-            String jwt = atributos.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
-            if (jwt != null) cabeceras.set(HttpHeaders.AUTHORIZATION, jwt);
             String id = atributos.getRequest().getHeader("X-Request-Id");
             if (id != null) cabeceras.set("X-Request-Id", id);
         }

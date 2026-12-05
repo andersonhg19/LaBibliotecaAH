@@ -8,16 +8,11 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 public interface EstanteItemRepository extends JpaRepository<EstanteItem, EstanteItem.Clave> {
 
     List<EstanteItem> findByEstanteIdOrderByOrdenAsc(UUID estanteId);
-
-    Optional<EstanteItem> findByEstanteIdAndEjemplarId(UUID estanteId, UUID ejemplarId);
-
-    List<EstanteItem> findByEstanteIdAndEjemplarIdIn(UUID estanteId, Collection<UUID> ejemplarIds);
 
     /** Libros visibles del estante (sin los retirados, QA BI-01). */
     @Query("SELECT COUNT(i) FROM EstanteItem i, Ejemplar e WHERE e.id = i.ejemplarId "
@@ -55,7 +50,4 @@ public interface EstanteItemRepository extends JpaRepository<EstanteItem, Estant
             + "SELECT estante_id, :nuevo, orden, :quien FROM bah_lib_estante_item WHERE ejemplar_id = :deseo "
             + "ON CONFLICT DO NOTHING", nativeQuery = true)
     int heredarEstantes(@Param("deseo") UUID deseo, @Param("nuevo") UUID nuevo, @Param("quien") Long quien);
-
-    @Query("SELECT MAX(i.orden) FROM EstanteItem i WHERE i.estanteId = :estanteId")
-    Double maximoOrden(@Param("estanteId") UUID estanteId);
 }

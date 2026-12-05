@@ -24,6 +24,12 @@ import java.util.Map;
 public class VozServiceImpl implements VozService {
 
     static final Duration VIGENCIA = Duration.ofMinutes(10);
+    /**
+     * (auditoria 2026-12) Cuanto se recuerda que el taller fallo. Sin esto, con el taller colgado cada
+     * /audio/estado (que el reproductor sondea cada pocos segundos) esperaba en fila el timeout entero,
+     * porque getAll() es synchronized.
+     */
+    static final Duration VIGENCIA_DEL_RESPALDO = Duration.ofSeconds(60);
 
     static final List<VozDTO> CATALOGO_INICIAL = List.of(
             voz("edge.es-ES-AlvaroNeural", "Álvaro", "España", "M"),
@@ -61,14 +67,20 @@ public class VozServiceImpl implements VozService {
         try {
             List<Map<String, Object>> crudo = taller.voces();
             List<VozDTO> voces = crudo == null ? List.of() : crudo.stream().map(this::aVoz).toList();
-            if (voces.isEmpty()) return respaldo();
+            if (voces.isEmpty()) return recordarRespaldo(ahora);
             enCache = voces;
             cacheHasta = ahora.plus(VIGENCIA);
             return enCache;
         } catch (RuntimeException e) {
             log.warn("El taller no respondio el catalogo de voces ({}); se usa el catalogo inicial", e.getMessage());
-            return respaldo();
+            return recordarRespaldo(ahora);
         }
+    }
+
+    private List<VozDTO> recordarRespaldo(Instant ahora) {
+        enCache = respaldo();
+        cacheHasta = ahora.plus(VIGENCIA_DEL_RESPALDO);
+        return enCache;
     }
 
     private List<VozDTO> respaldo() {

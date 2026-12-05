@@ -112,6 +112,22 @@ class Mejoras040UnitariaTest {
         }
 
         @Test
+        @DisplayName("auditoria 2026-12: lo leido se reutiliza mientras el fichero no cambie; si cambia, se vuelve a leer")
+        void cacheDeLoLeido() throws Exception {
+            escribir("{\"version\":2,\"capitulos\":[{\"titulo\":\"Uno\",\"palabras\":150}]}");
+            assertThat(lector.capitulos(archivo)).hasSize(1);
+            assertThat(lector.capitulos(archivo)).hasSize(1);
+            Path ruta = datos.resolve("normalizados/" + archivo + "/estructura.json");
+            Files.writeString(ruta, "{\"version\":2,\"capitulos\":[{\"titulo\":\"Uno\",\"palabras\":150},"
+                    + "{\"titulo\":\"Dos\",\"palabras\":300}]}");
+            Files.setLastModifiedTime(ruta, java.nio.file.attribute.FileTime.fromMillis(
+                    Files.getLastModifiedTime(ruta).toMillis() + 2000));
+            assertThat(lector.capitulos(archivo)).extracting(CapituloDTO::getTitulo).containsExactly("Uno", "Dos");
+            Files.delete(ruta);
+            assertThat(lector.capitulos(archivo)).isEmpty();
+        }
+
+        @Test
         @DisplayName("capitulo v2: valores fuera de lista se ignoran; enVoz explicito manda sobre la region")
         void capitulo() throws Exception {
             JsonNode c = JSON.readTree("{\"titulo\":\"Notas\",\"palabras\":151,\"tipo\":\"notas\",\"region\":\"despues\","

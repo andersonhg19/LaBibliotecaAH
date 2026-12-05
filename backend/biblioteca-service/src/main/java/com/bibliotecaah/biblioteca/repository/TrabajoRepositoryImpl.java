@@ -3,6 +3,7 @@ package com.bibliotecaah.biblioteca.repository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
@@ -32,12 +33,19 @@ public class TrabajoRepositoryImpl implements TrabajoRepository {
     }
 
     @Override
+    @Transactional
     public boolean encolarVozSiFalta(UUID archivoId, String vozId, int capitulo, int prioridad) {
         return encolarVozSiFalta(archivoId, vozId, capitulo, prioridad, 0);
     }
 
     @Override
+    @Transactional
     public boolean encolarVozSiFalta(UUID archivoId, String vozId, int capitulo, int prioridad, int orden) {
+        /* (auditoria 2026-12) Contar y luego insertar no es atomico: dos sondeos de /audio/estado a la vez
+           encolaban el mismo capitulo dos veces. El candado de la transaccion pone en fila a los que piden
+           el MISMO capitulo de la misma voz; los demas no se esperan. */
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtext(?))", rs -> null,
+                "voz:" + archivoId + ":" + vozId + ":" + capitulo);
         /* Vivo = PENDIENTE, o EN_CURSO con latido en los ultimos 10 min. Un
            EN_CURSO o un GENERANDO sin latido es un trabajo que murio con el
            taller (QA DA-01): no cuenta y el capitulo se vuelve a encolar. Un
@@ -80,6 +88,7 @@ public class TrabajoRepositoryImpl implements TrabajoRepository {
     }
 
     @Override
+    @Transactional
     public void reintentarVoz(UUID archivoId, String vozId, int capitulo, int prioridad) {
         int filas = jdbc.update("UPDATE bah_lib_audio SET estado = 'PENDIENTE', error = NULL, actualizado = now() "
                 + "WHERE archivo_id = ? AND voz_id = ? AND capitulo = ? AND estado = 'ERROR'", archivoId, vozId, capitulo);

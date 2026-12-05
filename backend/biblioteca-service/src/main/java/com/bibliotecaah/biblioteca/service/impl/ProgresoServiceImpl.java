@@ -8,6 +8,7 @@ import com.bibliotecaah.biblioteca.enums.EstadoLectura;
 import com.bibliotecaah.biblioteca.enums.Message;
 import com.bibliotecaah.biblioteca.enums.ModoLectura;
 import com.bibliotecaah.biblioteca.mapper.BibliotecaMapper;
+import com.bibliotecaah.biblioteca.repository.Candados;
 import com.bibliotecaah.biblioteca.repository.EjemplarRepository;
 import com.bibliotecaah.biblioteca.repository.ProgresoRepository;
 import com.bibliotecaah.biblioteca.service.ProgresoService;
@@ -43,17 +44,19 @@ public class ProgresoServiceImpl implements ProgresoService {
     static final Duration TOLERANCIA = Duration.ofMinutes(2);
 
     private final Mensajes mensajes;
+    private final Candados candados;
     private final Clock reloj;
 
     @Autowired
     public ProgresoServiceImpl(ProgresoRepository progresos, EjemplarRepository ejemplares,
-                               BibliotecaMapper mapper, Mensajes mensajes) {
-        this(progresos, ejemplares, mapper, mensajes, Clock.systemUTC());
+                               BibliotecaMapper mapper, Mensajes mensajes, Candados candados) {
+        this(progresos, ejemplares, mapper, mensajes, candados, Clock.systemUTC());
     }
 
     ProgresoServiceImpl(ProgresoRepository progresos, EjemplarRepository ejemplares,
-                        BibliotecaMapper mapper, Mensajes mensajes, Clock reloj) {
+                        BibliotecaMapper mapper, Mensajes mensajes, Candados candados, Clock reloj) {
         this.reloj = reloj;
+        this.candados = candados;
         this.progresos = progresos;
         this.ejemplares = ejemplares;
         this.mapper = mapper;
@@ -76,6 +79,10 @@ public class ProgresoServiceImpl implements ProgresoService {
         Instant ahora = Instant.now(reloj);
         Instant cuando = momento(dto.getActualizadoEn(), ahora);
 
+        /* (auditoria 2026-12) Dos guardados a la vez del mismo libro (el latido y el cierre, o dos
+           dispositivos) se ponen en fila: el segundo lee lo que el primero ya confirmo. Sin el candado, el
+           primer progreso de un libro daba conflicto de clave y uno viejo podia pisar a uno mas nuevo. */
+        candados.tomar("progreso", yo, ejemplar.getId());
         Progreso p = progresos.findByUsuarioIdAndEjemplarId(yo, ejemplar.getId()).orElse(null);
         if (p != null && momento(p.getActualizadoEn(), ahora).isAfter(cuando)) {
             return new ResultDTO(true, mensajes.texto(Message.Msj.progresoMasReciente), CodigoError.OK,

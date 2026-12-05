@@ -202,9 +202,25 @@ class PiezasSueltasTest {
                 assertThat(voces).hasSize(9);
                 assertThat(voces.stream().filter(VozDTO::isPorDefecto).map(VozDTO::getId))
                         .containsExactly("edge.es-ES-AlvaroNeural");
+                ahora[0] = ahora[0].plus(Duration.ofSeconds(61));
             }
             when(taller.voces()).thenReturn(List.of(Map.of("id", "sin.motor")));
             assertThat(s.getAll().get(0).getMotor()).isEqualTo("sin");
+        }
+
+        @Test
+        @DisplayName("auditoria 2026-12: con el taller caido el respaldo se recuerda 60 s (no se pregunta en cada sondeo)")
+        void elFalloSeRecuerda() throws Exception {
+            when(taller.voces()).thenThrow(new ResourceAccessException("caido"))
+                    .thenReturn(List.of(Map.of("id", "edge.es-CO-SalomeNeural")));
+            VozServiceImpl s = servicio();
+            assertThat(s.getAll()).hasSize(9);
+            ahora[0] = ahora[0].plus(Duration.ofSeconds(30));
+            assertThat(s.getAll()).hasSize(9);
+            verify(taller, times(1)).voces();
+            ahora[0] = ahora[0].plus(Duration.ofSeconds(31));
+            assertThat(s.getAll()).hasSize(1);
+            verify(taller, times(2)).voces();
         }
     }
 

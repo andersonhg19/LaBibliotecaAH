@@ -118,6 +118,13 @@ public class ArchivoController {
         ResponseEntity.BodyBuilder r = ResponseEntity.ok()
                 .contentType(b.tipo())
                 .cacheControl(CacheControl.noCache().cachePrivate());
+        /* (auditoria 2026-12) Last-Modified y ETag (tamano + fecha del archivo): con "no-cache" el navegador
+           revalida y, si el archivo no cambio, Spring MVC responde 304 sin cuerpo en vez de volver a mandar el
+           audio entero. Un capitulo regenerado cambia de fecha y de tamano, asi que se vuelve a bajar. */
+        long modificado = recurso.getFile().lastModified();
+        if (modificado > 0) {
+            r.lastModified(modificado).eTag("\"" + tamano(recurso) + "-" + modificado + "\"");
+        }
         if (b.nombreDescarga() != null) {
             r.header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
                     .filename(b.nombreDescarga(), StandardCharsets.UTF_8).build().toString());
