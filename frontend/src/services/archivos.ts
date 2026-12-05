@@ -41,10 +41,6 @@ export const urlLibro = (archivoId: string): string =>
 export const urlPortada = (archivoId: string): string =>
   MODO_DEMO ? `/demo/libros/${archivoId}/portada.svg` : conToken(`${base(archivoId)}/portada.jpg`)
 
-/** El archivo tal como se subió. */
-export const urlOriginal = (archivoId: string): string =>
-  MODO_DEMO ? `/demo/libros/${archivoId}/libro.epub` : conToken(`${base(archivoId)}/original`)
-
 /** (v1.6) Una hoja de cálculo ya leída por el taller (hoja.json), para el visor de hojas. */
 export const urlHoja = (archivoId: string): string =>
   MODO_DEMO ? `/demo/libros/${archivoId}/hoja.json` : conToken(`${base(archivoId)}/hoja.json`)

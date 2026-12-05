@@ -68,6 +68,25 @@ export const masReciente = (a: ProgresoDTO | null, b: ProgresoDTO | null): Progr
   return fecha(b) > fecha(a) ? b : a
 }
 
+/** Qué pasó con un progreso que se mandó al servidor (el sello «Guardado en casa»). */
+export type ResultadoGuardado = 'ok' | 'pendiente' | 'otro'
+
+/**
+ * (Auditoría H19) El servidor contesta `correct: true` también cuando NO guarda porque ya tiene un progreso más
+ * reciente (de otro dispositivo, o de este con el reloj atrasado) y lo devuelve. Eso no es «Guardado en casa»:
+ * es 'otro'. Sin respuesta legible se da por bueno (como antes); `correct: false` es 'pendiente'.
+ */
+export function resultadoDelGuardado(
+  enviado: ProgresoDTO,
+  r: { correct?: unknown; object?: unknown } | null | undefined,
+): ResultadoGuardado {
+  if (r?.correct === false) return 'pendiente'
+  const o = r?.object as ProgresoDTO | null | undefined
+  const devuelto = o && typeof o === 'object' && typeof o.actualizadoEn === 'string' ? o : null
+  if (devuelto && devuelto !== enviado && masReciente(enviado, devuelto) === devuelto) return 'otro'
+  return 'ok'
+}
+
 /** Un nombre corto y humano para este dispositivo (sale en "Seguiste en … hasta …"). */
 export function nombreDispositivo(ua: string | undefined | null): string {
   const u = ua || ''

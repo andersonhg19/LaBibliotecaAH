@@ -10,6 +10,11 @@
  *                        estado LISTO de cada capítulo): red primero, la copia si no hay red o tarda; por usuario;
  *   bah-libro-<ejemplar> audio 1x/2x, tiempos, frases, portada y EPUB del libro: la escribe la web
  *                        (utils/sinConexion.ts) y aquí solo se lee. Clave SIN el token `t`.
+ *   bah-portadas         portadas del catálogo (las de libros sin copia): la copia al momento y, por detrás, se
+ *                        pone al día (el token de la URL cambia cada pocas horas y la caché del navegador no valía).
+ *
+ * Una lectura de la API servida desde la copia lleva la marca `deCopia` (cuerpo) y la cabecera X-BAH-Copia: la web
+ * no toma una lista vieja por verdad. Al instalar se guardan también foliate-js y las fuentes del lector.
  *
  * El <audio> pide con `Range`: desde la copia se responde 206 con el trozo pedido. La API está en otro origen
  * (CORS): la web baja las copias con fetch en modo cors (respuestas legibles, no opacas) y aquí se sirven tal cual.
@@ -24,6 +29,9 @@ var CACHE_APP = L.nombreCacheApp(VERSION)
 var PLAZO_RED_MS = 6000
 var PLAZO_NAVEGACION_MS = 4000
 var MAX_ENTRADAS_API = 400
+var MAX_PORTADAS = 600
+/** Portadas ya puestas al día por este service worker (una vez por vida del SW basta). */
+var portadasAlDia = {}
 
 function recursosDe(html) {
   var urls = []
@@ -52,6 +60,17 @@ function guardarEn(nombre, clave, respuesta) {
     })
 }
 
+/** Baja un archivo de la app y lo guarda solo si es lo que dice ser (nunca el index.html bajo otra URL). */
+function anadir(c, u) {
+  return fetch(u)
+    .then(function (r) {
+      if (L.guardableComoApp(r, new URL(u, self.location.origin).href)) return c.put(u, r)
+    })
+    .catch(function () {
+      /* sin red o sin espacio: se llenará al usar */
+    })
+}
+
 self.addEventListener('install', function (e) {
   e.waitUntil(
     (async function () {
@@ -61,10 +80,12 @@ self.addEventListener('install', function (e) {
         if (r.ok) {
           var html = await r.clone().text()
           await c.put('/index.html', r)
-          var urls = recursosDe(html).concat(['/manifest.webmanifest', '/iconos/icono-192.png', '/iconos/icono-512.png'])
+          var urls = recursosDe(html)
+            .concat(['/manifest.webmanifest', '/iconos/icono-192.png', '/iconos/icono-512.png'])
+            .concat(L.PRECARGA_LECTOR)
           await Promise.all(
             urls.map(function (u) {
-              return c.add(u).catch(function () {})
+              return anadir(c, u)
             }),
           )
         }
@@ -102,7 +123,7 @@ self.addEventListener('message', function (e) {
             })
             .map(function (u) {
               return c.match(u).then(function (ya) {
-                return ya || c.add(u).catch(function () {})
+                return ya || anadir(c, u)
               })
             }),
         )
@@ -180,10 +201,29 @@ function app(req) {
   return caches.match(req, { ignoreVary: true }).then(function (c) {
     if (c) return c
     return fetch(req).then(function (r) {
-      if (L.guardable(r)) guardarEn(CACHE_APP, req, r.clone())
+      if (L.guardableComoApp(r, req.url)) guardarEn(CACHE_APP, req, r.clone())
       return r
     })
   })
+}
+
+/** Una lectura servida desde la copia: el mismo JSON con la marca `deCopia` y la cabecera X-BAH-Copia. */
+function comoCopia(c) {
+  if (!c) return c
+  return c
+    .clone()
+    .text()
+    .then(function (texto) {
+      var marcado = L.marcarComoCopia(texto)
+      if (marcado == null) return c
+      var cab = new Headers()
+      cab.set('Content-Type', c.headers.get('Content-Type') || 'application/json')
+      cab.set(L.CABECERA_COPIA, '1')
+      return new Response(marcado, { status: 200, headers: cab })
+    })
+    .catch(function () {
+      return c
+    })
 }
 
 async function api(req) {
@@ -196,7 +236,7 @@ async function api(req) {
   return redOCopia(
     red,
     function () {
-      return caches.match(clave, { ignoreVary: true })
+      return caches.match(clave, { ignoreVary: true }).then(comoCopia)
     },
     PLAZO_RED_MS,
   )
@@ -230,7 +270,7 @@ async function estado(req) {
 /** Un archivo del libro: la copia (entera o el trozo pedido, 206) si la hay; si no, la red tal cual. */
 async function libro(req) {
   var copia = await caches.match(L.sinToken(req.url), { ignoreVary: true })
-  if (!copia) return fetch(req)
+  if (!copia) return L.esPortada(L.rutaApi(req.url)) ? portadaDeCatalogo(req) : fetch(req)
   var cab = req.headers.get('Range')
   if (!cab) return copia
   var datos = await copia.blob()
@@ -248,6 +288,57 @@ async function libro(req) {
     status: 206,
     statusText: 'Partial Content',
     headers: L.cabecerasParcial(r, total, tipo),
+  })
+}
+
+function recortarPortadas(c) {
+  return c.keys().then(function (ks) {
+    var sobran = ks.length - MAX_PORTADAS
+    if (sobran <= 0) return
+    return Promise.all(
+      ks.slice(0, sobran).map(function (k) {
+        return c.delete(k)
+      }),
+    )
+  })
+}
+
+/**
+ * La portada de un libro SIN copia en el dispositivo (el catálogo, la estantería): la copia al momento y, por
+ * detrás, se pone al día (una vez por vida del service worker). Clave sin el token y por usuario. Si el servidor
+ * no deja leerla (CORS), se pide como siempre.
+ */
+async function portadaDeCatalogo(req) {
+  var clave = L.clavePortada(req.url)
+  var c
+  var copia
+  try {
+    c = await caches.open(L.CACHE_PORTADAS)
+    copia = await c.match(clave, { ignoreVary: true })
+  } catch (err) {
+    return fetch(req)
+  }
+  var red = function () {
+    return fetch(req.url, { mode: 'cors', credentials: 'omit' }).then(function (r) {
+      if (L.guardable(r)) {
+        portadasAlDia[clave] = true
+        c.put(clave, r.clone())
+          .then(function () {
+            return recortarPortadas(c)
+          })
+          .catch(function () {
+            /* sin espacio: se sigue sin copia */
+          })
+      }
+      return r
+    })
+  }
+  if (copia) {
+    if (!portadasAlDia[clave]) red().catch(function () {})
+    return copia
+  }
+  return red().catch(function () {
+    return fetch(req)
   })
 }
 

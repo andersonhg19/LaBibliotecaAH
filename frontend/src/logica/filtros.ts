@@ -61,6 +61,29 @@ export const ORDENES: { clave: Orden; nombre: string }[] = [
 ]
 
 export const TAMANO_PAGINA = 30
+/** Lo más que el servidor da en una página (LibroServiceImpl.TAMANO_MAXIMO). */
+export const TAMANO_MAXIMO_SERVIDOR = 200
+
+/**
+ * PONER AL DÍA LO QUE YA SE VE (auditoría H06). Al volver de una ficha, el catálogo se refresca; antes pedía solo la
+ * primera página y se perdían las demás ya cargadas (y el sitio donde ibas). Ahora se piden de una vez todas las
+ * páginas cargadas (con el tope del servidor) y luego «cargar más» sigue desde ahí.
+ */
+export function refrescoDePaginas(paginaActual: number): { size: number } {
+  return { size: Math.min(TAMANO_MAXIMO_SERVIDOR, (Math.max(0, paginaActual) + 1) * TAMANO_PAGINA) }
+}
+
+/** Tras un refresco de `recibidos` libros (de `size` pedidos), en qué página va el catálogo y cuántas hay. */
+export function paginasTrasRefresco(
+  recibidos: number,
+  size: number,
+  totalElementos: number | null | undefined,
+): { pagina: number; totalPaginas: number } {
+  const pagina = Math.max(0, Math.ceil(recibidos / TAMANO_PAGINA) - 1)
+  if (totalElementos != null) return { pagina, totalPaginas: Math.max(1, Math.ceil(totalElementos / TAMANO_PAGINA)) }
+  // Sin el total: si llegó la página entera puede haber más.
+  return { pagina, totalPaginas: recibidos < size ? pagina + 1 : pagina + 2 }
+}
 
 /** El cuerpo de /v1/libros/all: solo lo que filtra de verdad (sin listas vacías ni nulos). */
 export function aFiltroDTO(e: EstadoFiltros, page = 0, size = TAMANO_PAGINA): FiltroLibrosDTO {

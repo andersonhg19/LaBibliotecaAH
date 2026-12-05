@@ -482,4 +482,27 @@ describe('Mis notas, el cuaderno', () => {
     expect(anotacionesService.guardar).toHaveBeenCalledWith(expect.objectContaining({ id: 'n1', nota: 'Precioso' }))
     await waitFor(() => expect(r.getByText('✎ Precioso')).toBeTruthy())
   })
+
+  it('H12 · si las notas de UN libro no llegan, se ve el resto y se avisa (antes se caía todo el cuaderno)', async () => {
+    mockLibros.todos.mockResolvedValue(pagina([porId('ej-guardian'), { ...porId('ej-guardian'), id: 'ej-otro' }]))
+    ;(anotacionesService.todas as jest.Mock).mockImplementation(async (id: string) => {
+      if (id === 'ej-otro') throw new Error('Network Error')
+      return ok([cita({ id: 'n1' })])
+    })
+    const { nav } = navegacion()
+    const r = render(<NotasScreen navigation={nav} route={{ key: 'n', name: 'Notas' }} />, { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByTestId('cita-n1')).toBeTruthy())
+    expect(r.queryByTestId('estado-error')).toBeNull()
+    expect(globalThis.__mockShowToast).toHaveBeenCalledWith('warning', 'Faltan algunas notas', expect.any(String))
+  })
+
+  it('H12 · al volver del lector, el cuaderno se pone al día', async () => {
+    const { nav, oyentes } = navegacion()
+    const r = render(<NotasScreen navigation={nav} route={{ key: 'n', name: 'Notas' }} />, { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByTestId('cita-n1')).toBeTruthy())
+    const antes = (anotacionesService.todas as jest.Mock).mock.calls.length
+    act(() => oyentes.forEach((f) => f())) // el primer foco (al montar) no recarga
+    act(() => oyentes.forEach((f) => f()))
+    await waitFor(() => expect((anotacionesService.todas as jest.Mock).mock.calls.length).toBeGreaterThan(antes))
+  })
 })

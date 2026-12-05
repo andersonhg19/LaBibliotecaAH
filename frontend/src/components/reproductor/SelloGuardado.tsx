@@ -19,11 +19,14 @@ import type { Guardado } from '@utils/motorAudio'
 export const TEXTOS_SELLO = {
   ok: (h: string) => `Guardado en casa${h ? ` · ${h}` : ''}`,
   pendiente: 'Sin red: se guardará al volver',
+  /** (H19) El servidor tenía un punto más reciente de otro dispositivo y no guardó este. */
+  otro: 'No se guardó: en casa hay un punto más reciente',
 }
 
 export function textoSello(g: Guardado): string | null {
   if (!g) return null
-  return g.estado === 'ok' ? TEXTOS_SELLO.ok(hora(new Date(g.en).toISOString())) : TEXTOS_SELLO.pendiente
+  if (g.estado === 'ok') return TEXTOS_SELLO.ok(hora(new Date(g.en).toISOString()))
+  return g.estado === 'otro' ? TEXTOS_SELLO.otro : TEXTOS_SELLO.pendiente
 }
 
 const SelloGuardado: React.FC<{ guardado: Guardado }> = ({ guardado }) => {

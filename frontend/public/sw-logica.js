@@ -21,6 +21,46 @@
   var PREFIJO_LIBRO = 'bah-libro-'
   /** Rutas internas del propio origen que atiende el service worker. */
   var INTERNO = '/__bah/'
+  /** Portadas del catálogo (las que no son de un libro guardado): se guardan sin el token y se revalidan. */
+  var CACHE_PORTADAS = 'bah-portadas'
+  /** Cabecera (y marca en el cuerpo) de una lectura de la API que NO vino de la red sino de la copia. */
+  var CABECERA_COPIA = 'X-BAH-Copia'
+
+  /**
+   * Lo que el LECTOR necesita y el index.html no referencia: foliate-js (se importa al abrir un libro) y las
+   * fuentes del interior del libro. Se guardan al instalar: sin esto, leer sin conexión solo funcionaba si el
+   * lector se había abierto con red en ESTA versión de la web (cada despliegue estrena caché de app).
+   * Una prueba de jest comprueba que esta lista es exactamente lo que hay en public/foliate y public/fuentes.
+   */
+  var PRECARGA_LECTOR = [
+    '/foliate/view.js',
+    '/foliate/comic-book.js',
+    '/foliate/epub.js',
+    '/foliate/epubcfi.js',
+    '/foliate/fb2.js',
+    '/foliate/fixed-layout.js',
+    '/foliate/footnotes.js',
+    '/foliate/mobi.js',
+    '/foliate/overlayer.js',
+    '/foliate/paginator.js',
+    '/foliate/progress.js',
+    '/foliate/search.js',
+    '/foliate/text-walker.js',
+    '/foliate/tts.js',
+    '/foliate/uri-template.js',
+    '/foliate/vendor/fflate.js',
+    '/foliate/vendor/zip.js',
+    '/fuentes/Literata-Regular.ttf',
+    '/fuentes/Literata-Italic.ttf',
+    '/fuentes/EBGaramond-Regular.ttf',
+    '/fuentes/EBGaramond-Italic.ttf',
+    '/fuentes/Lora-Regular.ttf',
+    '/fuentes/Lora-Italic.ttf',
+    '/fuentes/AtkinsonHyperlegible-Regular.ttf',
+    '/fuentes/AtkinsonHyperlegible-Italic.ttf',
+    '/fuentes/OpenDyslexic-Regular.woff2',
+    '/fuentes/OpenDyslexic-Italic.woff2',
+  ]
 
   /** La URL sin el parámetro `t` (el token), absoluta. */
   function sinToken(url) {
@@ -47,6 +87,11 @@
   /** Archivos de un libro que se guardan sin conexión (audio, tiempos, frases, portada, EPUB). */
   function esArchivoLibro(ruta) {
     return /^\/archivos\/[^/]+\/(?:audio\/[^/]+\/[^/]+|frases\/[^/]+|portada\.jpg|libro\.epub)$/.test(ruta || '')
+  }
+
+  /** La portada de un libro (`/archivos/<id>/portada.jpg`). */
+  function esPortada(ruta) {
+    return /^\/archivos\/[^/]+\/portada\.jpg$/.test(ruta || '')
   }
 
   /** POST que solo leen (lo que el reproductor y la biblioteca necesitan para abrir un libro sin red). */
@@ -118,6 +163,39 @@
       h = Math.imul(h, 0x01000193) >>> 0
     }
     return ('0000000' + h.toString(16)).slice(-8)
+  }
+
+  /**
+   * La clave de una portada del catálogo en `bah-portadas`: la URL sin el token (el token se renueva cada pocas
+   * horas y con él cambiaba la URL: la caché del navegador no servía de nada) y de quién es (el `t` de la URL),
+   * para que una cuenta no vea las portadas de otra en el mismo dispositivo.
+   */
+  function clavePortada(url) {
+    var token = ''
+    try {
+      token = new URL(url).searchParams.get('t') || ''
+    } catch (e) {
+      /* sin token */
+    }
+    var base = sinToken(url)
+    var sep = base.indexOf('?') >= 0 ? '&' : '?'
+    return base + sep + '__u=' + encodeURIComponent(usuarioDeAutorizacion(token ? 'Bearer ' + token : ''))
+  }
+
+  /**
+   * El cuerpo JSON de una lectura servida DESDE LA COPIA, con la marca `deCopia: true`. La web la usa para no
+   * tomar por verdad una lista vieja (p. ej. no borra copias de libros porque no salgan en un «Leyendo» de copia).
+   * Si no es un objeto JSON, se devuelve null (se sirve tal cual).
+   */
+  function marcarComoCopia(texto) {
+    try {
+      var o = JSON.parse(texto)
+      if (!o || typeof o !== 'object' || Array.isArray(o)) return null
+      o.deCopia = true
+      return JSON.stringify(o)
+    } catch (e) {
+      return null
+    }
   }
 
   /** El usuario del token (`sub` o `userId` del JWT), o 'anonimo'. Solo para separar copias: no valida nada. */
@@ -236,8 +314,38 @@
     return !!respuesta && respuesta.status === 200 && respuesta.type !== 'opaque' && respuesta.type !== 'error'
   }
 
+  /**
+   * ¿Se puede guardar como archivo de la app (js, css, fuentes, iconos)? Además de `guardable`, NO si llega HTML
+   * bajo una URL que no es de HTML: `serve -s` responde 200 con el index.html a un archivo que ya no existe (un
+   * paquete de la versión anterior) y, guardado, dejaba esa URL rota para toda la versión.
+   */
+  function guardableComoApp(respuesta, url) {
+    if (!guardable(respuesta)) return false
+    var tipo = ''
+    try {
+      tipo = String((respuesta.headers && respuesta.headers.get && respuesta.headers.get('content-type')) || '')
+    } catch (e) {
+      tipo = ''
+    }
+    if (tipo.toLowerCase().indexOf('text/html') < 0) return true
+    var ruta = ''
+    try {
+      ruta = new URL(url).pathname
+    } catch (e) {
+      ruta = String(url || '')
+    }
+    return /\.html?$/i.test(ruta) || ruta === '/' || ruta === ''
+  }
+
   return {
     PREFIJO_APP: PREFIJO_APP,
+    CACHE_PORTADAS: CACHE_PORTADAS,
+    CABECERA_COPIA: CABECERA_COPIA,
+    PRECARGA_LECTOR: PRECARGA_LECTOR,
+    esPortada: esPortada,
+    clavePortada: clavePortada,
+    marcarComoCopia: marcarComoCopia,
+    guardableComoApp: guardableComoApp,
     CACHE_API: CACHE_API,
     PREFIJO_LIBRO: PREFIJO_LIBRO,
     INTERNO: INTERNO,

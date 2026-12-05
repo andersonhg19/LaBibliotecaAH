@@ -27,7 +27,7 @@ import {
   leerPreferenciasEstanteria,
 } from '@logica/agrupar'
 import { EstadoFiltros, aFiltroDTO, contarFiltros } from '@logica/filtros'
-import { sincronizarLeyendo } from '@logica/leyendo'
+import { sincronizarLeyendo, vinoDeCopia } from '@logica/leyendo'
 import { movimientoDeOrden } from '@logica/orden'
 import { estantesService, librosService } from '@servicios/bibliotecaService'
 import type { EjemplarDTO, EstanteDTO, Orden, Pestana } from '@tipos'
@@ -197,7 +197,8 @@ const Estanteria: React.FC<Props> = ({
     /* C10.3: al cargar «Leyendo» (al abrir la app y tras cada cambio) se ajustan las copias sin conexión, en
        segundo plano. Si la página no trae todos, se pide la lista entera: lo que falte en ella se borraría. */
     const completa = paginaLeyendo != null && (paginaLeyendo.totalElements ?? 0) <= paginaLeyendo.list.length
-    sincronizarLeyendo(completa ? paginaLeyendo.list : undefined)
+    /* Una lista que el service worker sacó de su copia (sin red o red lenta) no decide qué copias se borran. */
+    if (!vinoDeCopia(leyendo)) sincronizarLeyendo(completa ? paginaLeyendo.list : undefined)
     setDatos({
       leyendo: enAtril,
       recientes: recientes ? recientes.libros : (todos ?? []).slice(0, EN_RECIENTES),

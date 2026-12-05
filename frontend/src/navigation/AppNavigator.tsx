@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 
 import { View } from 'react-native'
 
@@ -10,6 +10,7 @@ import ErrorBoundary from '@componentes/organisms/ErrorBoundary'
 import MiniReproductor from '@componentes/reproductor/MiniReproductor'
 import { useAuth } from '@contextos/AuthContext'
 import { useTheme } from '@contextos/ThemeContext'
+import { sincronizarLeyendoAlEntrar } from '@logica/leyendo'
 import { Rutas, irAlInicio, linking } from '@navegacion/linking'
 import AdminAuditScreen from '@pantallas/admin/AdminAuditScreen'
 import AdminModulesScreen from '@pantallas/admin/AdminModulesScreen'
@@ -82,6 +83,9 @@ const AppNavigator: React.FC = () => {
   const { colors, isDark } = useTheme()
   const { isAuthenticated, loading } = useAuth()
   const [ruta, setRuta] = useState<string | undefined>(undefined)
+
+  /* C10.3: con sesión, las copias sin conexión se retoman aunque la app no se abra por la estantería. */
+  useEffect(() => (isAuthenticated && !loading ? sincronizarLeyendoAlEntrar() : undefined), [isAuthenticated, loading])
 
   if (loading) return <Spinner fullScreen />
 

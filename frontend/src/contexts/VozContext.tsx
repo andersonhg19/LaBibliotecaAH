@@ -4,10 +4,11 @@ import { Platform } from 'react-native'
 
 import { urlBinaria } from '@servicios/archivos'
 import { audioService, progresoService } from '@servicios/bibliotecaService'
+import { guardarProgresoAlSalir } from '@servicios/progresoAlSalir'
 import { enviarLatido } from '@servicios/sesionesService'
 import type { PartesCapitulo, TiemposCapitulo } from '@tipos'
 import { crearCinta } from '@utils/cinta'
-import { MotorAudio, uuid } from '@utils/motorAudio'
+import { type EstadoVoz, MotorAudio, uuid } from '@utils/motorAudio'
 import { esteDispositivo, guardarProgresoLocal } from '@utils/progresoLocal'
 import { unaSolaVoz } from '@utils/unaSolaVoz'
 
@@ -41,6 +42,7 @@ export const motor = new MotorAudio({
     return (await r.json()) as PartesCapitulo
   },
   guardarServidor: (p) => progresoService.guardar(p),
+  guardarServidorAlSalir: guardarProgresoAlSalir,
   guardarLocal: (p) => guardarProgresoLocal(p),
   resolverUrl: (ruta) => urlBinaria(ruta),
   // iPhone/iPad: los capítulos seguidos en un solo flujo (sin «fin» que suspenda la página bloqueada).
@@ -59,16 +61,17 @@ export const motor = new MotorAudio({
 
 /*
  * Al cerrar la pestaña, lo último que se oyó se sube al servidor (y el latido de la sesión con lo escuchado: el
- * servidor pide el token en la cabecera: va con fetch keepalive y Authorization, no con sendBeacon, que no la lleva).
+ * servidor pide el token en la cabecera: van con fetch keepalive y Authorization, no con sendBeacon, que no la
+ * lleva). El progreso también por keepalive (auditoría H20: antes iba por axios y con la página cerrándose no llegaba).
  */
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => {
-    motor.guardar(true)
+    motor.guardar(true, true)
     motor.latir(false, true)
   })
   document.addEventListener?.('visibilitychange', () => {
     if (document.visibilityState !== 'hidden') return
-    motor.guardar(true)
+    motor.guardar(true, true)
     motor.latir(false, true)
   })
 }
@@ -90,3 +93,13 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
 }
 
 export const useVoz = () => useSyncExternalStore(motor.suscribir, motor.obtener, motor.obtener)
+
+/**
+ * (Auditoría H13) Solo una parte del estado de la voz: el componente se vuelve a pintar cuando ESA parte cambia,
+ * no con cada `timeupdate` (unas 4 veces por segundo mientras suena). `elegir` debe devolver un valor simple
+ * (texto, número, booleano, null): se compara con `Object.is`.
+ */
+export function useVozSel<T extends string | number | boolean | null | undefined>(elegir: (e: EstadoVoz) => T): T {
+  const leer = () => elegir(motor.obtener())
+  return useSyncExternalStore(motor.suscribir, leer, leer)
+}

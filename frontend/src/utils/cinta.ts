@@ -170,17 +170,6 @@ export class Troceador {
   }
 }
 
-/** Trocea un .m4a (faststart) entero en MP4 fragmentado para MSE. */
-export function trocear(datos: ArrayBuffer): Promise<ArchivoTroceado> {
-  try {
-    const t = new Troceador()
-    t.anadir(datos, true)
-    return Promise.resolve(t.terminar())
-  } catch (e) {
-    return Promise.reject(e instanceof Error ? e : new Error(String(e)))
-  }
-}
-
 type ConstructorMS = { new (): MediaSource; isTypeSupported(t: string): boolean }
 
 function constructorMS(forzado: boolean): ConstructorMS | null {

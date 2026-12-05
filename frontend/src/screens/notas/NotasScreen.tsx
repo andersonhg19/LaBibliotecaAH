@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
@@ -88,18 +88,41 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
       exigir(
         await librosService.todos({ pestana: 'TODO', conNotas: true, orden: 'ULTIMO_ABIERTO', page: 0, size: 100 }),
       )?.list ?? []
-    const con = await Promise.all(
+    /* H12: un libro cuyas notas no llegan no tumba el cuaderno entero; se pinta lo que llegó y se avisa. */
+    const res = await Promise.allSettled(
       libros.map(async (l) => ({
         libro: l,
         notas: ordenarAnotaciones(exigir(await anotacionesService.todas(l.id)) ?? []),
       })),
     )
+    const con = res.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+    const fallaron = res.length - con.length
+    if (fallaron && !con.length) throw (res.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason
     setGrupos(con.filter((g) => g.notas.length))
-  }, [])
+    if (fallaron)
+      showToast(
+        'warning',
+        'Faltan algunas notas',
+        `No llegaron las notas de ${fallaron === 1 ? 'un libro' : `${fallaron} libros`}. Vuelve a entrar para reintentar.`,
+      )
+  }, [showToast])
   const { cargando, error, cargar } = useCarga(tarea)
   useEffect(() => {
     cargar()
   }, [cargar])
+
+  /* H12: al volver del lector (donde se subraya y se anota), el cuaderno se pone al día. */
+  const primerFoco = useRef(true)
+  useEffect(() => {
+    const quitar = navigation.addListener?.('focus', () => {
+      if (primerFoco.current) {
+        primerFoco.current = false
+        return
+      }
+      cargar()
+    })
+    return () => quitar?.()
+  }, [navigation, cargar])
 
   const visibles = useMemo(() => filtrarGrupos(grupos, filtro), [grupos, filtro])
   const n = totalNotas(visibles)

@@ -30,6 +30,7 @@ import {
   FILTROS_INICIALES,
   ORDENES,
   PESTANAS,
+  TAMANO_PAGINA,
   aFiltroDTO,
   alternar,
   chipsActivos,
@@ -37,6 +38,8 @@ import {
   contarFiltros,
   leerFiltrosGuardados,
   limpiarFiltros,
+  paginasTrasRefresco,
+  refrescoDePaginas,
 } from '@logica/filtros'
 import { autoresTexto, cuentaDePestana, duracion, nombreEstado, plural } from '@logica/formato'
 import { esSoloRegistro, tieneVoz } from '@logica/leyendo'
@@ -140,22 +143,40 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
     return () => clearTimeout(t)
   }, [texto])
 
+  /* Lo último que se pidió (para «Reintentar» al pie) y la página en la que va (para el refresco). */
+  const ultimoPedido = useRef<{ page: number; refresco: boolean }>({ page: 0, refresco: false })
+  const paginaRef = useRef(0)
+  useEffect(() => {
+    paginaRef.current = pagina
+  }, [pagina])
+
+  /** `refresco`: poner al día TODAS las páginas ya cargadas (H06) en vez de volver a la primera. */
   const pedir = useCallback(
-    async (page: number) => {
+    async (page: number, refresco = false) => {
       const mio = ++turno.current
+      ultimoPedido.current = { page, refresco }
       setCargando(true)
       setError(null)
       try {
-        const r = await librosService.todos(aFiltroDTO(filtros, page))
+        const size = refresco ? refrescoDePaginas(page).size : TAMANO_PAGINA
+        const r = await librosService.todos(aFiltroDTO(filtros, refresco ? 0 : page, size))
         if (mio !== turno.current) return
         if (!r.correct) throw new Error(r.message)
         /* Los documentos tienen su archivador (BI-12): si el servidor aún los mezcla
            en las pestañas de libros (contrato v1.1), aquí no se pintan. */
         const lista =
           filtros.pestana === 'DOCUMENTOS' ? r.object.list : r.object.list.filter((l) => l.tipo !== 'DOCUMENTO')
-        setLibros((prev) => (page === 0 ? lista : [...prev, ...lista.filter((l) => !prev.some((p) => p.id === l.id))]))
-        setPagina(r.object.page)
-        setTotalPaginas(r.object.totalPage)
+        setLibros((prev) =>
+          page === 0 || refresco ? lista : [...prev, ...lista.filter((l) => !prev.some((p) => p.id === l.id))],
+        )
+        if (refresco) {
+          const p = paginasTrasRefresco(r.object.list.length, size, r.object.totalElements)
+          setPagina(p.pagina)
+          setTotalPaginas(p.totalPaginas)
+        } else {
+          setPagina(r.object.page)
+          setTotalPaginas(r.object.totalPage)
+        }
         setTotal(r.object.totalElements ?? null)
       } catch (e) {
         if (mio === turno.current) setError(mensajeDeError(e))
@@ -168,7 +189,15 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
 
   useEffect(() => {
     if (listos) pedir(0)
-  }, [pedir, listos, version])
+  }, [pedir, listos])
+
+  /* Al volver de una ficha (`version` sube) se pone al día lo que ya se ve, sin perder páginas ni el sitio (H06). */
+  const versionVista = useRef(version)
+  useEffect(() => {
+    if (!listos || version === versionVista.current) return
+    versionVista.current = version
+    pedir(paginaRef.current, true)
+  }, [version, listos, pedir])
 
   /* Las facetas de la pestaña actual (BI-13) se piden CADA VEZ que se abre la hoja (BI-14): un género o una
      etiqueta nuevos aparecen sin recargar la página. Mientras llegan, se ven las
@@ -521,7 +550,26 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
             </EmptyState>
           )
         }
-        ListFooterComponent={cargando && libros.length ? <Spinner /> : <View style={styles.pie} />}
+        ListFooterComponent={
+          cargando && libros.length ? (
+            <Spinner />
+          ) : error && libros.length ? (
+            /* H21: con libros en pantalla, un fallo al recargar o al traer más se dice aquí (antes, nada). */
+            <View style={styles.pieError} testID="catalogo-error-pie" accessibilityRole="alert">
+              <AppText variant="caption" color={colors.danger} align="center">
+                {`No se pudo cargar más. ${error}`}
+              </AppText>
+              <Button
+                title="Reintentar"
+                variant="outline"
+                testID="catalogo-reintentar"
+                onPress={() => pedir(ultimoPedido.current.page, ultimoPedido.current.refresco)}
+              />
+            </View>
+          ) : (
+            <View style={styles.pie} />
+          )
+        }
         onEndReachedThreshold={0.5}
         onEndReached={() => {
           if (!cargando && pagina + 1 < totalPaginas) pedir(pagina + 1)
@@ -680,6 +728,7 @@ const styles = StyleSheet.create({
   fichaMeta: { fontFamily: fuentes.ui, fontSize: fontSize.xs, marginVertical: 3 },
   anios: { flexDirection: 'row', gap: 10 },
   pie: { height: 40 },
+  pieError: { alignItems: 'center', gap: 8, paddingVertical: 16, paddingHorizontal: 24 },
 })
 
 export default Catalogo

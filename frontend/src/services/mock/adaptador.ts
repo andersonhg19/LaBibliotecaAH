@@ -61,7 +61,7 @@ const almacen = (): Storage | null => {
   }
 }
 
-let db: BaseDemo = (() => {
+const db: BaseDemo = (() => {
   try {
     const g = almacen()?.getItem(CLAVE)
     if (g) return { ...nueva(), ...JSON.parse(g) }
@@ -78,17 +78,6 @@ const guardar = () => {
     /* sin almacenamiento: la demo vive solo en memoria */
   }
 }
-
-/** Para las pruebas: vuelve a los datos de fábrica. */
-export const reiniciarDemo = () => {
-  db = nueva()
-  try {
-    almacen()?.removeItem(CLAVE)
-  } catch {
-    /* nada */
-  }
-}
-export const baseDemo = () => db
 
 const ok = (object: unknown) => ({ correct: true, message: 'OK', errorCode: 0, object })
 const fallo = (message: string, errorCode = 120) => ({ correct: false, message, errorCode, object: null })

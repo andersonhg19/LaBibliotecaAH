@@ -14,6 +14,7 @@ import {
   MAX_POR_HORA,
   REPETIDO_MS,
   ResultadoEnvio,
+  VERSION_APP,
   anotarDiario,
   limpiarTipo,
   uaCorto,
@@ -73,6 +74,16 @@ function entorno(o: Partial<EntornoDiario> = {}) {
     },
   }
 }
+
+describe('H24 · una sola fuente de la versión', () => {
+  it('el diario anota la versión de app.json, que coincide con la de package.json', () => {
+    const app = require('../../../app.json') as { expo: { version: string } }
+    const paquete = require('../../../package.json') as { version: string }
+    expect(VERSION_APP).toBe(app.expo.version)
+    expect(paquete.version).toBe(app.expo.version)
+    expect(VERSION_APP).toMatch(/^\d+\.\d+\.\d+$/)
+  })
+})
 
 describe('C9 · el diario del reproductor', () => {
   it('anota con el formato del contrato y el contexto (standalone, cinta, visible, red, ua, versión)', () => {

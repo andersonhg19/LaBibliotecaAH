@@ -6,6 +6,11 @@ export interface ResultDTO<T> {
   message: string
   errorCode: number
   object: T
+  /**
+   * La pone el service worker (public/sw.js) cuando la respuesta NO vino de la red sino de su copia (sin red, o
+   * red lenta): vale para pintar, pero no es la verdad de ahora (p. ej. no se borran copias de libros con ella).
+   */
+  deCopia?: boolean
 }
 
 export interface PageDTO<T> {

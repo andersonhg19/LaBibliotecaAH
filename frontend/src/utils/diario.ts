@@ -20,8 +20,13 @@ import { enviarDiario, enviarDiarioAlSalir } from '@servicios/diarioService'
  * (nunca en las pruebas ni en nativo).
  */
 
-/** La versión de la web que anota (va en cada evento). */
-export const VERSION_APP = '0.5.0'
+import app from '../../app.json'
+
+/**
+ * La versión de la web que anota (va en cada evento). Una sola fuente: `expo.version` de app.json (auditoría H24:
+ * antes estaba escrita aquí a mano y no coincidía con app.json ni con package.json). Se sube al cerrar cada versión.
+ */
+export const VERSION_APP: string = app.expo.version
 
 /** Tipos que manda la web (lista abierta, contrato C9). */
 export type TipoDiario =

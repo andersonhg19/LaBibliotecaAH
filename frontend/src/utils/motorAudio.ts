@@ -1,3 +1,4 @@
+import { resultadoDelGuardado } from '@logica/progreso'
 import { buscarFrase, buscarPalabra, capituloDeFrase, indiceDeFrase, inicioFraseSiguiente } from '@logica/tiempos'
 import { normalizarVelocidad, planDeVelocidad, resaltaPalabra, tiempoEn1x, tiempoEnArchivo } from '@logica/velocidad'
 import type { CapituloResumen, EstadoAudioDTO, PartesCapitulo, ProgresoDTO, ResultDTO, TiemposCapitulo } from '@tipos'
@@ -90,7 +91,12 @@ export function faltaTemporizador(t: Temporizador, ahora: number): number | null
 }
 
 /** El sello del progreso (F10): guardado en casa a tal hora, o pendiente de la red. */
-export type Guardado = { estado: 'ok'; en: number } | { estado: 'pendiente'; en: number } | null
+export type Guardado =
+  | { estado: 'ok'; en: number }
+  | { estado: 'pendiente'; en: number }
+  /** (H19) El servidor ya tenía un punto más reciente (otro dispositivo): no se guardó este. */
+  | { estado: 'otro'; en: number }
+  | null
 
 /** Lo que el motor manda como latido de la sesión de escucha (contrato C4). */
 export interface LatidoVoz {
@@ -171,6 +177,11 @@ export interface DependenciasMotor {
   ) => Promise<ResultDTO<EstadoAudioDTO>>
   cargarTiempos: (url: string) => Promise<TiemposCapitulo | null>
   guardarServidor: (p: ProgresoDTO) => Promise<unknown>
+  /**
+   * (Auditoría H20) Al cerrar u ocultar la página: un envío que sobreviva a la página (fetch `keepalive`). Sin
+   * él se usa `guardarServidor`, que con la página cerrándose puede no llegar.
+   */
+  guardarServidorAlSalir?: (p: ProgresoDTO) => void
   guardarLocal: (p: ProgresoDTO) => Promise<unknown>
   resolverUrl: (ruta: string | null) => string | null
   dispositivo: () => string
@@ -401,6 +412,8 @@ export class MotorAudio {
   /** V-NUEVO-10: fallos de red seguidos al bajar el audio a la cinta (espera creciente propia). */
   private fallosRedCinta = 0
   private ultimaPausa = 0
+  /** Lo último que se anotó de la visibilidad (null = nada aún). */
+  private ultimaVisibilidadAnotada: boolean | null = null
   private ultimoLocal = 0
   private ultimoServidor = 0
   private ultimaPosSesion = 0
@@ -458,7 +471,7 @@ export class MotorAudio {
   } | null = null
   /** C13: el vigilante de atascos (intervalo) y lo que lleva visto. */
   private vigia: ReturnType<typeof setInterval> | null = null
-  private atasco = { ultimaPos: -1, desde: 0, intentos: 0 }
+  private atasco = { ultimaPos: -1, desde: 0, intentos: 0, ultimoCargado: 0 }
   /** C13: el <audio> dijo waiting/stalled y aún no ha vuelto a avanzar. */
   private esperaAudio: { tipo: string; en: number; suspend: boolean } | null = null
   /** C13: la última pausa la hizo el sistema (llamada, Siri, iOS), no el usuario: al volver se reanuda. */
@@ -1617,6 +1630,16 @@ export class MotorAudio {
       a.desde = ahora
       return
     }
+    // Auditoría H08: con la red lenta el <audio> se queda quieto ESPERANDO datos que sí van llegando; eso no es un
+    // atasco, y recargarlo (load) volvía a empezar la descarga. Solo cuenta si aún no tiene datos para seguir
+    // (readyState < HAVE_FUTURE_DATA), está bajando (NETWORK_LOADING) y lo bajado creció desde la última vuelta.
+    const cargado = this.finCargado()
+    const bajando = el.readyState < 3 && el.networkState === 2 && cargado > a.ultimoCargado + 0.01
+    a.ultimoCargado = cargado
+    if (bajando) {
+      a.desde = ahora
+      return
+    }
     const quieta = ahora - a.desde
     if (quieta < ATASCO_MS) return
     a.desde = ahora
@@ -1648,6 +1671,16 @@ export class MotorAudio {
       `${a.intentos}/${MAX_RECUPERACIONES} ${(quieta / 1000).toFixed(0)} s sin avanzar ${this.fotoAudio()}`,
     )
     this.recuperarAtasco(pos)
+  }
+
+  /** Hasta dónde (s del archivo) ha bajado el <audio>; 0 si no se sabe. */
+  private finCargado(): number {
+    try {
+      const b = this.el?.buffered
+      return b && b.length ? b.end(b.length - 1) : 0
+    } catch {
+      return 0
+    }
   }
 
   /** Recarga lo que suena en la misma posición: la parte, la cinta (se rehace) o el archivo. */
@@ -1690,7 +1723,10 @@ export class MotorAudio {
   /** La página se ve o se oculta (o recupera el foco). */
   private alCambiarVisibilidad(visible: boolean) {
     if (!this.estado.libro) return
-    this.anotar(visible ? 'visible' : 'oculta', `fase=${this.estado.fase} sonar=${this.quiereSonar}`)
+    // `visibilitychange` y `focus` llegan juntos al volver: en el diario se anota una vez (auditoría H24).
+    if (visible !== this.ultimaVisibilidadAnotada)
+      this.anotar(visible ? 'visible' : 'oculta', `fase=${this.estado.fase} sonar=${this.quiereSonar}`)
+    this.ultimaVisibilidadAnotada = visible
     if (!visible) return
     this.posicionSesion()
     // Lo pausó el sistema (llamada, Siri, otra app) y el usuario quería oírlo: se sigue.
@@ -1824,7 +1860,10 @@ export class MotorAudio {
     this.viaCambio = via
     if (this.estado.capitulo === 0) return this.reintentar()
     const ant = this.vecinoConVoz(this.estado.capitulo, -1)
-    this.cargar(ant >= 0 ? ant : this.estado.capitulo - 1, 0, this.seguirSonando())
+    // Auditoría H09: en el primer capítulo con voz no hay anterior que sonar (los de antes están apartados de la
+    // voz): se vuelve al principio de este, como en el capítulo 0, en vez de pedir uno que no tiene voz.
+    if (ant < 0) return this.estado.fase === 'error' ? this.reintentar() : this.buscar(0)
+    this.cargar(ant, 0, this.seguirSonando())
   }
 
   irACapitulo(capitulo: number, reproducir = true, via: ViaCambio = 'hoja') {
@@ -2159,12 +2198,22 @@ export class MotorAudio {
     }
   }
 
-  guardar(servidor: boolean) {
+  /** `alSalir`: la página se cierra u oculta; el envío va por keepalive y no espera respuesta (H20). */
+  guardar(servidor: boolean, alSalir = false) {
     const p = this.progresoActual()
     if (!p || !this.hayAudio()) return
     const ahora = this.deps.ahora()
     this.ultimoLocal = ahora
     this.deps.guardarLocal(p).catch?.(() => {})
+    if (servidor && alSalir && this.deps.guardarServidorAlSalir) {
+      this.ultimoServidor = ahora
+      try {
+        this.deps.guardarServidorAlSalir(p)
+      } catch (e) {
+        console.error('[voz] no se pudo guardar el progreso al salir', e)
+      }
+      return
+    }
     if (servidor) {
       this.ultimoServidor = ahora
       const libro = p.ejemplarId
@@ -2172,8 +2221,9 @@ export class MotorAudio {
       Promise.resolve(this.deps.guardarServidor(p))
         .then((r) => {
           if (this.estado.libro?.ejemplarId !== libro) return
-          const rechazado = (r as { correct?: unknown } | null)?.correct === false
-          this.poner({ guardado: { estado: rechazado ? 'pendiente' : 'ok', en: this.deps.ahora() } })
+          // H19: si el servidor ya tenía un punto más reciente, devuelve ese y no guarda: no es «Guardado».
+          const estado = resultadoDelGuardado(p, r as { correct?: unknown; object?: unknown } | null)
+          this.poner({ guardado: { estado, en: this.deps.ahora() } })
         })
         .catch((e) => {
           console.error('[voz] no se pudo guardar el progreso', e)

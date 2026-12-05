@@ -226,6 +226,29 @@ describe('C13 · vigilante de atascos', () => {
     expect(m.el.currentTime).toBe(30)
   })
 
+  it('H08 · con la red lenta (esperando datos que SÍ llegan) no es atasco ni se recarga; si dejan de llegar, sí', async () => {
+    const m = montar()
+    await sonando(m, 30)
+    let bajado = 31
+    const el = m.el as unknown as { readyState: number; networkState: number; buffered: unknown }
+    el.readyState = 2 // sin datos para seguir
+    el.networkState = 2 // bajando
+    el.buffered = { length: 1, end: () => bajado }
+    m.motor.vigilar()
+    const cargas = m.el.cargas
+    for (let i = 0; i < 4; i++) {
+      bajado += 1
+      m.avanzarReloj(ATASCO_MS)
+      m.motor.vigilar()
+    }
+    expect(m.tipos()).not.toContain('atasco')
+    expect(m.el.cargas).toBe(cargas)
+    // Dejan de llegar datos: a los 8 s es un atasco como siempre.
+    m.avanzarReloj(ATASCO_MS)
+    m.motor.vigilar()
+    expect(m.tipos()).toContain('atasco')
+  })
+
   it('en pausa del usuario no hay atasco por mucho que pase el tiempo', async () => {
     const m = montar()
     await sonando(m)
@@ -326,6 +349,16 @@ describe('C13 · pausa del sistema frente a pausa del usuario', () => {
     expect(m.el.paused).toBe(false)
     expect(m.motor.obtener().fase).toBe('reproduciendo')
     expect(m.tipos()).toEqual(expect.arrayContaining(['oculta', 'visible', 'reanuda']))
+  })
+
+  it('H24 · volver a la página (visibilitychange y focus a la vez) anota «visible» una sola vez', async () => {
+    const m = montar()
+    await sonando(m)
+    m.verse(false)
+    m.verse(true)
+    m.verse(true)
+    expect(m.tipos().filter((t) => t === 'visible')).toHaveLength(1)
+    expect(m.tipos().filter((t) => t === 'oculta')).toHaveLength(1)
   })
 
   it('una pausa del sistema de hace más de 15 min no se reanuda sola (auriculares fuera, teléfono en la mesa)', async () => {
@@ -433,6 +466,22 @@ describe('C13 · cambio de capítulo por todas las vías deja sonando el capítu
     } finally {
       ms.restaurar()
     }
+  })
+
+  it('H09 · en el primer capítulo CON VOZ, «anterior» vuelve al principio y no pide uno apartado de la voz', async () => {
+    const m = montar()
+    const conPortadilla = { ...libro(), capitulos: caps().map((c) => (c.indice === 0 ? { ...c, enVoz: false } : c)) }
+    m.motor.abrir(conPortadilla, { capitulo: 1, posicion: 3, vozId: 'v', velocidad: 1 })
+    await esperar()
+    m.el.currentTime = 3
+    m.el.emitir('timeupdate')
+    m.avanzarReloj(2_000)
+    const pedidos = (m.deps.pedirEstado as jest.Mock).mock.calls.length
+    m.motor.capituloAnterior()
+    await esperar()
+    expect(m.motor.obtener().capitulo).toBe(1)
+    expect(m.el.currentTime).toBe(0)
+    expect((m.deps.pedirEstado as jest.Mock).mock.calls.slice(pedidos).map((c) => c[0].capitulo)).not.toContain(0)
   })
 
   it('dos cambios seguidos antes de que conteste el servidor: suena el ÚLTIMO pedido', async () => {
@@ -618,5 +667,40 @@ describe('C9 · lo que el motor anota en el diario', () => {
     m.motor.latir(false, true)
     await esperar()
     expect(m.latidos.pop()?.alSalir).toBe(true)
+  })
+})
+
+describe('Auditoría 2026-12-05 · el progreso que se guarda', () => {
+  it('H19 · si el servidor tenía un punto más reciente (otro dispositivo), el sello NO dice «Guardado»', async () => {
+    const m = montar({
+      guardarServidor: async (p) => ({
+        correct: true,
+        message: 'Ya hay un progreso más reciente',
+        errorCode: 0,
+        object: { ...p, capitulo: 9, dispositivo: 'PC', actualizadoEn: new Date(2_000_000_000_000).toISOString() },
+      }),
+    })
+    await sonando(m)
+    m.motor.guardar(true)
+    await esperar()
+    expect(m.motor.obtener().guardado?.estado).toBe('otro')
+  })
+
+  it('H19 · si lo guardó, «ok» como siempre', async () => {
+    const m = montar({ guardarServidor: async (p) => ({ correct: true, message: 'OK', errorCode: 0, object: p }) })
+    await sonando(m)
+    m.motor.guardar(true)
+    await esperar()
+    expect(m.motor.obtener().guardado?.estado).toBe('ok')
+  })
+
+  it('H20 · al cerrar u ocultar la página, el progreso va por el envío que sobrevive a la página', async () => {
+    const alSalir = jest.fn()
+    const m = montar({ guardarServidorAlSalir: alSalir })
+    await sonando(m)
+    const normal = jest.spyOn(m.deps, 'guardarServidor')
+    m.motor.guardar(true, true)
+    expect(alSalir).toHaveBeenCalledWith(expect.objectContaining({ ejemplarId: 'e1', capitulo: 0, modo: 'VOZ' }))
+    expect(normal).not.toHaveBeenCalled()
   })
 })

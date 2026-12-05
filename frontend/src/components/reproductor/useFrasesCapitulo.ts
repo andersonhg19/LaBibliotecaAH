@@ -30,6 +30,34 @@ export const TEXTOS_PANEL = {
 }
 
 const cache = new Map<string, FraseDeTexto[]>()
+/**
+ * Capítulos que se recuerdan (auditoría H24): sin tope, el mapa crecía toda la sesión (un libro largo escuchado
+ * de punta a punta). Se olvida el que lleva más tiempo sin usarse.
+ */
+export const MAX_CAPITULOS_EN_CACHE = 12
+
+/** Lee de la caché y marca el capítulo como recién usado. */
+const deCache = (clave: string): FraseDeTexto[] | undefined => {
+  const f = cache.get(clave)
+  if (f) {
+    cache.delete(clave)
+    cache.set(clave, f)
+  }
+  return f
+}
+
+const aCache = (clave: string, frases: FraseDeTexto[]) => {
+  cache.delete(clave)
+  cache.set(clave, frases)
+  while (cache.size > MAX_CAPITULOS_EN_CACHE) {
+    const masViejo = cache.keys().next().value
+    if (masViejo === undefined) break
+    cache.delete(masViejo)
+  }
+}
+
+/** Para las pruebas: cuántos capítulos hay en la caché. */
+export const capitulosEnCache = () => cache.size
 
 /**
  * D10: un fallo no deja el panel en «No se pudo cargar…» para siempre. Mientras
@@ -44,13 +72,13 @@ export const olvidarFrasesEnCache = () => cache.clear()
 
 export async function cargarFrasesCapitulo(archivoId: string, capitulo: number): Promise<FraseDeTexto[]> {
   const clave = `${archivoId}:${capitulo}`
-  const guardadas = cache.get(clave)
+  const guardadas = deCache(clave)
   if (guardadas) return guardadas
   const r = await fetch(urlFrasesCapitulo(archivoId, capitulo))
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   const datos = (await r.json()) as { frases?: FraseDeTexto[] }
   const frases = Array.isArray(datos?.frases) ? datos.frases.filter((f) => f && typeof f.id === 'string') : []
-  cache.set(clave, frases)
+  aCache(clave, frases)
   return frases
 }
 
@@ -69,7 +97,7 @@ export function useFrasesCapitulo(archivoId: string | null, capitulo: number, ac
   useEffect(() => {
     if (!activo || !archivoId) return
     let vivo = true
-    const enCache = cache.get(clave)
+    const enCache = deCache(clave)
     if (enCache) {
       setEstado({ clave, frases: enCache, error: null })
       return

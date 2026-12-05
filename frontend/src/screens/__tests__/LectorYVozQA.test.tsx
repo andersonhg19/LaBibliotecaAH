@@ -82,6 +82,7 @@ let mockEstadoVoz: Record<string, unknown> = { libro: null, fase: 'inactivo' }
 jest.mock('@contextos/VozContext', () => ({
   motor: new Proxy({}, { get: (_t, k: string) => (mockMotor as Record<string, unknown>)[k] ?? (() => undefined) }),
   useVoz: () => mockEstadoVoz,
+  useVozSel: (elegir: (e: unknown) => unknown) => elegir(mockEstadoVoz),
 }))
 
 const ok = <T,>(object: T) => ({ correct: true, message: 'OK', errorCode: 0, object })

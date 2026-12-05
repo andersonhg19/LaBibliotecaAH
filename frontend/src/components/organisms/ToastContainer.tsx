@@ -5,7 +5,7 @@ import { Platform, StyleSheet, View } from 'react-native'
 import { Toast } from '@componentes/atoms/Toast'
 import { ALTO_MINI } from '@componentes/lector/disenoLector'
 import { useToast } from '@contextos/ToastContext'
-import { useVoz } from '@contextos/VozContext'
+import { useVozSel } from '@contextos/VozContext'
 import { web } from '@tema/web'
 
 /*
@@ -40,8 +40,8 @@ export const margenAvisos = (hayMini: boolean, encima = 0) => (hayMini ? ALTO_MI
  */
 export const ToastContainer: React.FC = () => {
   const { toasts, hideToast } = useToast()
-  const voz = useVoz()
-  const hayMini = !!voz.libro && voz.fase !== 'inactivo'
+  /* H13: solo si hay mini reproductor; no se re-pinta con cada avance del audio. */
+  const hayMini = useVozSel((v) => !!v.libro && v.fase !== 'inactivo')
   const encima = useSyncExternalStore(suscribir, leerExtra, leerExtra)
 
   if (toasts.length === 0) return null

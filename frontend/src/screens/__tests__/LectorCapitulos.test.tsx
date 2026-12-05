@@ -59,6 +59,7 @@ jest.mock('@contextos/VozContext', () => ({
     { get: (_t, k: string) => (k === 'obtener' ? () => ({ libro: null, fase: 'inactivo' }) : () => {}) },
   ),
   useVoz: () => ({ libro: null, fase: 'inactivo' }),
+  useVozSel: (elegir: (e: unknown) => unknown) => elegir({ libro: null, fase: 'inactivo' }),
 }))
 
 const ok = <T,>(object: T) => ({ correct: true, message: 'OK', errorCode: 0, object })
@@ -247,5 +248,28 @@ describe('La pista de la primera vez', () => {
     expect(r.queryByTestId('pista-lector')).toBeNull()
     r.unmount()
     jest.useRealTimers()
+  })
+})
+
+describe('Auditoría 2026-12-05 · H01: sin red, el lector abre aunque falten las notas o el progreso', () => {
+  it('el libro se abre si las notas y el progreso del servidor no llegan', async () => {
+    ;(anotacionesService.todas as jest.Mock).mockRejectedValue(new Error('Network Error'))
+    ;(progresoService.obtener as jest.Mock).mockRejectedValue(new Error('Network Error'))
+    const r = render(
+      <LectorScreen navigation={nav as never} route={{ key: 'l', name: 'Leer', params: { id: 'ej-guardian' } }} />,
+      { wrapper: Envoltura },
+    )
+    await waitFor(() => expect(mockProps).not.toBeNull())
+    expect(r.queryByTestId('estado-error')).toBeNull()
+  })
+
+  it('sin el libro, sí es un error (no hay nada que abrir)', async () => {
+    ;(librosService.detalle as jest.Mock).mockRejectedValue(new Error('Network Error'))
+    const r = render(
+      <LectorScreen navigation={nav as never} route={{ key: 'l', name: 'Leer', params: { id: 'ej-guardian' } }} />,
+      { wrapper: Envoltura },
+    )
+    await waitFor(() => expect(r.getByTestId('estado-error')).toBeTruthy())
+    expect(mockProps).toBeNull()
   })
 })

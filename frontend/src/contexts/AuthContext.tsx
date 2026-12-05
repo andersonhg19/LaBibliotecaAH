@@ -3,6 +3,7 @@ import React, { ReactNode, createContext, useCallback, useContext, useEffect, us
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import { motor } from '@contextos/VozContext'
+import { olvidarSincronizacionDeSesion } from '@logica/leyendo'
 import { TOKEN_KEY, fijarTokenEnMemoria, olvidarColaSinRed, registrarCierreDeSesion } from '@servicios/api'
 import { authService } from '@servicios/authService'
 
@@ -72,8 +73,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     setToken(t)
   }, [])
 
-  /* Restaurar la sesión guardada: abrir la biblioteca no debe pedir contraseña cada vez. */
+  /* Restaurar la sesión guardada: abrir la biblioteca no debe pedir contraseña cada vez.
+     Con sesión guardada se entra YA y se comprueba en segundo plano (auditoría H10): antes el arranque esperaba
+     a `users/get` (hasta 15 s con la red colgada, 6 s si el service worker tenía copia). */
   useEffect(() => {
+    const comprobar = async (guardado: string, userId: string) => {
+      try {
+        await authService.getUser(userId)
+      } catch (e) {
+        /* Un 401 aquí es que el token ya no vale: se dice, no se sigue con todo vacío. Salvo que auth-service
+           acabe de confirmar que la sesión sigue viva (V-NUEVO-2): entonces fue un tropiezo, se sigue. */
+        const err = e as { response?: { status?: number }; sesionVigente?: boolean } | null
+        if (err?.response?.status === 401 && !err.sesionVigente && tokenRef.current === guardado) {
+          await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(USER_KEY)])
+          setAvisoDeSesion(AVISO_SESION_EXPIRADA)
+          fijarToken(null)
+          setUser(null)
+        }
+        // Sin red o backend caído: se sigue con lo guardado.
+      }
+    }
     const cargar = async () => {
       try {
         const [guardado, usuario] = await Promise.all([AsyncStorage.getItem(TOKEN_KEY), AsyncStorage.getItem(USER_KEY)])
@@ -81,20 +100,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const parsed = JSON.parse(usuario)
           fijarToken(guardado)
           setUser({ roles: [], ...parsed })
-          try {
-            await authService.getUser(parsed.userId)
-          } catch (e) {
-            /* Un 401 aquí es que el token ya no vale: se dice, no se entra con todo vacío. Salvo que auth-service
-               acabe de confirmar que la sesión sigue viva (V-NUEVO-2): entonces fue un tropiezo, se entra. */
-            const err = e as { response?: { status?: number }; sesionVigente?: boolean } | null
-            if (err?.response?.status === 401 && !err.sesionVigente) {
-              await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(USER_KEY)])
-              setAvisoDeSesion(AVISO_SESION_EXPIRADA)
-              fijarToken(null)
-              setUser(null)
-            }
-            // Sin red o backend caído: se entra con lo guardado.
-          }
+          void comprobar(guardado, parsed.userId)
         }
       } catch {
         // Almacenamiento ilegible: se pide entrar de nuevo.
@@ -218,6 +224,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     motor.detener()
     // C12: lo que esperaba a la red (progreso, latidos) era de esta cuenta: no debe salir con el token de otra.
     olvidarColaSinRed()
+    olvidarSincronizacionDeSesion()
     await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(USER_KEY)])
     fijarToken(null)
     setUser(null)

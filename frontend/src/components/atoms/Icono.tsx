@@ -117,8 +117,6 @@ const DIBUJOS: Record<string, Dibujo> = {
   silencio: P('M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6'),
 }
 
-export const tieneDibujo = (nombre?: string) => !!nombre && !!DIBUJOS[nombre]
-
 interface Props {
   nombre: string
   color: string

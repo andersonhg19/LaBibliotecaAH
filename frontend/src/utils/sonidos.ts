@@ -16,7 +16,6 @@ let ctx: AudioContext | null = null
 export const activarSonidos = (si: boolean) => {
   activo = si
 }
-export const sonidosActivos = () => activo
 
 const contexto = (): AudioContext | null => {
   if (!activo) return null

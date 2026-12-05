@@ -36,16 +36,17 @@ import { elevarAvisos } from '@componentes/organisms/ToastContainer'
 import { papelEfectivo, usePreferencias } from '@contextos/PreferenciasContext'
 import { useTheme } from '@contextos/ThemeContext'
 import { useToast } from '@contextos/ToastContext'
-import { motor, useVoz } from '@contextos/VozContext'
+import { motor, useVozSel } from '@contextos/VozContext'
 import { mensajeDeError } from '@hooks/useCarga'
 import { useLatidoLectura } from '@hooks/useLatidoLectura'
 import { COLORES_RESALTADO, nombreColor } from '@logica/anotaciones'
 import { sePuedeLeer } from '@logica/formato'
-import { decidirReanudacion, describirPosicion } from '@logica/progreso'
+import { decidirReanudacion, describirPosicion, resultadoDelGuardado } from '@logica/progreso'
 import type { Rutas } from '@navegacion/linking'
 import { volverOInicio } from '@navegacion/linking'
 import { urlLibro } from '@servicios/archivos'
 import { anotacionesService, librosService, progresoService, traduccionService } from '@servicios/bibliotecaService'
+import { guardarProgresoAlSalir } from '@servicios/progresoAlSalir'
 import { fontSize, fuentes } from '@tema'
 import { FUENTES_LECTOR } from '@tema/fuentes'
 import { PAPELES } from '@tema/papel'
@@ -63,7 +64,8 @@ import { esquemaNota, validar } from '@validaciones/index'
 type Props = NativeStackScreenProps<Rutas, 'Leer'>
 type HojaAbierta = 'indice' | 'ajustes' | 'buscar' | 'nota' | 'anotacion' | 'traducir' | 'mas' | null
 /** F10: dónde quedó lo último que leíste. */
-type EstadoGuardado = 'casa' | 'pendiente' | null
+/** 'otro' (H19): el servidor ya tenía un punto más reciente (otro dispositivo) y no guardó este. */
+type EstadoGuardado = 'casa' | 'pendiente' | 'otro' | null
 /** UX5-08: por debajo de este ancho, Buscar y Marcar van al menú «⋯» (el título no cabía). */
 const ANCHO_BARRA_COMPACTA = 360
 
@@ -125,7 +127,8 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
   const { colors, isDark } = useTheme()
   const { prefs, cambiar } = usePreferencias()
   const { showToast } = useToast()
-  const voz = useVoz()
+  /* H13: solo lo que el lector usa de la voz (qué libro suena): no se re-pinta con cada avance del audio. */
+  const libroDeLaVoz = useVozSel((v) => (v.libro && v.fase !== 'inactivo' ? v.libro.ejemplarId : null))
   const { width, height } = useWindowDimensions()
   const [tamMenu, setTamMenu] = useState({ ancho: 344, alto: 108 })
   const control = useRef<ControlLector>(null)
@@ -177,11 +180,19 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
     let vivo = true
     ;(async () => {
       try {
+        /* Sin el libro no hay nada que abrir; sin el progreso o las notas (sin red y sin copia de esa
+           lectura) el libro se abre igual: se lee con lo que haya en el dispositivo. */
         const [det, prog, notas, local] = await Promise.all([
           librosService.detalle(id),
-          progresoService.obtener(id),
-          anotacionesService.todas(id),
-          leerProgresoLocal(id),
+          progresoService.obtener(id).catch((e) => {
+            console.warn('[lector] sin el progreso del servidor', e)
+            return null
+          }),
+          anotacionesService.todas(id).catch((e) => {
+            console.warn('[lector] sin las notas del servidor', e)
+            return null
+          }),
+          leerProgresoLocal(id).catch(() => null),
         ])
         if (!vivo) return
         if (!det.correct) {
@@ -191,8 +202,8 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
         }
         if (!sePuedeLeer(det.object)) throw new Error(MENSAJES.lectorSinArchivo)
         setLibro(det.object)
-        setAnotaciones(notas.correct ? notas.object : [])
-        const servidor = prog.correct ? prog.object : det.object.progreso
+        setAnotaciones(notas?.correct ? notas.object : [])
+        const servidor = prog?.correct ? prog.object : det.object.progreso
         const r = decidirReanudacion(local, servidor, esteDispositivo())
         if (frase || cfi) setInicial({ fraseId: frase ?? null, cfi: cfi ?? null })
         else if (r.inicial)
@@ -297,7 +308,10 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
     ultimoServidor.current = Date.now()
     progresoService
       .guardar(p)
-      .then((r) => setGuardado(r && r.correct === false ? 'pendiente' : 'casa'))
+      .then((r) => {
+        const res = resultadoDelGuardado(p, r)
+        setGuardado(res === 'ok' ? 'casa' : res)
+      })
       .catch((e) => {
         setGuardado('pendiente')
         console.warn('[lector]', MENSAJES.progresoFallo, e)
@@ -380,9 +394,28 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
         subir()
       }
     }
-    if (Platform.OS === 'web' && typeof window !== 'undefined') window.addEventListener('pagehide', salir)
+    /* La página se cierra o se oculta (H20): `pagehide` no siempre llega en iOS al matar la app; `visibilitychange`
+       sí. El envío va por keepalive (sobrevive a la página); si falla con la página viva, por la cola sin red. */
+    const alSalir = () => {
+      const p = ultimo.current
+      if (!p) return
+      guardarProgresoLocal(p)
+      ultimoServidor.current = Date.now()
+      guardarProgresoAlSalir(p)
+    }
+    const alOcultar = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') alSalir()
+    }
+    const web = Platform.OS === 'web' && typeof window !== 'undefined'
+    if (web) {
+      window.addEventListener('pagehide', alSalir)
+      document.addEventListener?.('visibilitychange', alOcultar)
+    }
     return () => {
-      if (Platform.OS === 'web' && typeof window !== 'undefined') window.removeEventListener('pagehide', salir)
+      if (web) {
+        window.removeEventListener('pagehide', alSalir)
+        document.removeEventListener?.('visibilitychange', alOcultar)
+      }
       if (tLocal.current) clearTimeout(tLocal.current)
       if (tServidor.current) clearTimeout(tServidor.current)
       tServidor.current = null
@@ -593,8 +626,8 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
   const papel = PAPELES[temaPapel]
   /* «Traducir» y «Ver en español» solo si el libro no está en español (QA RW-06). */
   const traducible = ofrecerTraduccion(libro?.idioma, info.idioma)
-  const vozAqui = voz.libro?.ejemplarId === id && voz.fase !== 'inactivo'
-  const hayMini = !!voz.libro && voz.fase !== 'inactivo'
+  const vozAqui = libroDeLaVoz === id
+  const hayMini = libroDeLaVoz != null
   const etiquetaDe = useCallback(
     (f: number) => {
       const s = [...info.secciones].reverse().find((x) => x.fraccion <= f + 1e-6)
@@ -800,11 +833,21 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
               <Text
                 numberOfLines={1}
                 style={[styles.sello, { color: papel.tinta }]}
-                accessibilityLabel={guardado === 'casa' ? 'Guardado en casa' : 'Sin red: se guardará al volver la red'}
+                accessibilityLabel={
+                  guardado === 'casa'
+                    ? 'Guardado en casa'
+                    : guardado === 'otro'
+                      ? 'No se guardó: en casa hay un punto más reciente de otro dispositivo'
+                      : 'Sin red: se guardará al volver la red'
+                }
                 accessibilityLiveRegion="polite"
                 testID="sello-guardado"
               >
-                {guardado === 'casa' ? '✓ En casa' : '⏳ Al volver la red'}
+                {guardado === 'casa'
+                  ? '✓ En casa'
+                  : guardado === 'otro'
+                    ? '⚠ Hay uno más reciente'
+                    : '⏳ Al volver la red'}
               </Text>
             ) : null}
           </View>

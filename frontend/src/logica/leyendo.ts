@@ -1,7 +1,12 @@
 import { esSoloRegistro, nombreEstado } from '@logica/formato'
 import { librosService, preparacionService } from '@servicios/bibliotecaService'
 import type { EjemplarDTO, EstadoLectura, RegistroLibroDTO } from '@tipos'
-import { type ProgresoSinConexion, guardarSinConexion, sincronizarSinConexion } from '@utils/sinConexion'
+import {
+  type ProgresoSinConexion,
+  guardarSinConexion,
+  sinConexionDisponible,
+  sincronizarSinConexion,
+} from '@utils/sinConexion'
 
 /*
  * 0.5.0 · «LEYENDO» MANDA (contrato C10) y LIBROS «SOLO REGISTRO» (C11).
@@ -106,22 +111,60 @@ const TOPE_LEYENDO = 200
 export const conCopia = (leyendo: readonly EjemplarDTO[]): EjemplarDTO[] => leyendo.filter(tieneVoz)
 
 /**
+ * ¿Esta respuesta la sirvió el service worker desde su copia (sin red, o red lenta) y no el servidor? Una lista
+ * así vale para pintar, pero NO para decidir qué copias se borran: puede ser de antes del último cambio.
+ */
+export const vinoDeCopia = (r: { deCopia?: boolean } | null | undefined): boolean => r?.deCopia === true
+
+/** ¿Ya se ajustaron las copias con una lista del servidor en esta sesión? */
+let sincronizadoEnSesion = false
+/** Al cerrar sesión (y en las pruebas): la próxima cuenta vuelve a sincronizar al entrar. */
+export const olvidarSincronizacionDeSesion = () => {
+  sincronizadoEnSesion = false
+}
+
+/**
  * Ajusta las copias del dispositivo a la lista de «Leyendo» (C10.3): baja lo que
  * falte y borra lo que ya no está. Con `leyendo` se usa esa lista (debe ser
- * COMPLETA: lo que no esté se borra); sin ella se pide al servidor. Si el
- * servidor no contesta bien, NO se sincroniza (una lista vacía por un fallo
- * de red borraría todas las copias).
+ * COMPLETA y DEL SERVIDOR: lo que no esté se borra); sin ella se pide al servidor. Si el
+ * servidor no contesta bien, o contesta el service worker con su copia, NO se
+ * sincroniza (una lista vacía o vieja borraría copias que no toca).
  */
 export function sincronizarLeyendo(leyendo?: readonly EjemplarDTO[]): void {
   segundoPlano('sincronizar', async () => {
     let lista = leyendo
     if (!lista) {
       const r = await librosService.todos({ pestana: 'LEYENDO', orden: 'ULTIMO_ABIERTO', page: 0, size: TOPE_LEYENDO })
-      if (!r?.correct || !r.object) return
+      if (!r?.correct || !r.object || vinoDeCopia(r)) return
       lista = r.object.list
     }
+    sincronizadoEnSesion = true
     await sincronizarSinConexion(conCopia(lista).map((l) => ({ id: l.id })))
   })
+}
+
+/** Margen para que la estantería (si es la primera pantalla) sincronice con su propia lista. */
+export const ESPERA_SINCRONIZAR_AL_ENTRAR_MS = 4000
+
+/**
+ * Una vez por sesión, tras entrar: si ninguna pantalla sincronizó ya (la estantería lo hace al cargar, pero la
+ * app puede abrirse por el catálogo o por el reproductor), se sincroniza aquí, y otra vez al volver la red si
+ * aún no se pudo. Sin esto, una descarga interrumpida no se retomaba hasta pasar por la estantería (la cola de
+ * descargas vive en memoria). Solo donde se pueden guardar libros (web construida con service worker).
+ * Devuelve la función que lo cancela.
+ */
+export function sincronizarLeyendoAlEntrar(): () => void {
+  if (!sinConexionDisponible()) return () => {}
+  const siFalta = () => {
+    if (!sincronizadoEnSesion) sincronizarLeyendo()
+  }
+  const t = setTimeout(siFalta, ESPERA_SINCRONIZAR_AL_ENTRAR_MS)
+  const w = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null
+  w?.addEventListener('online', siFalta)
+  return () => {
+    clearTimeout(t)
+    w?.removeEventListener('online', siFalta)
+  }
 }
 
 /*

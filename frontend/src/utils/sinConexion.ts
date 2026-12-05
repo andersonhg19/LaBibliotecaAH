@@ -458,8 +458,9 @@ export class GestorSinConexion {
     if (quedan) {
       // En segundo plano: el servidor encola desde donde vas; no se espera a nada.
       this.d.preparar({ ejemplarId: id, vozId, desdeCapitulo: desde }).catch(() => undefined)
-      this.d.calentar?.(id).catch(() => undefined)
     }
+    // Una vez por sesión y libro, aunque ya esté completo: lo que el reproductor y el LECTOR piden al abrir.
+    this.d.calentar?.(id).catch(() => undefined)
     return m
   }
 
@@ -594,9 +595,14 @@ function depsNavegador(): DepsSinConexion {
       })
       return r.data?.correct ? r.data.object : null
     },
-    // Lo que el reproductor pide al abrir, para que el service worker lo tenga sin red.
+    // Lo que el reproductor y el lector piden al abrir, para que el service worker lo tenga sin red
+    // (las notas incluidas: sin ellas el lector no abría sin conexión aunque el EPUB estuviera guardado).
     calentar: async (id) =>
-      Promise.allSettled([api.post(`${B}/progreso/get/${encodeURIComponent(id)}`), api.post(`${B}/voces/all`)]),
+      Promise.allSettled([
+        api.post(`${B}/progreso/get/${encodeURIComponent(id)}`),
+        api.post(`${B}/voces/all`),
+        api.post(`${B}/anotaciones/all/${encodeURIComponent(id)}`),
+      ]),
     url: (ruta) => urlBinaria(ruta),
     urlFrases: urlFrasesCapitulo,
     urlPortada,
