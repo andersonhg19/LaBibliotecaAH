@@ -531,3 +531,19 @@ Hallazgos de la auditoría del frontend que no piden decisión de Anderson. Cada
   H11 (carga perezosa: los trozos nuevos no quedarían en la caché del SW y rompería el modo sin conexión), no
   bloquear el primer pintado por las fuentes (ninguna prueba cubre el arranque de App), recargas de la estantería
   por foco (un tope de tiempo rompería BI-03). Decisión de Anderson: H04, H15, H18, H22, H23, H26.
+
+## 2026-12-05 — Desplegada la 0.5.1 (auditoría)
+Commit `824e06e` (PR #1, CI con los 5 checks y SonarCloud en verde; `main` por avance rápido). Orden de «Versión
+nueva»: 0a `success`, 0b TAG nuevo, respaldo `D:\respaldos\biblioteca\2026-12-05_0703` (espejo OK), `.env.antes-0.5.1`
+y `TAG=0.5.1`, construcción de las 8 imágenes por la sesión (las 0.5.0 se conservan para volver atrás) y
+`--profile nombre-propio up -d --no-build`: se recrearon todos los contenedores (logs con tope e `init` del taller).
+- Flyway: `8` → `9 - indice de la cola por archivo`; biblioteca-service `Started` en 13 s.
+- Humo: 9/9 contenedores healthy, gateway UP, taller `ok` con sus 6 trabajadores vivos, web 200, `sw.js` 200,
+  `index.html` y `sw.js` con `Cache-Control: no-cache`, 0 líneas ERROR en biblioteca, auth, gateway y taller; web y
+  API responden por los dos nombres de la tailnet (puerto 7050/7051 y nombre propio 443/8443).
+- `respaldo.ps1` y `vigia.ps1` del repo copiados a la carpeta de producción (las copias anteriores con sufijo
+  `.antes-0.5.1`); una corrida manual del respaldo nuevo dio `RESUMEN: ... espejo OK ... (sha256 verificado)` y el
+  vigía `OK`.
+- Sin hacer en el humo: lecturas con sesión (catálogo, ETag/304 de un libro): las claves semilla del `.env` ya no son
+  las de las cuentas y no se probaron otras en producción. Pendiente comprobarlo desde el celular.
+- Vuelta atrás (camino A): `.env.antes-0.5.1` y `up -d --no-build`; la V9 es solo un índice.
