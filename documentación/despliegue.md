@@ -13,8 +13,8 @@ Oh Churus corre en el mismo equipo y **no se toca**: la biblioteca usa proyecto,
 | Base de datos | volumen Docker `biblioteca-ah_bah-postgres-data` |
 | Respaldos | `D:\respaldos\biblioteca\AAAA-MM-DD_HHMM\` + `respaldo.log` (disco USB), espejo en `C:\respaldos-espejo\biblioteca\` (disco interno) y copia del log en `C:\srv\biblioteca-ah\respaldo.log` |
 | Vigía | tarea `BibliotecaAH-Vigia` cada 10 min → `C:\srv\biblioteca-ah\vigia.log` + notificación de Windows |
-| Web | `https://casa.tail60fcb5.ts.net:7050` → `127.0.0.1:3100` (solo tailnet) |
-| API (gateway) | `https://casa.tail60fcb5.ts.net:7051` → `127.0.0.1:8920` (solo tailnet) |
+| Web | `https://casa.<tailnet>.ts.net:7050` → `127.0.0.1:3100` (solo tailnet) |
+| API (gateway) | `https://casa.<tailnet>.ts.net:7051` → `127.0.0.1:8920` (solo tailnet) |
 
 Puertos locales (todos en 127.0.0.1): postgres 5433, gateway 8920, auth 8921, biblioteca 8925, taller 8926, web 3100.
 Eureka (discovery, 8860) ya **no** se publica en el host desde la 0.4.0: solo lo usan los servicios por la red del

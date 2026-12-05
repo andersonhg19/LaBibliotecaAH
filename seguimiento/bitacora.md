@@ -500,3 +500,34 @@ borra la copia del DISPOSITIVO; el audio del servidor se queda. Contratos C9–C
 - Propuesto, sin hacer (decisión de Anderson): purgar trabajos HECHO antiguos y la caché de voz, retirar endpoints
   sin uso de auth, el buzón y `bah_lib_cambio`, subir Postgres, despliegue desde un clon fijo, tope a la renovación
   del token.
+
+## 2026-12-05 — Auditoría: arreglos de la web (rama `auditoria/2026-12-05`, sin desplegar)
+Hallazgos de la auditoría del frontend que no piden decisión de Anderson. Cada uno con su prueba.
+- **Sin conexión**: al instalar, el service worker guarda foliate-js y las fuentes del lector (leer sin red ya no
+  depende de haber abierto el lector con red en esa versión); se calientan también las notas del libro y el lector
+  abre aunque no lleguen notas ni progreso (H01). Lo que el SW sirve de su copia lleva la marca `deCopia` y
+  `X-BAH-Copia`: una lista de «Leyendo» de copia ya no borra copias de libros; y la sincronización de copias corre
+  una vez al entrar aunque la app no se abra por la estantería (H05). El SW nunca guarda el index.html bajo una URL
+  de JS o fuente, y `serve.json` sirve index.html, sw.js, sw-logica.js, registro-sw.js y el manifiesto con
+  `no-cache` y `/assets/**` inmutable (H16, comprobado con serve 14.2.4). Portadas del catálogo en `bah-portadas`,
+  sin el token y por usuario, con puesta al día por detrás (H07).
+- **Catálogo**: al volver de una ficha no se pierden las páginas ya cargadas (H06) y un fallo con libros en pantalla
+  se dice al pie con «Reintentar» (H21). **Notas**: un libro que falla no tumba el cuaderno y se pone al día al
+  volver del lector (H12).
+- **Voz y progreso**: «anterior» en el primer capítulo con voz vuelve al principio (H09); el último progreso al
+  cerrar u ocultar la página va por `fetch keepalive` (y por la cola sin red si falla con la página viva), también
+  en el lector con `visibilitychange` (H20); si el servidor ya tenía un punto más reciente, el sello dice «No se
+  guardó…» en vez de «Guardado en casa» (H19); la red lenta que sí baja datos no cuenta como atasco (H08, solo con
+  readyState < 3, NETWORK_LOADING y lo bajado creciendo); el lector y los avisos ya no se re-pintan con cada
+  `timeupdate` (`useVozSel`, H13).
+- **Arranque**: con sesión guardada se entra ya y `users/get` se comprueba por detrás (H10).
+- **Limpieza**: tope de 12 capítulos en el texto en memoria, sondeo de «preparando…» parado con la página oculta,
+  «visible» una vez en el diario, versión de una sola fuente (`app.json`, 0.5.0; package.json igual) (H24);
+  fuera `CapsuleToggle`, `ConfirmarDescarte`, `tieneDibujo`, `urlOriginal`, `reiniciarDemo`, `baseDemo`,
+  `trocear`, `sonidosActivos` y las dependencias `@expo-google-fonts/eb-garamond` y `lora` (H25); las fuentes de la
+  app se importan por peso (antes entraban ~30 .ttf en la imagen) (H03); icono maskable aparte (H27); el nombre
+  real de la tailnet fuera de documentos y ejemplos (H14); CI con `expo export` + CSP y sintaxis del SW (H17).
+- Sin hacer, y por qué: H02 (revalidar copias de audio regeneradas: toca la cola de descargas; queda propuesto),
+  H11 (carga perezosa: los trozos nuevos no quedarían en la caché del SW y rompería el modo sin conexión), no
+  bloquear el primer pintado por las fuentes (ninguna prueba cubre el arranque de App), recargas de la estantería
+  por foco (un tope de tiempo rompería BI-03). Decisión de Anderson: H04, H15, H18, H22, H23, H26.

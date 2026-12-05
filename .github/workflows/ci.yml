@@ -111,4 +111,19 @@ jobs:
       - run: npm run lint
       - run: npm run formato:revisar
       - run: npm run tipos
+      # El service worker y su registro (public/*.js) no pasan por eslint ni tsc: al menos que se lean.
+      - name: Service worker (sintaxis)
+        run: for f in public/*.js; do node --check "$f"; done
       - run: npx jest --coverage --ci
+      # La web construida como en la imagen (auditoría H17): antes solo se probaba al construir en casa.
+      - name: Web construida (expo export) y su CSP
+        env:
+          EXPO_PUBLIC_API_URL: https://casa.ejemplo.ts.net:7051
+          EXPO_PUBLIC_MOCK: '0'
+        run: |
+          npx expo export --platform web
+          test -f dist/foliate/view.js
+          test -f dist/fuentes/Literata-Regular.ttf
+          test -f dist/sw.js
+          test -f dist/serve.json
+          node scripts/csp.mjs dist/serve.json

@@ -111,7 +111,7 @@ Sergio/Raúl (Polly es-ES) y, si se quiere el timbre exacto de Carlos, **Polly C
  iPhone (Anderson)      Android (Samy)        Navegador (PC)
    app nativa             app nativa            web export
         \                    |                    /
-         \---- Tailscale (casa.tail60fcb5.ts.net) ----/
+         \---- Tailscale (casa.<tailnet>.ts.net) ----/
                              |
                      gateway-service  (:7011 público tailnet)
                     /        |          \
@@ -427,7 +427,7 @@ Propuesta (decisión D4):
 ## 12. Celulares: iPhone (Anderson) y Android (Samy)
 
 **Decisión D2 (Anderson, 2026-11-10): nada instalado.** La biblioteca es un servicio web en Docker en casa, como Oh Churus,
-y se usa desde el navegador de cada dispositivo por Tailscale (`https://casa.tail60fcb5.ts.net:7010`).
+y se usa desde el navegador de cada dispositivo por Tailscale (`https://casa.<tailnet>.ts.net:7010`).
 - **iPhone**: Safari (pestaña normal). Media Session API para la pantalla de bloqueo; prueba P1 obligatoria (§6.4).
 - **Android**: Chrome. Media Session con notificación de reproducción; también se puede "Instalar app" (PWA), que en Android sí funciona bien.
 - **PC**: cualquier navegador.

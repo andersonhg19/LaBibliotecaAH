@@ -21,7 +21,7 @@ con tiempos por palabra; se regenera con `npm run generar-demo` (texto original,
 ## Docker
 
 ```bash
-docker build -t bah/frontend --build-arg EXPO_PUBLIC_API_URL=https://casa.tail60fcb5.ts.net:7051 .
+docker build -t bah/frontend --build-arg EXPO_PUBLIC_API_URL=https://casa.<tailnet>.ts.net:7051 .
 docker run -p 127.0.0.1:3100:3100 bah/frontend
 ```
 

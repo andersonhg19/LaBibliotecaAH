@@ -445,7 +445,7 @@ Todo es **aditivo**: una web o un taller de antes siguen funcionando (esperan al
 | frontend | `frontend/` | 3100 | `bah-frontend` | Expo SDK 55, **solo web** (`expo export --platform web`) |
 | traductor (v1.3.1) | `traductor/` | 5000 | `traductor` | Python 3.12 + FastAPI + CTranslate2 (Opus-MT en↔es int8). API de LibreTranslate. Solo red interna (sin puerto en el host). `POST /translate` con `q` como lista. Lo usa solo biblioteca-service |
 
-Producción (casa): Tailscale `https://casa.tail60fcb5.ts.net:7050` → 127.0.0.1:3100 (web) y `:7051` → 127.0.0.1:8920 (gateway).
+Producción (casa): Tailscale `https://casa.<tailnet>.ts.net:7050` → 127.0.0.1:3100 (web) y `:7051` → 127.0.0.1:8920 (gateway).
 
 - Paquete Java raíz: `com.bibliotecaah.<servicio>` (ej. `com.bibliotecaah.auth`, `com.bibliotecaah.biblioteca`).
 - Maven: `groupId com.bibliotecaah`, padre `backend/pom.xml` (`la-biblioteca-ah`), Spring Boot 3.5.16, Spring Cloud 2025.0.3 (Gateway 4.3: propiedades en `spring.cloud.gateway.server.webflux.*`), Java 17. Flyway 11 necesita `flyway-database-postgresql` además de `flyway-core`.
