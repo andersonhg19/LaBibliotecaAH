@@ -17,6 +17,7 @@ param(
     [string]$Datos = 'E:\LaBibliotecaAH\datos',
     [string]$Contenedor = 'biblioteca-ah-postgres-1',
     [int]$Dias = 14,
+    [int]$Comparar = 7,
     [string]$LogFijo = 'C:\srv\biblioteca-ah',
     [switch]$SinEspejo
 )
@@ -99,8 +100,14 @@ try {
         # El dump se puede leer entero (OP-22): pg_restore --list recorre su indice.
         docker exec $Contenedor pg_restore --list $dentro | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "pg_restore --list de $db fallo: el dump no es legible" }
+        # (auditoria 2026-12) sha256 calculado DENTRO del contenedor: el del host debe coincidir con el, asi se
+        # comprueba que la copia al disco salio entera (antes se comparaba la copia consigo misma).
+        $hashDentro = ((docker exec $Contenedor sha256sum $dentro) -split '\s+')[0]
+        if ($LASTEXITCODE -ne 0 -or -not $hashDentro) { throw "sha256sum de $db dentro del contenedor fallo" }
         docker cp "${Contenedor}:$dentro" (Join-Path $carpeta "$db.dump") | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "docker cp de $db fallo" }
+        $hashFuera = (Get-FileHash (Join-Path $carpeta "$db.dump") -Algorithm SHA256).Hash.ToLower()
+        if ($hashFuera -ne $hashDentro.ToLower()) { throw "la copia de $db no coincide con el dump del contenedor (sha256)" }
         docker exec $Contenedor rm -f $dentro | Out-Null
     }
 
@@ -112,17 +119,26 @@ try {
     # Los LIBROS no se copian (decision de Anderson, 2026-11-11): una copia de la biblioteca
     # gastaria el almacenamiento del servidor. Solo se respaldan las bases.
 
-    # Aviso si el respaldo encoge mucho respecto al anterior valido (posible base vaciada).
-    $mb = [math]::Round(((Get-ChildItem $carpeta -File | Measure-Object Length -Sum).Sum / 1MB), 2)
+    # Aviso si el respaldo encoge mucho (posible base vaciada). (Auditoria 2026-12) Se compara con el MAYOR de los
+    # ultimos $Comparar respaldos validos, no solo con el anterior: si no, avisaba una sola noche y a la siguiente
+    # ya comparaba contra el dump vaciado. Y mientras haya aviso NO se rota nada, para que la rotacion no se
+    # lleve los ultimos dumps buenos.
+    # Se compara en MB sin redondear (redondeado a 2 decimales, un dump pequeno contaba como 0 MB).
+    $mbExacto = (Get-ChildItem $carpeta -File | Measure-Object Length -Sum).Sum / 1MB
+    $mb = [math]::Round($mbExacto, 2)
     $aviso = ''
-    $anterior = Get-ChildItem $dirPrincipal -Directory | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}_\d{4}$' -and $_.Name -ne $nombre } |
-        Sort-Object Name | Select-Object -Last 1
-    if ($anterior) {
-        $mbAnt = (Get-ChildItem $anterior.FullName -Filter *.dump | Measure-Object Length -Sum).Sum / 1MB
-        if ($mbAnt -gt 0 -and $mb -lt $mbAnt * 0.5) { $aviso = " AVISO: ocupa menos de la mitad que el anterior ($([math]::Round($mbAnt, 2)) MB)" }
+    $anteriores = Get-ChildItem $dirPrincipal -Directory | Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}_\d{4}$' -and $_.Name -ne $nombre } |
+        Sort-Object Name | Select-Object -Last $Comparar
+    $mbMayor = 0
+    foreach ($a in @($anteriores)) {
+        $m = (Get-ChildItem $a.FullName -Filter *.dump | Measure-Object Length -Sum).Sum / 1MB
+        if ($m -gt $mbMayor) { $mbMayor = $m }
+    }
+    if ($mbMayor -gt 0 -and $mbExacto -lt $mbMayor * 0.5) {
+        $aviso = " AVISO: ocupa menos de la mitad que el mayor de los ultimos respaldos ($([math]::Round($mbMayor, 2)) MB); no se rota nada"
     }
 
-    $borradas = Rotar $dirPrincipal
+    $borradas = if ($aviso) { 0 } else { Rotar $dirPrincipal }
 
     $fase = 'espejo'
     $textoEspejo = 'sin espejo'
@@ -130,7 +146,8 @@ try {
         New-Item -ItemType Directory -Force $carpetaEspejo | Out-Null
         Copy-Item (Join-Path $carpeta '*') $carpetaEspejo -Force
         VerificarSha $carpetaEspejo
-        $textoEspejo = "espejo OK en $carpetaEspejo (sha256 verificado), $(Rotar $Espejo) rotados"
+        $rotadosEspejo = if ($aviso) { 0 } else { Rotar $Espejo }
+        $textoEspejo = "espejo OK en $carpetaEspejo (sha256 verificado), $rotadosEspejo rotados"
     }
 
     if ($faltaPrincipal) {

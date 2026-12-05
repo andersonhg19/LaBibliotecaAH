@@ -11,7 +11,7 @@
 param(
     [string]$Proyecto = 'biblioteca-ah',
     [string[]]$Servicios = @('postgres', 'discovery-service', 'gateway-service', 'auth-service', 'biblioteca-service',
-        'taller', 'traductor', 'frontend'),
+        'taller', 'traductor', 'frontend', 'nombre-propio'),
     # Carpetas con respaldo.log: principal (D:), espejo (C:) y el log fijo de respaldo.ps1 (-LogFijo, C:).
     [string[]]$Respaldos = @('D:\respaldos\biblioteca', 'C:\respaldos-espejo\biblioteca', 'C:\srv\biblioteca-ah'),
     [int]$HorasRespaldo = 26,

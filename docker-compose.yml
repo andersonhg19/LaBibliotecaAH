@@ -6,9 +6,17 @@ name: biblioteca-ah
 
 # Endurecimiento comun (OP-16): ningun proceso gana privilegios (setuid) y sin capacidades de Linux.
 # Postgres es la excepcion: su entrada arranca como root y baja a "postgres" (necesita unas pocas).
+# (auditoria 2026-12) Tope de logs por contenedor: 3 ficheros de 10 MB (el diario del reproductor escribe una
+# linea por evento). Va en todos los servicios, tambien los que no heredan &seguro.
+x-registro: &registro
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 x-seguro: &seguro
   security_opt: ["no-new-privileges:true"]
   cap_drop: [ALL]
+  logging: *registro
 
 # Limites de CPU (OP-07): produccion, QA, Oh Churus y sf-* comparten la misma VM. Ajustables por .env:
 # QA pone valores mas bajos (ver documentación/despliegue.md) para no competir con produccion.
@@ -27,6 +35,7 @@ services:
     image: bah/postgres:${TAG:-latest}
     build: ./backend/init-db
     restart: unless-stopped
+    logging: *registro
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     # Lo justo para que la entrada oficial ajuste el dueño de PGDATA y pase de root a "postgres".
@@ -138,6 +147,9 @@ services:
     image: bah/taller:${TAG:-latest}
     build: ./taller
     restart: unless-stopped
+    # (auditoria 2026-12) un init de verdad como PID 1: recoge los soffice/pandoc que quedan huerfanos cuando se
+    # mata el subproceso de una conversion (tiempo maximo o memoria), en vez de dejarlos como zombis.
+    init: true
     cpus: ${CPUS_TALLER:-2}
     environment:
       TALLER_DB_URL: postgresql://${POSTGRES_USER:-biblioteca}:${POSTGRES_PASSWORD}@postgres:5432/biblioteca_db
@@ -199,6 +211,7 @@ services:
     profiles: ["nombre-propio"]
     hostname: ${NOMBRE_PROPIO:-biblioteca}
     restart: unless-stopped
+    logging: *registro
     security_opt: ["no-new-privileges:true"]
     environment:
       TS_HOSTNAME: ${NOMBRE_PROPIO:-biblioteca}

@@ -11,15 +11,29 @@ $usadas = (Get-PSDrive -PSProvider FileSystem).Name
 $letra = [char[]]'QRSTUVWXYZ' | Where-Object { $usadas -notcontains [string]$_ } | Select-Object -First 1
 $falta = "${letra}:\respaldos\biblioteca"
 
-# docker falso: inspect -> healthy; exec -> ok; cp -> escribe un dump sintetico; ps -> sin contenedores.
+# docker falso: inspect -> healthy; exec -> ok (sha256sum -> el hash del dump sintetico, salvo en 'hash-malo');
+# cp -> escribe un dump sintetico; ps -> sin contenedores.
 $falso = Join-Path ([IO.Path]::GetTempPath()) ("bah-ops-pruebas-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $falso | Out-Null
 @'
 $a = @($args)
+function Sintetico([string]$origen, [string]$destino) {
+    Set-Content -LiteralPath $destino -Value ("dump sintetico de " + $origen) -Encoding ascii
+}
 switch ($a[0]) {
     'inspect' { if ($a -contains 'no-existe') { exit 1 }; 'healthy'; exit 0 }
-    'exec' { exit 0 }
-    'cp' { Set-Content -LiteralPath $a[2] -Value ("dump sintetico de " + $a[1]) -Encoding ascii; exit 0 }
+    'exec' {
+        if ($a -contains 'sha256sum') {
+            $tmp = [IO.Path]::GetTempFileName()
+            Sintetico ($a[1] + ':' + $a[3]) $tmp
+            $h = (Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower()
+            Remove-Item $tmp
+            if ($a[1] -eq 'hash-malo') { $h = '0' * 64 }
+            "$h  $($a[3])"
+        }
+        exit 0
+    }
+    'cp' { Sintetico $a[1] $a[2]; exit 0 }
     'ps' { exit 0 }
     default { exit 0 }
 }
@@ -105,6 +119,35 @@ Describe 'respaldo.ps1' {
         $r.Codigo | Should Be 1
         UltimaLinea $L | Should Match ' FALLA: principal: destino .*no esta sano'
         @(Carpetas $E)[0] | Should Match '-FALLIDO$'
+    }
+}
+
+Describe 'respaldo.ps1 (auditoria 2026-12)' {
+    It 'una copia que no coincide con el sha256 del contenedor es FALLA y la carpeta queda -FALLIDO' {
+        $D = "$TestDrive\hash\principal"; $L = "$TestDrive\hash\registro"
+        $r = Respaldo @('-Destino', $D, '-SinEspejo', '-LogFijo', $L, '-Contenedor', 'hash-malo')
+        $r.Codigo | Should Be 1
+        UltimaLinea $L | Should Match ' FALLA: la copia de auth_db no coincide con el dump del contenedor'
+        @(Carpetas $D)[0] | Should Match '-FALLIDO$'
+    }
+
+    It 'si encoge frente al MAYOR de los ultimos respaldos avisa y no rota nada; sin aviso, rota' {
+        $D = "$TestDrive\encoge\principal"; $L = "$TestDrive\encoge\registro"
+        foreach ($c in '2020-01-01_0300', '2020-01-02_0300') { New-Item -ItemType Directory -Force "$D\$c" | Out-Null }
+        Set-Content "$D\2020-01-01_0300\biblioteca_db.dump" -Value ('x' * 20000) -Encoding ascii
+        Set-Content "$D\2020-01-02_0300\biblioteca_db.dump" -Value 'pequeno' -Encoding ascii
+        $r = Respaldo @('-Destino', $D, '-SinEspejo', '-LogFijo', $L, '-Contenedor', 'pg-falso')
+        $r.Codigo | Should Be 0
+        UltimaLinea $L | Should Match 'AVISO: ocupa menos de la mitad que el mayor de los ultimos respaldos .*no se rota nada'
+        (Carpetas $D) -contains '2020-01-01_0300' | Should Be $true
+        (Carpetas $D) -contains '2020-01-02_0300' | Should Be $true
+
+        Remove-Item "$D\2020-01-01_0300" -Recurse -Force
+        Get-ChildItem $D -Directory | Where-Object { $_.Name -notlike '2020-*' } | Remove-Item -Recurse -Force
+        $r = Respaldo @('-Destino', $D, '-SinEspejo', '-LogFijo', $L, '-Contenedor', 'pg-falso')
+        $r.Codigo | Should Be 0
+        UltimaLinea $L | Should Not Match 'AVISO'
+        (Carpetas $D) -contains '2020-01-02_0300' | Should Be $false
     }
 }
 
