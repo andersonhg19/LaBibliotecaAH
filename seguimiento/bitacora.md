@@ -1,13 +1,14 @@
 # La Biblioteca AH - Registro de Mejoras y Actividades
-## Estado: Ola 0 desplegada en casa (rama main, github.com/andersonhg19/LaBibliotecaAH)
-## Microservicios propuestos: discovery (8860), gateway (8920), auth (8921, segun D1), biblioteca-service (8925), taller-service Python (8926)
-## Ultima actualizacion: 2026-11-14
+## Estado: 0.5.0 en produccion (rama main, github.com/andersonhg19/LaBibliotecaAH)
+## Servicios: discovery (8860), gateway (8920), auth (8921), biblioteca-service (8925), taller Python (8926), traductor, web
+## Ultima actualizacion: 2026-12-05
 
 ---
 
 ## Estado Actual
-- Plan maestro redactado: `documentación/plan-maestro.md`.
-- Pendiente: aprobacion del plan y respuesta a decisiones D1-D5 (seccion 17 del plan).
+- En produccion la 0.5.0 (todas las imagenes `bah/*:0.5.0`, verificado el 2026-12-05); QA sigue viva con `:qa`.
+- Plan maestro aprobado y ejecutado por olas (`documentación/plan-maestro.md`); las entradas de abajo van en orden.
+- Pendiente de la auditoria 2026-12-05: ver la ultima entrada.
 
 ---
 
@@ -481,3 +482,21 @@ borra la copia del DISPOSITIVO; el audio del servidor se queda. Contratos C9–C
 - Solo en iPhone real: cuota y `persist()` de iOS, la cinta MSE sin conexión, pausas reales (llamada, Siri) y la
   carátula del centro de control con el nombre propio.
 
+## 2026-12-05 — Auditoría: backend, taller y ops (rama `auditoria/2026-12-05`, sin desplegar)
+- **taller** (`78a7dad`): espera creciente entre reintentos (60 s × intentos desde el fallo; un corte de internet ya
+  no agota los 3 intentos en un minuto); HECHO/FALLO solo si el trabajo sigue EN_CURSO; tope de 60 s por intento de
+  edge-tts; barrido de temporales abandonados al arrancar (solo nombres de temporal exactos: nunca originales, audio
+  terminado ni portadas); 1x, 2x y tiempos de un capítulo se publican seguidos; una reconversión a medio publicar no
+  cuenta como libro retirado; sin /docs; /salud da 503 si murió un trabajador. ruff + mypy + pytest 533 → 540
+  (92,43 %), PostgreSQL real 8 → 10.
+- **biblioteca** (`fd0d43b`): progreso y cola de voz con candado de transacción (sin conflicto de clave ni capítulos
+  encolados dos veces); audio con Last-Modified/ETag (304); catálogo de voces: el fallo se recuerda 60 s y el
+  timeout baja a 5 s; el token del usuario ya no viaja al taller; `estructura.json` en memoria por fecha y tamaño;
+  **Flyway V9** (índice `(archivo_id, tipo)` de la cola, solo aditiva). `mvn clean verify` biblioteca 367 → 373.
+- **ops** (`b91c881`): respaldo con sha256 comprobado contra el del contenedor, aviso de base encogida contra el
+  mayor de los últimos 7 y sin rotar mientras haya aviso; logs con tope (3 × 10 MB); `init: true` en el taller; el
+  vigía mira también el nombre propio. Pester 9 → 11. **Al desplegar hay que copiar `ops/respaldo.ps1` y
+  `ops/vigia.ps1` a `C:\srv\biblioteca-ah\`** (allí corren copias).
+- Propuesto, sin hacer (decisión de Anderson): purgar trabajos HECHO antiguos y la caché de voz, retirar endpoints
+  sin uso de auth, el buzón y `bah_lib_cambio`, subir Postgres, despliegue desde un clon fijo, tope a la renovación
+  del token.
