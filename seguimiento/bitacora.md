@@ -547,3 +547,34 @@ y `TAG=0.5.1`, construcción de las 8 imágenes por la sesión (las 0.5.0 se con
 - Sin hacer en el humo: lecturas con sesión (catálogo, ETag/304 de un libro): las claves semilla del `.env` ya no son
   las de las cuentas y no se probaron otras en producción. Pendiente comprobarlo desde el celular.
 - Vuelta atrás (camino A): `.env.antes-0.5.1` y `up -d --no-build`; la V9 es solo un índice.
+
+## 2026-12-07 — 0.5.2: reproductor del iPhone, pausas sin razón, botones tapados y «Leídos» (rama `reproductor-ios-y-leidos`, sin desplegar)
+Pedidos de Anderson. Se miró antes el diario del reproductor de producción (solo lectura, nada se copió al repo).
+- **▶ de la pantalla de bloqueo reanudaba otra app** (WhatsApp, YouTube). Causa: de la plataforma (WebKit 243258,
+  foro de Apple 762582): con nada sonando y la página oculta, iOS suspende la PWA a los pocos segundos y suelta su
+  sesión de audio; el ▶ va a la última app que sonó aunque siga la carátula del libro. El diario lo confirma: cada
+  `pausa-usuario` con la página oculta va seguida de `visible` + `reanuda` (hubo que abrir la app), salvo pausas de
+  2–3 s. El reproductor ya tenía un solo `<audio>`, Media Session completa, metadatos y `playbackState`.
+  Arreglo: **guardia de la pausa** (`utils/guardiaPausa.ts`, solo iPhone/iPad): con el libro en pausa por el usuario
+  y la página oculta, un segundo `<audio>` repite 1 s de silencio para que la página no se suspenda; se arma dentro
+  de la orden de pausa (o al bloquear tras pausar en la app hace < 2 min), se suelta ANTES del ▶ del libro, al
+  volver a la app, al cerrar el libro, si otra app suena, y a los 10 min. `localStorage['bah.guardia']='0'` la
+  apaga. Va al diario (`guardia`). **Pendiente de probar en el iPhone real**: si funciona, el diario mostrará
+  `reanuda` con la página oculta tras pausas largas.
+- **Pausas sin razón aparente** (diario: atasco con `rs=4 paused=false` y la página oculta → 3 recargas de la cinta →
+  error y pausa): con la página oculta y el `<audio>` con datos, el vigilante ya no recarga ni se rinde (da un ▶
+  suave y espera a verse la página); con la sesión de audio `interrupted` (llamada, otra app) no cuenta atasco;
+  una pausa del propio cambio de fuente, queriendo sonar, ya no deja la app en pausa (se vuelve a dar ▶) y un
+  `pause` tardío con la voz sonando se ignora (antes la app decía «en pausa» sonando).
+- **Fin del libro repetido con la cinta**: ▶ tras «Has terminado el libro» volvía al principio pero la cinta aún
+  estaba al final y daba otra vez `fin-libro` (visto en el diario). El salto en la cinta se espera (3 s) antes de
+  mirar el final.
+- **Botones Leer/Escuchar tapados**: la barra fija de la ficha y el mini reproductor iban los dos a `bottom: 0`; la
+  barra va ahora justo encima del mini (que cubre la zona segura del iPhone) y el scroll deja sitio a los dos.
+- **Terminar un libro lo marca leído**: al acabar la voz el último capítulo con voz (también si lo para el
+  temporizador ahí) o al llegar leyendo a la última página, por el mismo `/libros/save` con `estado: LEIDO` de «Ya lo
+  terminé» (`utils/terminarLibro.ts`): solo libros, solo si no estaba leído, una vez; sin red, al volver la red.
+- **«Leídos» por fecha**: la fecha ya existía (`fecha_fin`, la pone `cambiarEstado` al marcar LEIDO; en producción los
+  47 leídos la tienen) → **sin migración**. Orden nuevo `TERMINADO` (`fecha_fin DESC NULLS LAST`); la pestaña
+  «Leídos» del catálogo se abre en ese orden y cada fila dice «Leído el 10 nov 2026». Cada usuario ve lo suyo.
+- Versión 0.5.2 (app.json, package.json). Contratos: orden `TERMINADO`, tipos de diario `guardia` y `pausa-cambio`.

@@ -49,6 +49,10 @@ export type TipoDiario =
   | 'interrupcion'
   | 'sin-conexion-uso'
   | 'descarga-error'
+  /** 0.5.2: la guardia de la pausa del iPhone (arma, suelta, se pierde). */
+  | 'guardia'
+  /** 0.5.2: la pausa del propio cambio de fuente (se vuelve a dar ▶ solo). */
+  | 'pausa-cambio'
   | (string & Record<never, never>)
 
 export interface ContextoDiario {

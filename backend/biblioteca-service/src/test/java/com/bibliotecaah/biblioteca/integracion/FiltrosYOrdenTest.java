@@ -133,6 +133,26 @@ class FiltrosYOrdenTest extends PostgresDeVerdad {
         }
 
         @Test
+        @DisplayName("0.5.2: TERMINADO ordena lo leido por la fecha en que se termino, lo ultimo primero y sin fecha al final")
+        void terminado() throws Exception {
+            String enero = pedir(ANDERSON, "/v1/libros/registro", Map.of("titulo", "Leido en enero",
+                    "fechaFin", "2026-01-10T00:00:00Z")).get("object").get("id").asText();
+            String marzo = pedir(ANDERSON, "/v1/libros/registro", Map.of("titulo", "Leido en marzo",
+                    "fechaFin", "2026-03-01T00:00:00Z")).get("object").get("id").asText();
+            String sinFecha = pedir(ANDERSON, "/v1/libros/registro", Map.of("titulo", "Leido sin fecha"))
+                    .get("object").get("id").asText();
+            // Rayuela se termina ahora (LEYENDO -> LEIDO): la fecha la pone el servidor al marcarlo.
+            pedir(ANDERSON, "/v1/libros/save", Map.of("id", rayuela, "estado", "LEIDO"));
+
+            // Rayuela se marco despues que El Quijote (en la preparacion): va delante.
+            assertThat(ids(Map.of("pestana", "LEIDOS", "orden", "TERMINADO")))
+                    .containsExactly(rayuela, quijote, marzo, enero, sinFecha);
+            // Cada usuario ve lo suyo: Samy no ve los leidos de Anderson.
+            JsonNode deSamy = pedir(SAMY, "/v1/libros/all", Map.of("pestana", "LEIDOS", "orden", "TERMINADO"));
+            assertThat(deSamy.get("object").get("list")).isEmpty();
+        }
+
+        @Test
         @DisplayName("QA BI-24: AUTOR ordena por apellido, no por el nombre de pila")
         void autorPorApellido() throws Exception {
             String zubiria = libro("zubiria.epub", Map.of("titulo", "Z", "autores", List.of("Ana Zubiria")));

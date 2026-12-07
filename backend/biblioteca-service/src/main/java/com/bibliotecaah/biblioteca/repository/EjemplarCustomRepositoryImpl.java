@@ -111,6 +111,8 @@ public class EjemplarCustomRepositoryImpl implements EjemplarCustomRepository {
             case ANIO -> "o.anio DESC NULLS LAST, lower(o.titulo) ASC";
             case PROGRESO -> "COALESCE(pr.porcentaje, 0) DESC, e.fecha_llegada DESC";
             case CALIFICACION -> "e.calificacion DESC NULLS LAST, lower(o.titulo) ASC";
+            // 0.5.2: «Leidos» en el orden en que se terminaron (los apuntados sin fecha, al final).
+            case TERMINADO -> "e.fecha_fin DESC NULLS LAST, e.fecha_llegada DESC";
         };
         /* Desempate estable: sin el, dos libros con la misma clave pueden
            saltar de pagina entre una peticion y la siguiente. */

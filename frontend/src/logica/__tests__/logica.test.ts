@@ -2,6 +2,7 @@ import {
   FILTROS_INICIALES,
   aFiltroDTO,
   alternar,
+  cambiarPestana,
   chipsActivos,
   claveFiltros,
   contarFiltros,
@@ -120,6 +121,21 @@ describe('Los filtros del catálogo', () => {
       orden: 'TITULO',
       anioDesde: 1900,
     })
+  })
+
+  it('0.5.2: «Leídos» se abre por la fecha en que se terminó; al salir vuelve el orden de siempre', () => {
+    const conFiltro = { ...FILTROS_INICIALES, autores: ['Borges'], orden: 'TITULO' as const }
+    const leidos = cambiarPestana(conFiltro, 'LEIDOS')
+    expect(leidos).toEqual({ ...conFiltro, pestana: 'LEIDOS', orden: 'TERMINADO' })
+    // Los filtros no se tocan; al salir, «Terminados» ya no dice nada y vuelve «Recién llegados».
+    expect(cambiarPestana(leidos, 'POR_LEER')).toEqual({ ...conFiltro, pestana: 'POR_LEER', orden: 'RECIENTES' })
+    // Otro orden elegido a mano sí se conserva al cambiar de pestaña.
+    expect(cambiarPestana(conFiltro, 'LEYENDO').orden).toBe('TITULO')
+    // La misma pestaña no cambia nada (ni siquiera el orden elegido dentro de «Leídos»).
+    const aMano = { ...leidos, orden: 'AUTOR' as const }
+    expect(cambiarPestana(aMano, 'LEIDOS')).toBe(aMano)
+    // Lo guardado con el orden nuevo se lee bien.
+    expect(leerFiltrosGuardados(JSON.stringify({ pestana: 'LEIDOS', orden: 'TERMINADO' })).orden).toBe('TERMINADO')
   })
 
   it('los filtros se guardan por usuario', () => {

@@ -162,7 +162,7 @@ describe('Mi biblioteca', () => {
     await waitFor(() => expect(globalThis.__mockShowToast).toHaveBeenCalledWith('error', MENSAJES.ordenFallo))
   })
 
-  it('el catálogo filtra por pestaña y recuerda los filtros del usuario', async () => {
+  it('el catálogo filtra por pestaña y recuerda los filtros del usuario; «Leídos» se ordena por cuándo se terminó', async () => {
     const r = render(<BibliotecaScreen navigation={nav} route={{ key: 'b', name: 'Biblioteca' }} />, {
       wrapper: Envoltura,
     })
@@ -171,7 +171,7 @@ describe('Mi biblioteca', () => {
     await act(async () => fireEvent.press(r.getByTestId('pestana-LEIDOS')))
     await waitFor(() =>
       expect(mockLibros.todos).toHaveBeenCalledWith(
-        expect.objectContaining({ pestana: 'LEIDOS', orden: 'RECIENTES', page: 0 }),
+        expect.objectContaining({ pestana: 'LEIDOS', orden: 'TERMINADO', page: 0 }),
       ),
     )
     await waitFor(() =>

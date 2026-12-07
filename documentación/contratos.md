@@ -675,7 +675,7 @@ FiltroLibrosDTO {
   pestana?: 'TODO'|'LEYENDO'|'POR_LEER'|'LEIDOS'|'FAVORITOS'|'DESEOS'|'DOCUMENTOS',
   texto?, autores?: string[], generos?: string[], formatos?: string[], etiquetas?: string[],
   anioDesde?, anioHasta?, calificacionMin?, conNotas?: boolean,
-  orden?: 'RECIENTES'|'ANTIGUOS'|'ULTIMO_ABIERTO'|'TITULO'|'AUTOR'|'ANIO'|'PROGRESO'|'CALIFICACION',
+  orden?: 'RECIENTES'|'ANTIGUOS'|'ULTIMO_ABIERTO'|'TITULO'|'AUTOR'|'ANIO'|'PROGRESO'|'CALIFICACION'|'TERMINADO', // TERMINADO (0.5.2): fecha_fin desc, sin fecha al final
   page?: 0, size?: 30
 }
 ProgresoDTO { ejemplarId, capitulo, fraseId|null, cfi|null, posicionAudioSeg|null, vozId|null, velocidad|null,

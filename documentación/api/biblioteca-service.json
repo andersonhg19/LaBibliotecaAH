@@ -435,7 +435,8 @@
               "AUTOR",
               "ANIO",
               "PROGRESO",
-              "CALIFICACION"
+              "CALIFICACION",
+              "TERMINADO"
             ],
             "type" : "string"
           },

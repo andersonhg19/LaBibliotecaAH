@@ -19,7 +19,11 @@ public class FiltroLibrosDTO {
 
     public enum Pestana { TODO, LEYENDO, POR_LEER, LEIDOS, FAVORITOS, DESEOS, DOCUMENTOS }
 
-    public enum Orden { RECIENTES, ANTIGUOS, ULTIMO_ABIERTO, TITULO, AUTOR, ANIO, PROGRESO, CALIFICACION }
+    /**
+     * (0.5.2) TERMINADO: lo leido por la fecha en que se termino (fecha_fin, la que se pone al marcarlo leido o al
+     * apuntarlo), lo mas reciente primero; los que no tienen fecha (apuntados sin ella), al final.
+     */
+    public enum Orden { RECIENTES, ANTIGUOS, ULTIMO_ABIERTO, TITULO, AUTOR, ANIO, PROGRESO, CALIFICACION, TERMINADO }
 
     private Pestana pestana;
     /** Auditoria BK-06: como el texto de busqueda de carpetas, 200 como mucho (120 con el campo). */

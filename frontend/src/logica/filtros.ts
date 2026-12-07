@@ -58,7 +58,19 @@ export const ORDENES: { clave: Orden; nombre: string }[] = [
   { clave: 'ANIO', nombre: 'Año' },
   { clave: 'PROGRESO', nombre: 'Progreso' },
   { clave: 'CALIFICACION', nombre: 'Calificación' },
+  { clave: 'TERMINADO', nombre: 'Terminados (lo último primero)' },
 ]
+
+/**
+ * (0.5.2) Cambiar de pestaña. «Leídos» se abre en el orden en que los terminaste (lo último primero): es la lista de
+ * tus lecturas. Al salir de «Leídos», ese orden ya no dice nada (los demás no tienen fecha de fin) y se vuelve al de
+ * siempre. Los filtros no se tocan.
+ */
+export function cambiarPestana(e: EstadoFiltros, pestana: Pestana): EstadoFiltros {
+  if (pestana === e.pestana) return e
+  if (pestana === 'LEIDOS') return { ...e, pestana, orden: 'TERMINADO' }
+  return { ...e, pestana, orden: e.orden === 'TERMINADO' ? FILTROS_INICIALES.orden : e.orden }
+}
 
 export const TAMANO_PAGINA = 30
 /** Lo más que el servidor da en una página (LibroServiceImpl.TAMANO_MAXIMO). */

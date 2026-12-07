@@ -8,8 +8,10 @@ import { guardarProgresoAlSalir } from '@servicios/progresoAlSalir'
 import { enviarLatido } from '@servicios/sesionesService'
 import type { PartesCapitulo, TiemposCapitulo } from '@tipos'
 import { crearCinta } from '@utils/cinta'
+import { crearGuardiaPausa, guardiaDisponible } from '@utils/guardiaPausa'
 import { type EstadoVoz, MotorAudio, uuid } from '@utils/motorAudio'
 import { esteDispositivo, guardarProgresoLocal } from '@utils/progresoLocal'
+import { marcarLeidoAlTerminar } from '@utils/terminarLibro'
 import { unaSolaVoz } from '@utils/unaSolaVoz'
 
 /*
@@ -47,6 +49,10 @@ export const motor = new MotorAudio({
   resolverUrl: (ruta) => urlBinaria(ruta),
   // iPhone/iPad: los capítulos seguidos en un solo flujo (sin «fin» que suspenda la página bloqueada).
   cinta: (el) => crearCinta(el),
+  // 0.5.2: iPhone/iPad: la pausa con la pantalla bloqueada no suelta la sesión de audio (▶ vuelve a la Biblioteca).
+  guardia: () => (guardiaDisponible() ? crearGuardiaPausa(crearAudio) : null),
+  // 0.5.2: terminar el libro escuchándolo lo marca como leído.
+  alTerminarLibro: (id) => void marcarLeidoAlTerminar(id),
   dispositivo: esteDispositivo,
   ahora: () => Date.now(),
   // 0.4.0 (C4): cada minuto sonando, y al pausar, se cuenta la escucha para las estadísticas.
@@ -82,7 +88,7 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
  */
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   const voz = unaSolaVoz(() => {
-    if (motor.obtener().libro) motor.pausar()
+    if (motor.obtener().libro) motor.pausar({ otraVoz: true })
   })
   let faseAntes = motor.obtener().fase
   motor.suscribir(() => {

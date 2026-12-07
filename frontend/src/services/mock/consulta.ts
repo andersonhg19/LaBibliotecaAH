@@ -68,6 +68,12 @@ export function comparador(orden: FiltroLibrosDTO['orden']): (a: EjemplarDTO, b:
       return (a, b) => b.porcentaje - a.porcentaje
     case 'CALIFICACION':
       return (a, b) => (b.calificacion ?? -1) - (a.calificacion ?? -1)
+    case 'TERMINADO':
+      // Como el servidor (0.5.2): fecha de fin, lo último primero; sin fecha, al final.
+      return (a, b) =>
+        (b.fechaFin ? 1 : 0) - (a.fechaFin ? 1 : 0) ||
+        fecha(b.fechaFin) - fecha(a.fechaFin) ||
+        fecha(b.fechaLlegada) - fecha(a.fechaLlegada)
     case 'RECIENTES':
     default:
       return (a, b) => fecha(b.fechaLlegada) - fecha(a.fechaLlegada)

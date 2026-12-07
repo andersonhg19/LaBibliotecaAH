@@ -230,7 +230,16 @@ export interface EjemplarDetalleDTO extends EjemplarDTO {
 
 export type Pestana = 'TODO' | 'LEYENDO' | 'POR_LEER' | 'LEIDOS' | 'FAVORITOS' | 'DESEOS' | 'DOCUMENTOS'
 export type Orden =
-  'RECIENTES' | 'ANTIGUOS' | 'ULTIMO_ABIERTO' | 'TITULO' | 'AUTOR' | 'ANIO' | 'PROGRESO' | 'CALIFICACION'
+  | 'RECIENTES'
+  | 'ANTIGUOS'
+  | 'ULTIMO_ABIERTO'
+  | 'TITULO'
+  | 'AUTOR'
+  | 'ANIO'
+  | 'PROGRESO'
+  | 'CALIFICACION'
+  /** 0.5.2: lo leído por la fecha en que se terminó (lo último primero; sin fecha, al final). */
+  | 'TERMINADO'
 
 export interface FiltroLibrosDTO {
   pestana?: Pestana

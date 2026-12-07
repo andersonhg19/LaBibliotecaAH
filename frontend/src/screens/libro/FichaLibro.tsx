@@ -14,6 +14,7 @@ import Input from '@componentes/atoms/Input'
 import Spinner from '@componentes/atoms/Spinner'
 import AppText from '@componentes/atoms/Text'
 import Portada from '@componentes/estanteria/Portada'
+import { ALTO_MINI } from '@componentes/lector/disenoLector'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
 import EstadoError from '@componentes/molecules/EstadoError'
 import LamparaCasa from '@componentes/molecules/LamparaCasa'
@@ -24,6 +25,7 @@ import { elevarAvisos } from '@componentes/organisms/ToastContainer'
 import { usePreferencias } from '@contextos/PreferenciasContext'
 import { useTheme } from '@contextos/ThemeContext'
 import { useToast } from '@contextos/ToastContext'
+import { useVozSel } from '@contextos/VozContext'
 import { useAccionUnica } from '@hooks/useAccionUnica'
 import { exigir, useCarga } from '@hooks/useCarga'
 import { nombreColor, nombreTipo, ordenarAnotaciones } from '@logica/anotaciones'
@@ -73,6 +75,18 @@ export const ANCHO_BARRA_ACCIONES = 720
 export const ALTO_MINIMO_SIN_BARRA = 500
 /** Alto de esa barra (sin la zona segura). */
 const ALTO_BARRA_ACCIONES = 76
+
+/**
+ * (0.5.2) Dónde va la barra fija de «Leer / Escuchar». Con un libro sonando (o en pausa) el mini reproductor ocupa el
+ * pie de la pantalla (también fijo, encima de todo): la barra se pone JUSTO ENCIMA de él, que ya cubre la zona segura
+ * del iPhone; sin él, abajo del todo con la zona segura dentro. Antes las dos iban a `bottom: 0` y el mini tapaba los
+ * botones.
+ */
+export function posicionBarraAcciones(hayMini: boolean): { bottom: number | string; paddingBottom: string } {
+  return hayMini
+    ? { bottom: `calc(${ALTO_MINI}px + env(safe-area-inset-bottom))`, paddingBottom: '10px' }
+    : { bottom: 0, paddingBottom: 'calc(10px + env(safe-area-inset-bottom))' }
+}
 
 interface Props {
   ejemplarId: string
@@ -125,6 +139,8 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const [vuela] = useState(() => hayVueloPara(ejemplarId))
   /* También con el teléfono en horizontal (poco alto): ahí los botones quedaban bajo el pliegue. */
   const conBarra = !embebida && (width < ANCHO_BARRA_ACCIONES || height < ALTO_MINIMO_SIN_BARRA)
+  /* El mismo criterio que pinta el mini reproductor (MiniReproductor, ToastContainer). */
+  const hayMini = useVozSel((v) => !!v.libro && v.fase !== 'inactivo')
 
   const tarea = useCallback(async () => {
     setLibro(exigir(await librosService.detalle(ejemplarId)) ?? null)
@@ -606,7 +622,7 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           { backgroundColor: colors.surface, borderTopColor: colors.primaryLight },
           web({
             position: 'fixed',
-            paddingBottom: 'calc(10px + env(safe-area-inset-bottom))',
+            ...posicionBarraAcciones(hayMini),
             boxShadow: '0 -6px 18px rgba(0,0,0,0.28)',
           }),
         ]}
@@ -640,8 +656,12 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           ellas abría el lector («Seguir leyendo»). Con scroll-padding, lo que recibe el foco o se lleva a la vista
           (teclado, VoiceOver, scrollIntoView) se coloca por encima de la barra. */}
       <ScrollView
-        style={barra ? web({ scrollPaddingBottom: ALTO_BARRA_ACCIONES + 24 }) : undefined}
-        contentContainerStyle={[styles.scroll, barra ? styles.scrollConBarra : null]}
+        style={barra ? web({ scrollPaddingBottom: ALTO_BARRA_ACCIONES + 24 + (hayMini ? ALTO_MINI : 0) }) : undefined}
+        contentContainerStyle={[
+          styles.scroll,
+          barra ? styles.scrollConBarra : null,
+          barra && hayMini ? styles.scrollConBarraYMini : null,
+        ]}
         testID="ficha-scroll"
       >
         {Contenido}
@@ -934,6 +954,7 @@ const styles = StyleSheet.create({
   tocable: { flex: 1, minHeight: 44 },
   scroll: { paddingBottom: 120 },
   scrollConBarra: { paddingBottom: 120 + ALTO_BARRA_ACCIONES },
+  scrollConBarraYMini: { paddingBottom: 120 + ALTO_BARRA_ACCIONES + ALTO_MINI },
   barraAcciones: {
     position: 'absolute',
     left: 0,

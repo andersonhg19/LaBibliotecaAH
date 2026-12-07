@@ -5,6 +5,7 @@ import type { CapituloResumen, EstadoAudioDTO, PartesCapitulo, ProgresoDTO, Resu
 import type { Cinta } from '@utils/cinta'
 import { DatosDiario, TipoDiario, anotarDiario } from '@utils/diario'
 import { FalloCinta, clasificarFallo } from '@utils/fallosCinta'
+import { GUARDIA_MS, type GuardiaPausa } from '@utils/guardiaPausa'
 import { MENSAJES } from '@utils/mensajes'
 
 /*
@@ -208,6 +209,16 @@ export interface DependenciasMotor {
   origenWeb?: () => string | null
   /** (C12) ¿Hay service worker sirviendo la página? (artwork servido desde el propio origen). */
   conServiceWorker?: () => boolean
+  /**
+   * (0.5.2) La guardia de la pausa del iPhone (utils/guardiaPausa): sostiene la sesión de audio mientras el libro está
+   * en pausa con la pantalla bloqueada, para que el ▶ de la pantalla de bloqueo vuelva a la Biblioteca. Null = no hace
+   * falta en este navegador.
+   */
+  guardia?: () => GuardiaPausa | null
+  /** (0.5.2) La voz llegó al final del libro escuchándolo (no por un salto): se marca como leído. */
+  alTerminarLibro?: (ejemplarId: string) => void
+  /** (0.5.2) El estado de la sesión de audio del navegador (Safari 16.4+: 'active' | 'inactive' | 'interrupted'). */
+  estadoSesionAudio?: () => string | null
 }
 
 /** El capítulo siguiente pedido antes de que acabe el actual (para pasar a él sin esperar al servidor). */
@@ -273,6 +284,13 @@ export const ESPERA_LARGA_MS = 3_000
 const REANUDAR_HASTA_MS = 15 * 60 * 1000
 /** Una pausa justo tras cambiar la fuente es del propio cambio (el navegador para al recargar), no del sistema. */
 const PAUSA_DE_CAMBIO_MS = 1_500
+/**
+ * (0.5.2) Al ocultarse la página con el libro en pausa por el usuario hace menos de esto (pausó en la app y bloqueó
+ * el teléfono), también se arma la guardia. Una pausa más vieja no: abrir la app un momento y salir no la arma.
+ */
+const GUARDIA_AL_OCULTAR_MS = 2 * 60 * 1000
+/** (0.5.2) Tras un salto en la cinta, cuánto se espera a que el <audio> llegue al destino antes de mirar su final. */
+const SALTO_CINTA_MS = 3_000
 
 /** Por dónde se cambió de capítulo (va al diario). */
 export type ViaCambio = 'boton' | 'hoja' | 'fin' | 'media-session' | 'frase' | 'reintento' | 'voz' | 'abrir'
@@ -482,6 +500,21 @@ export class MotorAudio {
   private viaCambio: ViaCambio | null = null
   /** Ya se anotó el «sin red» de esta racha (hasta que el servidor vuelva a contestar). */
   private rachaRed = false
+  /** (0.5.2) La guardia de la pausa del iPhone (undefined = aún no se pidió). */
+  private guardia: GuardiaPausa | null | undefined = undefined
+  private topeGuardia: ReturnType<typeof setTimeout> | null = null
+  /** (0.5.2) La página se ve (lo dice alCambiarVisibilidad; al empezar, sí). */
+  private visible = true
+  /** (0.5.2) Cuándo pausó el usuario por última vez (no otra pestaña ni el sistema), para la guardia al ocultar. */
+  private ultimaPausaUsuario = 0
+  /** (0.5.2) Un salto en la cinta en curso: hasta que el <audio> llegue, su final no es el del capítulo. */
+  private saltoCinta: { destino: number; en: number } | null = null
+  /** (0.5.2) El cambio de fuente cuya pausa ya se reintentó (una sola vez por cambio). */
+  private replayDeCambio = 0
+  /** (0.5.2) Ya se anotó que la sesión de audio está interrumpida (hasta que vuelva a avanzar). */
+  private interrupcionAnotada = false
+  /** (0.5.2) Ya se anotó que el atasco espera a que se vea la página. */
+  private atascoOcultoAnotado = false
 
   constructor(private deps: DependenciasMotor) {
     deps.alVolverLaRed?.(() => {
@@ -637,6 +670,13 @@ export class MotorAudio {
       c.alFallarDescarga = (url, e) => this.alFallarDescarga(url, e)
       this.poner({ escuchaContinua: 'activa' })
     }
+    try {
+      this.guardia = this.deps.guardia?.() ?? null
+    } catch (e) {
+      console.error('[voz] sin guardia', e)
+      this.guardia = null
+    }
+    if (this.guardia) this.guardia.alPerderse = (motivo) => this.perderGuardia(motivo)
     el.addEventListener('timeupdate', this.alAvanzar)
     el.addEventListener('ended', this.alTerminar)
     // En la cinta no hay 'ended': al quedarse sin datos al final de un capítulo, se mira si toca pasar al siguiente.
@@ -657,6 +697,24 @@ export class MotorAudio {
     })
     el.addEventListener('pause', () => {
       if (el.src === SILENCIO) return
+      // (0.5.2) Un 'pause' que llega tarde, con el <audio> ya sonando otra vez (el de un cambio de fuente que llega
+      // después del play()), no es una pausa: si se tomara, la app diría «en pausa» con la voz sonando.
+      if (!el.paused) return
+      if (this.esPausaDelCambio(el)) {
+        // (0.5.2) El navegador paró al cambiar la fuente y se quiere sonar: no es «en pausa» (antes se quedaba en
+        // pausa sin que nadie la pidiera y el vigilante no la miraba). Se vuelve a dar ▶ una vez.
+        this.anotar('pausa-cambio', this.fotoAudio())
+        this.poner({ fase: 'cargando' })
+        const cambio = this.cambioFuenteEn
+        if (this.replayDeCambio !== cambio) {
+          this.replayDeCambio = cambio
+          void Promise.resolve().then(() => {
+            if (this.quiereSonar && el.paused && this.cambioFuenteEn === cambio && this.estado.fase === 'cargando')
+              this.reproducir()
+          })
+        }
+        return
+      }
       this.clasificarPausa(el)
       if (this.estado.fase === 'reproduciendo') this.poner({ fase: 'pausado' })
       this.ultimaPausa = this.deps.ahora()
@@ -695,6 +753,12 @@ export class MotorAudio {
     const el = this.audio()
     if (!el || this.desbloqueado) return
     this.desbloqueado = true
+    // La guardia de la pausa (iPhone) también tiene que haber sonado con un toque para poder sonar después.
+    try {
+      this.guardia?.desbloquear()
+    } catch {
+      /* nada */
+    }
     try {
       if (!el.src || el.src === SILENCIO) {
         el.src = SILENCIO
@@ -1154,6 +1218,14 @@ export class MotorAudio {
     const t = c?.actual
     const el = this.el
     if (!c || !t || !el || !this.enCinta() || this.cargandoCinta) return
+    const s = this.saltoCinta
+    if (s) {
+      // (0.5.2) Un salto aún no aplicado (la cinta añade el trozo y luego mueve el <audio>): el <audio> sigue en el
+      // final de antes. Sin esto, ▶ tras «Has terminado el libro» (que vuelve al principio) daba otra vez «fin».
+      const llego = Math.abs((el.currentTime || 0) - s.destino) < 0.5
+      if (!llego && this.deps.ahora() - s.en < SALTO_CINTA_MS) return
+      this.saltoCinta = null
+    }
     if ((el.currentTime || 0) < t.fin - 0.12) return
     if (this.finAvisado === t) return
     this.finAvisado = t
@@ -1498,6 +1570,8 @@ export class MotorAudio {
       this.anotar('reanuda', this.pausaSistema ? 'tras pausa del sistema' : null)
     this.quiereSonar = true
     this.pausaSistema = false
+    // La guardia nunca suena a la vez que la voz: se para ANTES del play() del libro.
+    this.soltarGuardia('reanuda')
     this.asegurarVigia()
     if (this.estado.fase === 'error') {
       // ▶ en un fallo = reintentar ya (también desde la pantalla de bloqueo).
@@ -1566,11 +1640,76 @@ export class MotorAudio {
     void this.cargar(primero >= 0 ? primero : (caps[0]?.indice ?? 0), 0, true)
   }
 
-  pausar() {
+  /**
+   * Pausa pedida. `otraVoz`: la pide otra pestaña que empieza a sonar (una sola voz por navegador), no el usuario:
+   * entonces no se arma la guardia de la pausa (competiría con la otra pestaña).
+   */
+  pausar(o: { otraVoz?: boolean } = {}) {
     this.quiereSonar = false
     this.pausaSistema = false
     this.atasco.intentos = 0
     this.el?.pause()
+    if (o.otraVoz) return
+    this.ultimaPausaUsuario = this.deps.ahora()
+    // Con la página oculta (pantalla de bloqueo, centro de control, auriculares): la guardia, YA, dentro de la orden.
+    if (!this.visible) this.armarGuardia('pausa con la página oculta')
+  }
+
+  // ------------------------------------------------------------ guardia de la pausa (iPhone, 0.5.2)
+  /** Arma la guardia si hace falta: en pausa del usuario, con la página oculta y un libro cargado. */
+  private armarGuardia(motivo: string) {
+    const g = this.guardia
+    if (!g || g.activa || this.visible || this.quiereSonar || !this.estado.libro || !this.hayAudio()) return
+    if (!g.armar()) return
+    this.anotar('guardia', `arma (${motivo})`)
+    if (this.topeGuardia) clearTimeout(this.topeGuardia)
+    const t = setTimeout(() => {
+      this.topeGuardia = null
+      this.soltarGuardia(`tope de ${Math.round(GUARDIA_MS / 60_000)} min`)
+    }, GUARDIA_MS)
+    ;(t as { unref?: () => void }).unref?.()
+    this.topeGuardia = t
+  }
+
+  private soltarGuardia(motivo: string) {
+    if (this.topeGuardia) clearTimeout(this.topeGuardia)
+    this.topeGuardia = null
+    const g = this.guardia
+    if (!g?.activa) return
+    g.soltar()
+    this.anotar('guardia', `suelta: ${motivo}`)
+  }
+
+  /** El sistema paró la guardia (otra app suena) o no la dejó sonar: se anota y ya no se sostiene nada. */
+  private perderGuardia(motivo: string) {
+    if (this.topeGuardia) clearTimeout(this.topeGuardia)
+    this.topeGuardia = null
+    this.anotar('guardia', `se pierde: ${motivo}`)
+  }
+
+  /** ¿Esta pausa es del propio cambio de fuente (se quería sonar y se acaba de cambiar el src)? */
+  private esPausaDelCambio(el: HTMLAudioElement): boolean {
+    return (
+      this.quiereSonar &&
+      this.hayAudio() &&
+      !el.ended &&
+      this.estado.fase !== 'error' &&
+      this.deps.ahora() - this.cambioFuenteEn < PAUSA_DE_CAMBIO_MS
+    )
+  }
+
+  /** La sesión de audio del navegador está interrumpida (llamada, otra app): la voz no avanza, pero no es atasco. */
+  private sesionAudioInterrumpida(): boolean {
+    try {
+      const estado = this.deps.estadoSesionAudio
+        ? this.deps.estadoSesionAudio()
+        : ((typeof navigator !== 'undefined' &&
+            (navigator as Navigator & { audioSession?: { state?: string } }).audioSession?.state) ??
+          null)
+      return estado === 'interrupted'
+    } catch {
+      return false
+    }
   }
 
   // ------------------------------------------------------------ blindaje (C13)
@@ -1628,6 +1767,17 @@ export class MotorAudio {
       }
       a.ultimaPos = pos
       a.desde = ahora
+      this.interrupcionAnotada = false
+      this.atascoOcultoAnotado = false
+      return
+    }
+    // (0.5.2) La sesión de audio interrumpida (llamada, otra app, Siri) para la voz sin un 'pause': no es un atasco.
+    // Recargar ahí no sirve de nada (y antes, al tercer intento, se paraba la voz y salía un error: «se pausó sola»).
+    // iOS la reanuda al acabar la interrupción.
+    if (this.sesionAudioInterrumpida()) {
+      if (!this.interrupcionAnotada) this.anotar('interrupcion', `sesión de audio interrumpida ${this.fotoAudio()}`)
+      this.interrupcionAnotada = true
+      a.desde = ahora
       return
     }
     // Auditoría H08: con la red lenta el <audio> se queda quieto ESPERANDO datos que sí van llegando; eso no es un
@@ -1655,6 +1805,23 @@ export class MotorAudio {
         this.anotar('atasco', `al final del capítulo sin 'ended': se sigue ${this.fotoAudio()}`)
         return this.alTerminar()
       }
+    }
+    // (0.5.2) Con la página oculta (pantalla bloqueada) y el <audio> con datos y sin pausa, la voz no avanza porque
+    // iOS no la deja (sesión de audio tomada por otra app, página congelada), no por falta de datos: rehacer la
+    // cinta desde segundo plano es justo lo que iOS no permite (WebKit 173332) y rendirse paraba la voz para
+    // siempre. Se da un ▶ suave y se espera a que se vea la página; ahí, el vigilante de siempre.
+    const conDatos = (el.readyState ?? 0) >= 3 && !el.paused
+    if (!this.visible && (conDatos || a.intentos >= MAX_RECUPERACIONES)) {
+      if (!this.atascoOcultoAnotado)
+        this.anotar('atasco', `oculta: se espera a volver ${(quieta / 1000).toFixed(0)} s ${this.fotoAudio()}`)
+      this.atascoOcultoAnotado = true
+      try {
+        const p = el.play()
+        if (p && typeof p.catch === 'function') p.catch(() => {})
+      } catch {
+        /* nada */
+      }
+      return
     }
     // MAX_RECUPERACIONES recuperaciones; si después sigue quieta, se para y se dice (QA 0.5.0: el diario
     // anotaba un «4/3» que parecía un intento de más).
@@ -1727,7 +1894,22 @@ export class MotorAudio {
     if (visible !== this.ultimaVisibilidadAnotada)
       this.anotar(visible ? 'visible' : 'oculta', `fase=${this.estado.fase} sonar=${this.quiereSonar}`)
     this.ultimaVisibilidadAnotada = visible
-    if (!visible) return
+    this.visible = visible
+    if (!visible) {
+      // (0.5.2) Pausó en la app hace nada y bloqueó el teléfono: la guardia, para que el ▶ de la pantalla de
+      // bloqueo siga llegando aquí.
+      const reciente =
+        this.ultimaPausaUsuario > 0 && this.deps.ahora() - this.ultimaPausaUsuario < GUARDIA_AL_OCULTAR_MS
+      if (this.estado.fase === 'pausado' && !this.quiereSonar && reciente) this.armarGuardia('al ocultar la página')
+      return
+    }
+    // Con la app delante iOS no suspende la página: la guardia sobra.
+    this.soltarGuardia('visible')
+    // Un atasco que esperaba a que se viera la página: se mira de nuevo, con sus recuperaciones enteras.
+    if (this.atascoOcultoAnotado || this.atasco.intentos >= MAX_RECUPERACIONES) {
+      this.atasco.intentos = 0
+      this.atascoOcultoAnotado = false
+    }
     this.posicionSesion()
     // Lo pausó el sistema (llamada, Siri, otra app) y el usuario quería oírlo: se sigue.
     const reciente = this.deps.ahora() - this.ultimaPausa < REANUDAR_HASTA_MS
@@ -1792,8 +1974,13 @@ export class MotorAudio {
       else if (this.posPendiente != null) this.posPendiente = Math.max(l[i].t0, p)
       else el.currentTime = Math.max(0, p - l[i].t0)
     } else if (el && this.urls.u1) {
-      if (this.enCinta()) this.cinta?.irA(tiempoEnArchivo(p, this.factor))
-      else if (this.posPendiente != null) this.posPendiente = p
+      if (this.enCinta()) {
+        const t = this.cinta?.actual
+        const tArchivo = tiempoEnArchivo(p, this.factor)
+        if (t)
+          this.saltoCinta = { destino: t.inicio + Math.min(tArchivo, t.fin - t.inicio - 0.05), en: this.deps.ahora() }
+        this.cinta?.irA(tArchivo)
+      } else if (this.posPendiente != null) this.posPendiente = p
       else el.currentTime = tiempoEnArchivo(p, this.factor)
     }
     this.poner({ posicion: p })
@@ -2122,6 +2309,8 @@ export class MotorAudio {
         mensaje: titulo ? TEXTOS_VOZ.finCapituloSigue(titulo) : MENSAJES.vozFinCapitulo,
       })
       this.guardar(true)
+      // (0.5.2) Era el último capítulo: el libro se terminó igual, aunque lo parara el temporizador.
+      if (sig < 0) this.avisarFinDelLibro(l.ejemplarId)
       return
     }
     const pre = sig >= 0 ? this.precargaPara(sig) : null
@@ -2136,6 +2325,16 @@ export class MotorAudio {
       this.el?.pause()
       this.poner({ fase: 'pausado', mensaje: TEXTOS_VOZ.finLibro, finDelLibro: true })
       this.guardar(true)
+      this.avisarFinDelLibro(l.ejemplarId)
+    }
+  }
+
+  /** (0.5.2) Terminar el libro escuchándolo lo marca como leído (con la fecha de hoy), como «Ya lo terminé». */
+  private avisarFinDelLibro(ejemplarId: string) {
+    try {
+      this.deps.alTerminarLibro?.(ejemplarId)
+    } catch (e) {
+      console.error('[voz] no se pudo marcar como leído', e)
     }
   }
 
@@ -2334,6 +2533,8 @@ export class MotorAudio {
     this.precarga = null
     this.el?.pause()
     this.cinta?.soltar()
+    this.soltarGuardia('se cierra el libro')
+    this.saltoCinta = null
     this.poner({ ...inicial, escuchaContinua: this.cinta ? 'activa' : this.estado.escuchaContinua })
     this.limpiarSesionMedios()
   }

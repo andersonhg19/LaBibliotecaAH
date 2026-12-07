@@ -33,6 +33,7 @@ import {
   TAMANO_PAGINA,
   aFiltroDTO,
   alternar,
+  cambiarPestana,
   chipsActivos,
   claveFiltros,
   contarFiltros,
@@ -41,7 +42,7 @@ import {
   paginasTrasRefresco,
   refrescoDePaginas,
 } from '@logica/filtros'
-import { autoresTexto, cuentaDePestana, duracion, nombreEstado, plural } from '@logica/formato'
+import { autoresTexto, cuentaDePestana, duracion, fechaCorta, nombreEstado, plural } from '@logica/formato'
 import { esSoloRegistro, tieneVoz } from '@logica/leyendo'
 import { HUECO_FLOTANTE, esApaisado } from '@pantallas/biblioteca/flotante'
 import { librosService } from '@servicios/bibliotecaService'
@@ -270,7 +271,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
         return (
           <Pressable
             key={p.clave}
-            onPress={() => setFiltros((f) => ({ ...f, pestana: p.clave }))}
+            onPress={() => setFiltros((f) => cambiarPestana(f, p.clave))}
             onLayout={(e) => {
               posiciones.current[p.clave] = e.nativeEvent.layout.x
             }}
@@ -468,6 +469,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
             </Text>
             <Text style={[styles.fichaMeta, { color: colors.textMuted }]}>
               {item.tipo === 'LIBRO' ? nombreEstado(item.estado) : item.tipo === 'DESEO' ? 'Deseo' : 'Documento'}
+              {item.estado === 'LEIDO' && item.fechaFin ? ` el ${fechaCorta(item.fechaFin)}` : ''}
               {esSoloRegistro(item) ? ' · solo registro' : ''}
               {item.formatoOriginal ? ` · ${item.formatoOriginal}` : ''}
               {item.minutosEstimados ? ` · ${duracion(item.minutosEstimados)}` : ''}

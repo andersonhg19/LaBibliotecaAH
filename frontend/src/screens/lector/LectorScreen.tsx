@@ -59,6 +59,7 @@ import { useInerte } from '@utils/inerte'
 import { MENSAJES } from '@utils/mensajes'
 import { acotar } from '@utils/motorAudio'
 import { esteDispositivo, guardarProgresoLocal, leerProgresoLocal } from '@utils/progresoLocal'
+import { marcarLeidoAlTerminar } from '@utils/terminarLibro'
 import { esquemaNota, validar } from '@validaciones/index'
 
 type Props = NativeStackScreenProps<Rutas, 'Leer'>
@@ -346,6 +347,8 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
         celebrarFin(id)
           .then((r) => r.primera && showToast('success', '¡Libro terminado!', 'Llegaste a la última página.'))
           .catch(() => {})
+        // 0.5.2: llegar a la última página lo marca como leído (como «Ya lo terminé»; si ya lo estaba, nada).
+        void marcarLeidoAlTerminar(id)
       }
       setUbic(u)
       setSeleccion(null)

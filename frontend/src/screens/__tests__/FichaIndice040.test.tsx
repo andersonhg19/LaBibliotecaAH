@@ -10,7 +10,7 @@ import { textoPreparacion } from '@componentes/molecules/PrepararLibro'
 import { PreferenciasProvider } from '@contextos/PreferenciasContext'
 import { ThemeProvider } from '@contextos/ThemeContext'
 import { estructurarIndice } from '@logica/capitulos'
-import FichaLibro from '@pantallas/libro/FichaLibro'
+import FichaLibro, { posicionBarraAcciones } from '@pantallas/libro/FichaLibro'
 import { esSoloHistoria } from '@pantallas/libro/IndiceLibro'
 import {
   capitulosVozService,
@@ -191,6 +191,20 @@ describe('E2 · en el teléfono, Seguir leyendo / Escuchar en una barra fija', (
     )
     await waitFor(() => expect(r.queryByTestId('barra-acciones-ficha')).toBeNull())
     expect(r.getAllByTestId('boton-leer')).toHaveLength(1)
+  })
+})
+
+describe('0.5.2 · la barra de Leer / Escuchar no queda bajo el mini reproductor', () => {
+  it('con un libro sonando (o en pausa) va justo encima del mini; sin él, abajo con la zona segura del iPhone', () => {
+    // Antes las dos iban a bottom: 0 y el mini (fijo, encima de todo) tapaba los botones de la ficha.
+    expect(posicionBarraAcciones(true)).toEqual({
+      bottom: 'calc(64px + env(safe-area-inset-bottom))',
+      paddingBottom: '10px',
+    })
+    expect(posicionBarraAcciones(false)).toEqual({
+      bottom: 0,
+      paddingBottom: 'calc(10px + env(safe-area-inset-bottom))',
+    })
   })
 })
 
