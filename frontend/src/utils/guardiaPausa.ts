@@ -79,6 +79,17 @@ export function guardiaDisponible(): boolean {
   return necesitaGuardia(navigator.userAgent || '', navigator.maxTouchPoints ?? 0, pref)
 }
 
+/**
+ * play() SIEMPRE como promesa: un navegador viejo que no la devuelve o que lanza al momento queda como una promesa
+ * cumplida o rechazada. El play() se llama YA (dentro del toque o de la orden de la pantalla de bloqueo, como pide
+ * iOS), no en un turno posterior.
+ */
+export function sonar(a: HTMLAudioElement): Promise<void> {
+  return new Promise<void>((resolver, rechazar) => {
+    Promise.resolve(a.play()).then(resolver, rechazar)
+  })
+}
+
 export interface GuardiaPausa {
   /** Empieza a sostener la sesión de audio (si no lo hace ya). Devuelve si se pidió sonar. */
   armar(): boolean
@@ -105,17 +116,14 @@ export function crearGuardiaPausa(crearAudio: () => HTMLAudioElement | null): Gu
     desbloquear() {
       const a = audio()
       if (!a || activa) return
-      try {
-        // Suena y se para al instante: iOS ya lo da por activado por el usuario (sin `activa`, su 'pause' no cuenta).
-        const p = a.play()
-        if (p && typeof p.then === 'function')
-          p.then(() => {
-            if (!activa) a.pause()
-          }).catch(() => {})
-        else a.pause()
-      } catch {
-        /* algunos navegadores no lo necesitan */
-      }
+      // Suena y se para al instante: iOS ya lo da por activado por el usuario (sin `activa`, su 'pause' no cuenta).
+      sonar(a)
+        .then(() => {
+          if (!activa) a.pause()
+        })
+        .catch(() => {
+          /* algunos navegadores no lo necesitan */
+        })
     },
     armar() {
       const a = audio()
@@ -127,19 +135,11 @@ export function crearGuardiaPausa(crearAudio: () => HTMLAudioElement | null): Gu
       } catch {
         /* nada */
       }
-      try {
-        const p = a.play()
-        if (p && typeof p.catch === 'function')
-          p.catch((e: unknown) => {
-            if (!activa) return
-            activa = false
-            g.alPerderse?.(`play rechazado: ${(e as { name?: string } | null)?.name ?? e}`)
-          })
-      } catch (e) {
+      sonar(a).catch((e: unknown) => {
+        if (!activa) return
         activa = false
-        g.alPerderse?.(`play falló: ${String(e)}`)
-        return false
-      }
+        g.alPerderse?.(`play rechazado: ${(e as { name?: string } | null)?.name ?? e}`)
+      })
       return true
     },
     soltar() {

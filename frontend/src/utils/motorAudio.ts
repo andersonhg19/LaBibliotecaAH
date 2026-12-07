@@ -5,7 +5,7 @@ import type { CapituloResumen, EstadoAudioDTO, PartesCapitulo, ProgresoDTO, Resu
 import type { Cinta } from '@utils/cinta'
 import { DatosDiario, TipoDiario, anotarDiario } from '@utils/diario'
 import { FalloCinta, clasificarFallo } from '@utils/fallosCinta'
-import { GUARDIA_MS, type GuardiaPausa } from '@utils/guardiaPausa'
+import { GUARDIA_MS, type GuardiaPausa, sonar } from '@utils/guardiaPausa'
 import { MENSAJES } from '@utils/mensajes'
 
 /*
@@ -1815,12 +1815,9 @@ export class MotorAudio {
       if (!this.atascoOcultoAnotado)
         this.anotar('atasco', `oculta: se espera a volver ${(quieta / 1000).toFixed(0)} s ${this.fotoAudio()}`)
       this.atascoOcultoAnotado = true
-      try {
-        const p = el.play()
-        if (p && typeof p.catch === 'function') p.catch(() => {})
-      } catch {
-        /* nada */
-      }
+      sonar(el).catch(() => {
+        /* iOS no la deja: se espera a que se vea la página */
+      })
       return
     }
     // MAX_RECUPERACIONES recuperaciones; si después sigue quieta, se para y se dice (QA 0.5.0: el diario
