@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import { esWeb, reducirMovimiento } from '@tema/web'
+import { vibrar } from '@utils/haptico'
 
 /*
  * CONFETI DE PAPEL AL TERMINAR UN LIBRO (F5, propuesta #6 de la auditoría UX).
@@ -48,17 +49,12 @@ export function trayectoria(i: number, azar: () => number = Math.random) {
 }
 
 /**
- * Lanza el confeti desde el elemento `desde` (la tapa) o desde arriba al
- * centro. `primera`: es la primera vez en este dispositivo (se enseña la
- * placa); `confeti`: si de verdad cayó (no sin web ni con reducir movimiento).
+ * Lanza el confeti desde el elemento `desde` (la tapa, la meta) o desde arriba
+ * al centro. Devuelve si de verdad cayó: no sin web ni con «Reducir movimiento».
+ * Lo usan el fin de un libro y la meta del año cumplida.
  */
-export async function celebrarFin(
-  ejemplarId: string,
-  desde?: unknown,
-): Promise<{ primera: boolean; confeti: boolean }> {
-  if (await yaCelebrado(ejemplarId)) return { primera: false, confeti: false }
-  await marcarCelebrado(ejemplarId)
-  if (!esWeb || typeof document === 'undefined' || reducirMovimiento()) return { primera: true, confeti: false }
+export function lanzarConfeti(desde?: unknown): boolean {
+  if (!esWeb || typeof document === 'undefined' || reducirMovimiento()) return false
   const r = (desde as { getBoundingClientRect?: () => DOMRect } | null)?.getBoundingClientRect?.()
   const x = r ? r.left + r.width / 2 : window.innerWidth / 2
   const y = r ? r.top + r.height * 0.3 : window.innerHeight * 0.25
@@ -101,5 +97,38 @@ export async function celebrarFin(
   const quitar = () => capa.remove()
   if (animaciones.length) Promise.all(animaciones).then(quitar, quitar)
   else setTimeout(quitar, DURACION_MS + 200)
-  return { primera: true, confeti: true }
+  return true
+}
+
+/**
+ * Celebra el fin de un libro UNA vez por dispositivo: confeti desde `desde` y
+ * un doble golpecito en la mano (Android). `primera`: es la primera vez en este
+ * dispositivo (se enseña la placa); `confeti`: si de verdad cayó.
+ */
+export async function celebrarFin(
+  ejemplarId: string,
+  desde?: unknown,
+): Promise<{ primera: boolean; confeti: boolean }> {
+  if (await yaCelebrado(ejemplarId)) return { primera: false, confeti: false }
+  await marcarCelebrado(ejemplarId)
+  vibrar('logro')
+  return { primera: true, confeti: lanzarConfeti(desde) }
+}
+
+/**
+ * Corre `fn` cuando la página se vea: ya, si se ve; si no (el iPhone bloqueado
+ * al acabar el libro), al volver. Devuelve cómo cancelarlo.
+ */
+export function cuandoSeVea(fn: () => void): () => void {
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+    fn()
+    return () => {}
+  }
+  const alCambiar = () => {
+    if (document.visibilityState === 'hidden') return
+    document.removeEventListener('visibilitychange', alCambiar)
+    fn()
+  }
+  document.addEventListener('visibilitychange', alCambiar)
+  return () => document.removeEventListener('visibilitychange', alCambiar)
 }

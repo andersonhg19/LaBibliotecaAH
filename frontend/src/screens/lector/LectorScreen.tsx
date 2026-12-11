@@ -7,6 +7,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import Button from '@componentes/atoms/Button'
 import Chip from '@componentes/atoms/Chip'
 import Deslizador from '@componentes/atoms/Deslizador'
+import Esqueleto from '@componentes/atoms/Esqueleto'
 import Icono from '@componentes/atoms/Icono'
 import Input from '@componentes/atoms/Input'
 import Spinner from '@componentes/atoms/Spinner'
@@ -696,7 +697,12 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
       </View>
     )
   }
-  if (!listo || !libro || !libro.archivoId) return <Spinner fullScreen />
+  if (!listo || !libro || !libro.archivoId)
+    return (
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <Esqueleto variante="pagina" />
+      </View>
+    )
 
   return (
     <View style={[styles.flex, { backgroundColor: papel.fondo }]} testID="pantalla-lector">

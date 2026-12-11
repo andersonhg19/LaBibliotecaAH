@@ -7,7 +7,8 @@ import { useTheme } from '@contextos/ThemeContext'
 import { fontSize, fontWeight, fuentes, spacing } from '@tema'
 import { textoLegibleSobre } from '@tema/contraste'
 import { cuero } from '@tema/madera'
-import { esWeb, web } from '@tema/web'
+import { web } from '@tema/web'
+import { vibrar } from '@utils/haptico'
 
 /*
  * Botón de la biblioteca. El principal es una placa de latón pulido (en la
@@ -105,11 +106,7 @@ const Button: React.FC<ButtonProps> = ({
     : 'linear-gradient(180deg, #A9603A 0%, #8E4A22 50%, #6F3717 100%)'
   const placa = web(material(basePrimaria))
   const tocar = () => {
-    try {
-      if (esWeb && typeof navigator !== 'undefined') navigator.vibrate?.(8)
-    } catch {
-      /* sin vibración (iPhone) */
-    }
+    vibrar('toque')
     onPress()
   }
 

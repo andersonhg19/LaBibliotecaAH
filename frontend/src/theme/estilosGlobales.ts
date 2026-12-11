@@ -9,7 +9,11 @@ import { esWeb } from '@tema/web'
  *   · el fondo del documento (sin destellos blancos al cargar);
  *   · los fotogramas de los efectos (polvo en el haz de la lámpara, la mano de
  *     la guía, la llegada de la portada): los usan los estilos con
- *     animationName. Con "Reducir movimiento" duran 0,001 ms y acaban invisibles.
+ *     animationName. Con "Reducir movimiento" duran 0,001 ms y acaban invisibles;
+ *   · (magia de la UI) el fundido de la transición de vista al pasar de noche a
+ *     día (`::view-transition-*`, 450 ms; con "Reducir movimiento", ninguno), la
+ *     llegada escalonada de las tarjetas (`bah-sube`) y el destello del sello de
+ *     la mejor racha (`bah-destello`).
  */
 export const CSS_GLOBAL = `
 html,body{background:#22140C;overscroll-behavior-y:none}
@@ -26,8 +30,12 @@ html,body{background:#22140C;overscroll-behavior-y:none}
 @keyframes bah-luz{0%,100%{opacity:.92}50%{opacity:1}}
 @keyframes bah-crece{0%{transform:scaleY(0)}100%{transform:scaleY(1)}}
 @keyframes bah-brillo{0%{background-position:100% 0}100%{background-position:-100% 0}}
+::view-transition-old(root),::view-transition-new(root){animation-duration:450ms;animation-timing-function:cubic-bezier(.4,0,.2,1)}
+@keyframes bah-sube{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes bah-destello{0%{background-position:-160% 0}60%,100%{background-position:260% 0}}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important;scroll-behavior:auto!important}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
 }
 `
 
