@@ -632,6 +632,8 @@ Books, Kindle, Libby, BookPlayer, Audible, StoryGraph, Literal y otras, inventar
 filtros, la subida ni los estados de lectura (rama paralela `leidos-por-leer-y-subida`).
 - **Tus lecturas**: meta del año (anillo, ritmo, − / +, confeti una vez al cumplirla), «Tu año hasta hoy» (libros,
   tiempo, días, mejor racha, mes más lector, libro que más acompañó), cifras que cuentan y sello de la mejor racha.
+  Más «Lo que has leído»: lo leído por meses con su fecha de fin (consulta de la pestaña «Leídos»). Todo solo
+  dentro de «Tus lecturas», nunca en la entrada (pedido del dueño).
 - **Reproductor**: resplandor con el color de la portada, celebración al terminar escuchando, el fundido del
   temporizador ya no se promete en el iPhone, esqueleto al cargar.
 - **Voz**: retroceso al reanudar por tramos (1–5 min: principio de la frase; > 5 min: la anterior, como antes).
@@ -645,3 +647,4 @@ filtros, la subida ni los estados de lectura (rama paralela `leidos-por-leer-y-s
 | Agitar para alargar | Descartado | DeviceMotion pide permiso en iOS y no llega con la pantalla bloqueada |
 | Botón «+5 min» en el temporizador | Descartado (se quitó) | El dueño no lo quiere |
 | Animaciones | CSS + Web Animations API + View Transitions | Sin librerías; todo apagado con «Reducir movimiento» |
+| Dónde va el resumen | Solo en «Tus lecturas», no en la entrada | El dueño lo quiere como sala aparte a la que se entra a propósito |

@@ -15,9 +15,10 @@ import { obtenerResumen } from '@servicios/sesionesService'
 
 jest.mock('@servicios/bibliotecaService')
 jest.mock('@servicios/sesionesService', () => ({ obtenerResumen: jest.fn() }))
+const mockNavigate = jest.fn()
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
-  useNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn(), canGoBack: () => true }),
+  useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn(), canGoBack: () => true }),
 }))
 const mResumen = obtenerResumen as jest.Mock
 const ok = <T,>(object: T) => ({ correct: true, message: 'OK', errorCode: 0, object })
@@ -198,30 +199,90 @@ describe('la meta del año y tu año en libros', () => {
   })
 })
 
-describe('los leídos del año, página a página', () => {
+describe('los leídos, página a página (la misma consulta que la pestaña «Leídos»)', () => {
   const pagina = (fechas: (string | null)[], totalPage: number) =>
     ok({ page: 0, size: 200, totalPage, list: fechas.map((f, i) => ({ id: `l${i}`, fechaFin: f })) })
   beforeEach(() => (librosService.todos as jest.Mock).mockReset())
 
-  it('sigue mientras la página acaba en el año y para en cuanto llega al anterior', async () => {
+  it('pide todas las páginas que haya, en el orden de «Leídos»', async () => {
     ;(librosService.todos as jest.Mock)
-      .mockResolvedValueOnce(pagina(['2026-05-01T15:00:00Z', '2026-02-01T15:00:00Z'], 5))
-      .mockResolvedValueOnce(pagina(['2026-01-20T15:00:00Z', '2025-11-01T15:00:00Z'], 5))
-    expect(await pedirLeidos(2026)).toHaveLength(4)
+      .mockResolvedValueOnce(pagina(['2026-05-01T15:00:00Z', '2026-02-01T15:00:00Z'], 2))
+      .mockResolvedValueOnce(pagina(['2025-11-01T15:00:00Z', null], 2))
+    expect(await pedirLeidos()).toHaveLength(4)
     expect(librosService.todos).toHaveBeenCalledTimes(2)
     expect(librosService.todos).toHaveBeenLastCalledWith({ pestana: 'LEIDOS', orden: 'TERMINADO', page: 1, size: 200 })
   })
-  it('los que no tienen fecha van al final: ahí se para', async () => {
-    ;(librosService.todos as jest.Mock).mockResolvedValueOnce(pagina(['2026-05-01T15:00:00Z', null], 3))
-    expect(await pedirLeidos(2026)).toHaveLength(2)
-    expect(librosService.todos).toHaveBeenCalledTimes(1)
-  })
   it('si falla la primera, null; si falla después, lo que ya tenía', async () => {
     ;(librosService.todos as jest.Mock).mockResolvedValueOnce({ correct: false, message: 'no', errorCode: 103 })
-    expect(await pedirLeidos(2026)).toBeNull()
+    expect(await pedirLeidos()).toBeNull()
     ;(librosService.todos as jest.Mock)
       .mockResolvedValueOnce(pagina(['2026-05-01T15:00:00Z'], 2))
       .mockResolvedValueOnce({ correct: false, message: 'no', errorCode: 103 })
-    expect(await pedirLeidos(2026)).toHaveLength(1)
+    expect(await pedirLeidos()).toHaveLength(1)
+  })
+})
+
+describe('lo que has leído, y cuándo', () => {
+  const anio = anioCasa()
+  const libro = (id: string, titulo: string, fechaFin: string | null, autores: string[] = []) => ({
+    id,
+    titulo,
+    autores,
+    fechaFin,
+  })
+  beforeEach(() => {
+    jest.clearAllMocks()
+    mResumen.mockReset()
+    ;(librosService.todos as jest.Mock).mockReset()
+    mResumen.mockResolvedValue(
+      ok({ minutosLectura: 20, minutosVoz: 0, dias: [], rachaActual: 2, rachaMaxima: 5, libros: [] }),
+    )
+  })
+
+  it('por meses, con su fecha; los años anteriores al pedirlo; cada libro abre su ficha', async () => {
+    ;(librosService.todos as jest.Mock).mockResolvedValue(
+      ok({
+        page: 0,
+        size: 200,
+        totalPage: 1,
+        list: [
+          libro('a', 'El faro', `${anio}-03-20T15:00:00Z`, ['Ana Ruiz']),
+          libro('b', 'La isla', `${anio}-03-02T00:00:00Z`),
+          libro('c', 'El río', `${anio - 1}-11-01T15:00:00Z`),
+          libro('d', 'Sin día', null),
+        ],
+      }),
+    )
+    const r = render(<EstadisticasScreen />, { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByTestId('lo-leido')).toBeTruthy())
+    expect(r.getByText('4 libros terminados, del último al primero.')).toBeTruthy()
+    expect(r.getByText(`marzo de ${anio} · 2`)).toBeTruthy()
+    expect(
+      r.getByLabelText(`El faro, de Ana Ruiz. Terminado el ${diaLegible(`${anio}-03-20`)}. Abrir la ficha`),
+    ).toBeTruthy()
+    expect(r.queryByText(`noviembre de ${anio - 1} · 1`)).toBeNull()
+    fireEvent.press(r.getByTestId('leido-ver-todo'))
+    expect(r.getByText(`noviembre de ${anio - 1} · 1`)).toBeTruthy()
+    expect(r.getByText('Sin fecha · 1')).toBeTruthy()
+    expect(r.queryByTestId('leido-ver-todo')).toBeNull()
+    fireEvent.press(r.getByLabelText(/^La isla\./))
+    expect(mockNavigate).toHaveBeenCalledWith('Libro', { id: 'b' })
+  })
+
+  it('si este año aún no hay nada, enseña todo sin botón', async () => {
+    ;(librosService.todos as jest.Mock).mockResolvedValue(
+      ok({ page: 0, size: 200, totalPage: 1, list: [libro('c', 'El río', `${anio - 1}-11-01T15:00:00Z`)] }),
+    )
+    const r = render(<EstadisticasScreen />, { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByText(`noviembre de ${anio - 1} · 1`)).toBeTruthy())
+    expect(r.getByText('1 libro terminado, del último al primero.')).toBeTruthy()
+    expect(r.queryByTestId('leido-ver-todo')).toBeNull()
+  })
+
+  it('sin leídos, no hay lista', async () => {
+    ;(librosService.todos as jest.Mock).mockResolvedValue(ok({ page: 0, size: 200, totalPage: 1, list: [] }))
+    const r = render(<EstadisticasScreen />, { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByText('días de racha')).toBeTruthy())
+    expect(r.queryByTestId('lo-leido')).toBeNull()
   })
 })

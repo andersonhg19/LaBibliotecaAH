@@ -15,8 +15,9 @@ import Sala from '@componentes/molecules/Sala'
 import { useTheme } from '@contextos/ThemeContext'
 import { diaLegible, periodo, rellenarDias, textoRacha } from '@logica/estadisticas'
 import { duracion } from '@logica/formato'
-import { acotarMeta, anioCasa, anioDeFin, librosDelAnio } from '@logica/metaAnual'
+import { acotarMeta, agruparPorMes, anioCasa, librosDelAnio } from '@logica/metaAnual'
 import type { Rutas } from '@navegacion/linking'
+import LoLeido from '@pantallas/estadisticas/LoLeido'
 import MetaDelAnio from '@pantallas/estadisticas/MetaDelAnio'
 import TuAnio, { type DatosAnio, hayAnio } from '@pantallas/estadisticas/TuAnio'
 import { librosService } from '@servicios/bibliotecaService'
@@ -51,20 +52,21 @@ export async function pedirResumenDelAnio(anio: number, hasta: string): Promise<
   }
 }
 
+/** Lo que hace falta de cada leído: para contar el año y para la lista de «Lo que has leído». */
+export type Leido = Pick<EjemplarDTO, 'id' | 'titulo' | 'autores' | 'fechaFin'>
+
 /**
- * Los libros de «Leídos» terminados en `anio` o después, en el orden de «Leídos» (`TERMINADO`: lo último primero, sin
- * fecha al final): se pide página a página y se para en cuanto una página acaba antes de ese año. Si falla, null.
+ * Los libros de «Leídos», en su orden (`TERMINADO`: lo último primero, sin fecha al final), página a página
+ * (de 200, como mucho 10). Es la misma consulta que la pestaña «Leídos» del catálogo. Si falla, null.
  */
-export async function pedirLeidos(anio: number): Promise<Pick<EjemplarDTO, 'id' | 'fechaFin'>[] | null> {
+export async function pedirLeidos(): Promise<Leido[] | null> {
   try {
-    const todos: Pick<EjemplarDTO, 'id' | 'fechaFin'>[] = []
+    const todos: Leido[] = []
     for (let page = 0; page < MAX_PAGINAS_LEIDOS; page++) {
       const r = await librosService.todos({ pestana: 'LEIDOS', orden: 'TERMINADO', page, size: 200 })
       if (!r?.correct) return page === 0 ? null : todos
-      const lista = r.object.list ?? []
-      todos.push(...lista)
-      const ultimo = lista.length ? anioDeFin(lista[lista.length - 1].fechaFin) : null
-      if (page + 1 >= (r.object.totalPage ?? 1) || ultimo == null || ultimo < anio) break
+      todos.push(...(r.object.list ?? []))
+      if (page + 1 >= (r.object.totalPage ?? 1)) break
     }
     return todos
   } catch {
@@ -81,7 +83,7 @@ type Estado =
       datos: ResumenSesionesDTO
       titulos: Record<string, string>
       anio: DatosAnio | null
-      leidos: boolean
+      leidos: Leido[] | null
     }
 
 const EstadisticasScreen: React.FC = () => {
@@ -107,7 +109,7 @@ const EstadisticasScreen: React.FC = () => {
       const [r, delAnio, leidos] = await Promise.all([
         obtenerResumen(desde, hasta),
         pedirResumenDelAnio(anio, hasta),
-        pedirLeidos(anio),
+        pedirLeidos(),
       ])
       if (!r.correct) throw new Error(r.message)
       const top = [...(r.object.libros ?? [])].sort((a, b) => b.minutos - a.minutos).slice(0, 5)
@@ -137,7 +139,7 @@ const EstadisticasScreen: React.FC = () => {
                 : null,
           }
         : null
-      setEstado({ tipo: 'listo', datos: { ...r.object, libros: top }, titulos, anio: datosAnio, leidos: !!leidos })
+      setEstado({ tipo: 'listo', datos: { ...r.object, libros: top }, titulos, anio: datosAnio, leidos })
     } catch (e) {
       const st = (e as { response?: { status?: number } } | null)?.response?.status
       if (st === 404 || st === 405) setEstado({ tipo: 'sinServidor' })
@@ -187,6 +189,15 @@ const EstadisticasScreen: React.FC = () => {
           <TuAnio datos={estado.anio} />
         </View>
       ) : null
+    const leidoVista = estado.leidos?.length ? (
+      <View style={tarjeta}>
+        <LoLeido
+          meses={agruparPorMes(estado.leidos)}
+          anio={anio}
+          onAbrir={(id) => navigation.navigate('Libro', { id })}
+        />
+      </View>
+    ) : null
     const ultimos =
       total <= 0 && !d.rachaActual ? (
         <EmptyState
@@ -319,6 +330,7 @@ const EstadisticasScreen: React.FC = () => {
         {metaVista}
         {ultimos}
         {anioVista}
+        {leidoVista}
       </>
     )
   }
