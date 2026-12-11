@@ -195,7 +195,7 @@ public class IngestaServiceImpl implements IngestaService {
                 .archivo(archivo)
                 .archivoSha256(sha256)
                 .tipo(tipo)
-                .estado(EstadoLectura.POR_LEER)
+                .estado(EstadoLectura.SIN_ESTADO)
                 .fechaLlegada(Instant.now())
                 .etiquetas(new ArrayList<>())
                 .build();

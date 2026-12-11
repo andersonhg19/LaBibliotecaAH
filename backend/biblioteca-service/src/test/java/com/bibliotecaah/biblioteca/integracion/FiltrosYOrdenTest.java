@@ -31,7 +31,7 @@ class FiltrosYOrdenTest extends PostgresDeVerdad {
         rayuela = libro("rayuela.epub", Map.of("titulo", "Rayuela", "autores", List.of("Julio Cortázar"),
                 "anio", 1963, "generos", List.of("Novela", "Experimental"), "calificacion", 4.0, "estado", "LEYENDO"));
         aleph = libro("aleph.pdf", Map.of("titulo", "El Aleph", "autores", List.of("Jorge Luis Borges"),
-                "anio", 1949, "generos", List.of("Cuento"), "favorito", true));
+                "anio", 1949, "generos", List.of("Cuento"), "favorito", true, "estado", "POR_LEER"));
         contrato = subir(ANDERSON, "DOCUMENTO", new org.springframework.mock.web.MockMultipartFile(
                 "archivos", "contrato.pdf", "application/pdf", pdf("contrato"))).get("object").get(0).get("id").asText();
         deseo = pedir(ANDERSON, "/v1/libros/deseo", Map.of("titulo", "Pedro Páramo", "autor", "Juan Rulfo"))

@@ -19,4 +19,9 @@ public class FacetasDTO {
     private List<FacetaDTO> anios;
     private List<FacetaDTO> formatos;
     private List<FacetaDTO> etiquetas;
+    /**
+     * (0.5.4) Cuantos hay en CADA pestana (TODO, LEYENDO, POR_LEER, LEIDOS, FAVORITOS, DESEOS, DOCUMENTOS), sea cual
+     * sea la pedida: los chips del catalogo llevan su cuenta.
+     */
+    private List<FacetaDTO> pestanas;
 }

@@ -3,8 +3,10 @@ package com.bibliotecaah.biblioteca.controller;
 import com.bibliotecaah.biblioteca.dto.filter.FiltroLibrosDTO;
 import com.bibliotecaah.biblioteca.dto.input.DeseoDTO;
 import com.bibliotecaah.biblioteca.dto.input.LibroSaveDTO;
+import com.bibliotecaah.biblioteca.dto.input.LoteLibrosDTO;
 import com.bibliotecaah.biblioteca.dto.output.ResultDTO;
 import com.bibliotecaah.biblioteca.enums.TipoEjemplar;
+import com.bibliotecaah.biblioteca.service.LecturaService;
 import com.bibliotecaah.biblioteca.service.LibroService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -30,9 +32,11 @@ import java.util.UUID;
 public class LibroController {
 
     private final LibroService libros;
+    private final LecturaService lectura;
 
-    public LibroController(LibroService libros) {
+    public LibroController(LibroService libros, LecturaService lectura) {
         this.libros = libros;
+        this.lectura = lectura;
     }
 
     /** Acepta el campo como "archivos" o "archivos[]" (asi lo mandan algunos navegadores). */
@@ -101,5 +105,22 @@ public class LibroController {
     @PostMapping(value = "/facetas", produces = "application/json")
     public ResponseEntity<ResultDTO> facetas(@RequestBody(required = false) FiltroLibrosDTO filtro) {
         return ResponseEntity.ok(new ResultDTO(libros.facetas(filtro == null ? null : filtro.getPestana())));
+    }
+
+    @Operation(summary = "(0.5.4) El mismo cambio para varios libros: estado, etiquetas que se anaden y colecciones",
+            description = "Todo o nada: si un id no es tuyo (o no existe, o esta retirado), 102 y no cambia ninguno. "
+                    + "El estado solo se aplica a los libros (no a documentos ni deseos). Sin nada que cambiar, 120.")
+    @PostMapping(value = "/lote", produces = "application/json")
+    public ResponseEntity<ResultDTO> lote(@Valid @RequestBody LoteLibrosDTO dto) {
+        return ResponseEntity.ok(new ResultDTO(lectura.lote(dto)));
+    }
+
+    @Operation(summary = "(0.5.4) Marca leidos los libros terminados que se quedaron sin marcar; devuelve los marcados",
+            description = "Red de seguridad al abrir la app: un libro (LEYENDO, POR_LEER o SIN_ESTADO) con el progreso "
+                    + "en 98,5 % o mas, guardado despues de su ultimo cambio de estado, pasa a LEIDO con la fecha de "
+                    + "ese progreso. Idempotente; lo que sacaste de Leido a mano no vuelve solo.")
+    @PostMapping(value = "/terminados", produces = "application/json")
+    public ResponseEntity<ResultDTO> terminados() {
+        return ResponseEntity.ok(new ResultDTO(lectura.terminados()));
     }
 }

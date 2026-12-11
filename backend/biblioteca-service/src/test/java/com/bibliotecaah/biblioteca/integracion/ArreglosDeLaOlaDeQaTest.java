@@ -492,8 +492,10 @@ class ArreglosDeLaOlaDeQaTest extends PostgresDeVerdad {
             String doc = subir(ANDERSON, "DOCUMENTO", new MockMultipartFile("archivos", "doc.pdf", "application/pdf", pdf("d")))
                     .get("object").get(0).get("id").asText();
             pedir(ANDERSON, "/v1/libros/deseo", Map.of("titulo", "D", "autor", "Gabo"));
-            pedir(ANDERSON, "/v1/libros/save", Map.of("id", libro, "autores", List.of("Gabo"), "generos", List.of("Novela")));
-            pedir(ANDERSON, "/v1/libros/save", Map.of("id", libro2, "autores", List.of("Gabo"), "generos", List.of("novela")));
+            pedir(ANDERSON, "/v1/libros/save", Map.of("id", libro, "autores", List.of("Gabo"), "generos", List.of("Novela"),
+                    "estado", "POR_LEER"));
+            pedir(ANDERSON, "/v1/libros/save", Map.of("id", libro2, "autores", List.of("Gabo"), "generos", List.of("novela"),
+                    "estado", "POR_LEER"));
             pedir(ANDERSON, "/v1/libros/save", Map.of("id", doc, "autores", List.of("Gabo")));
 
             for (String pestana : List.of("TODO", "POR_LEER")) {

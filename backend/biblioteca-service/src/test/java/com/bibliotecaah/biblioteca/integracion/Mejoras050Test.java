@@ -279,9 +279,9 @@ class Mejoras050Test extends PostgresDeVerdad {
         @DisplayName("sin progreso previo, abrir con 0/0 (o sin nada) no lo mete en Leyendo; avanzar si")
         void sinPrevio() throws Exception {
             progreso("capitulo", 0, "porcentaje", 0.0);
-            assertThat(estado(id)).isEqualTo("POR_LEER");
+            assertThat(estado(id)).isEqualTo("SIN_ESTADO");
             progreso("modo", "VOZ");
-            assertThat(estado(id)).as("sin capitulo ni porcentaje = 0/0").isEqualTo("POR_LEER");
+            assertThat(estado(id)).as("sin capitulo ni porcentaje = 0/0").isEqualTo("SIN_ESTADO");
             progreso("capitulo", 0, "porcentaje", 0.5);
             assertThat(estado(id)).isEqualTo("LEYENDO");
         }

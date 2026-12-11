@@ -39,6 +39,7 @@ import {
   seAplico,
   seEstaPreparando,
   sePuedeLeer,
+  sinEmpezar,
 } from '@logica/formato'
 import { alEntrarEnLeyendo, capituloDeProgreso, esSoloRegistro, sincronizarLeyendo, tieneVoz } from '@logica/leyendo'
 import type { Rutas } from '@navegacion/linking'
@@ -64,6 +65,7 @@ import { celebrarFin } from '@utils/confeti'
 import { confirmarAccion } from '@utils/confirmar'
 import { escucharLibro } from '@utils/escuchar'
 import { MENSAJES, mensajeDelServidor } from '@utils/mensajes'
+import { alMarcarLeido } from '@utils/terminarLibro'
 import { hayVueloPara, volarPortada } from '@utils/vuelo'
 import { esquemaComentario, esquemaDatosLibro, validar } from '@validaciones/index'
 
@@ -149,6 +151,8 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   useEffect(() => {
     cargar()
   }, [cargar])
+  /* 0.5.4: si este libro se marca «Leído» solo (al terminarlo, o la revisión al volver a la app), la ficha lo dice. */
+  useEffect(() => alMarcarLeido((l) => (l.id === ejemplarId ? cargar() : undefined)), [ejemplarId, cargar])
 
   useEffect(() => {
     if (libro && vuela) volarPortada(libro.id, refTapa.current)
@@ -233,7 +237,7 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const escuchar = (desdeFrase?: string) => {
     /* C10.3: empezar a escuchar un libro «Por leer» lo mete en «Leyendo» en cuanto avanza: se va preparando
        la voz entera desde donde vas. No se espera a nada: el capítulo pedido va por la cola urgente. */
-    if (libro.estado === 'POR_LEER') alEntrarEnLeyendo(libro, prefs.vozId, capituloDeProgreso(libro.progreso))
+    if (sinEmpezar(libro.estado)) alEntrarEnLeyendo(libro, prefs.vozId, capituloDeProgreso(libro.progreso))
     escucharLibro(libro, { vozId: prefs.vozId, velocidad: prefs.velocidad, desdeFrase: desdeFrase ?? null })
     navigation.navigate('Escuchar', { id: libro.id })
   }
@@ -338,13 +342,20 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
             >
               {ESTADOS.map((e) => {
                 const activo = libro.estado === e.clave
+                /* 0.5.4: «Por leer» es una elección: tocarlo otra vez lo quita (el libro se queda sin estado). */
+                const quitaPorLeer = activo && e.clave === 'POR_LEER'
                 return (
                   <Pressable
                     key={e.clave}
-                    onPress={() => !activo && guardar({ estado: e.clave as EstadoLectura })}
+                    onPress={() =>
+                      quitaPorLeer
+                        ? guardar({ estado: 'SIN_ESTADO' }, MENSAJES.quitadoDePorLeer)
+                        : !activo && guardar({ estado: e.clave as EstadoLectura })
+                    }
                     disabled={guardando}
                     {...estadoElegible('radio', activo, guardando)}
                     accessibilityLabel={e.nombre}
+                    accessibilityHint={quitaPorLeer ? 'Tócalo otra vez para quitarlo de «Por leer»' : undefined}
                     testID={`estado-${e.clave}`}
                     style={[
                       styles.segmento,

@@ -31,6 +31,7 @@ import { textoLegibleSobre } from '@tema/contraste'
 import { laton } from '@tema/madera'
 import { web } from '@tema/web'
 import type { EjemplarDTO, Orden, Pestana } from '@tipos'
+import { alMarcarLeido } from '@utils/terminarLibro'
 
 type Props = NativeStackScreenProps<Rutas, 'Biblioteca'>
 type Vista = 'estanteria' | 'catalogo'
@@ -145,6 +146,8 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
   }, [vista, modo])
 
   const recargar = useCallback(() => setVersion((v) => v + 1), [])
+  /* 0.5.4: un libro que pasa solo a «Leído» sale de «Leyendo» también en pantalla (antes se quedaba hasta recargar). */
+  useEffect(() => alMarcarLeido(() => recargar()), [recargar])
 
   /* Al volver de la ficha o del lector, la estantería se pone al día (BI-03):
      en el teléfono la ficha es otra pantalla y no avisaba de sus cambios. */

@@ -52,6 +52,9 @@ interface Props {
 
 interface Datos {
   leyendo: EjemplarDTO[]
+  /** 0.5.4: «Por leer», a mano en su balda (sin copia en el dispositivo); vacío = la balda no sale. */
+  porLeer: EjemplarDTO[]
+  totalPorLeer: number | null
   recientes: EjemplarDTO[]
   /** Cuántos libros hay en total (para "24 de 40"); null si no se sabe. */
   totalRecientes: number | null
@@ -117,6 +120,23 @@ export async function pedirRecientes(): Promise<{ libros: EjemplarDTO[]; total: 
   return { libros: libros.slice(0, EN_RECIENTES), total }
 }
 
+/**
+ * 0.5.4 · «POR LEER» en la entrada: los libros que elegiste tener a mano, lo último elegido primero. Solo se
+ * PIDEN (portadas y datos): nada se descarga para leer sin conexión, eso es solo de «Leyendo». Si falla, la
+ * estantería sigue sin esta balda.
+ */
+export async function pedirPorLeer(): Promise<{ libros: EjemplarDTO[]; total: number | null }> {
+  try {
+    const r = exigir(
+      await librosService.todos({ pestana: 'POR_LEER', orden: 'RECIENTES', page: 0, size: EN_RECIENTES }),
+    )
+    return { libros: (r?.list ?? []).filter((l) => l.tipo === 'LIBRO'), total: r?.totalElements ?? null }
+  } catch (e) {
+    console.warn('[estanteria] no se pudo traer «Por leer»', e)
+    return { libros: [], total: null }
+  }
+}
+
 /** Cuántas columnas de mueble caben (módulos de ~420 px en el PC; una en el teléfono). */
 export const columnasDeMueble = (ancho: number) => (ancho >= 1240 ? 3 : ancho >= 820 ? 2 : 1)
 
@@ -179,8 +199,9 @@ const Estanteria: React.FC<Props> = ({
 
   const tarea = useCallback(async () => {
     const porColecciones = agrupar === 'COLECCIONES'
-    const [leyendo, recientes, estantes, todos] = await Promise.all([
+    const [leyendo, porLeer, recientes, estantes, todos] = await Promise.all([
       librosService.todos({ pestana: 'LEYENDO', orden: 'ULTIMO_ABIERTO', page: 0, size: 20 }),
+      porColecciones && !filtrando ? pedirPorLeer() : null,
       porColecciones && !filtrando ? pedirRecientes() : null,
       porColecciones ? estantesService.todos() : null,
       !porColecciones || filtrando ? pedirTodos(filtros) : null,
@@ -201,6 +222,8 @@ const Estanteria: React.FC<Props> = ({
     if (!vinoDeCopia(leyendo)) sincronizarLeyendo(completa ? paginaLeyendo.list : undefined)
     setDatos({
       leyendo: enAtril,
+      porLeer: porLeer?.libros ?? [],
+      totalPorLeer: porLeer?.total ?? null,
       recientes: recientes ? recientes.libros : (todos ?? []).slice(0, EN_RECIENTES),
       totalRecientes: recientes ? recientes.total : (todos?.length ?? null),
       estantes: pasan ? conLibros.map((e) => ({ ...e, libros: e.libros.filter((l) => pasan.has(l.id)) })) : conLibros,
@@ -221,6 +244,7 @@ const Estanteria: React.FC<Props> = ({
         d && {
           ...d,
           leyendo: d.leyendo.map((x) => (x.id === l.id ? l : x)),
+          porLeer: d.porLeer.map((x) => (x.id === l.id ? l : x)),
           recientes: d.recientes.map((x) => (x.id === l.id ? l : x)),
           estantes: d.estantes.map((e) => ({ ...e, libros: e.libros.map((x) => (x.id === l.id ? l : x)) })),
           todos: d.todos && d.todos.map((x) => (x.id === l.id ? l : x)),
@@ -294,7 +318,8 @@ const Estanteria: React.FC<Props> = ({
 
   /* Cambiando de agrupación, mientras llegan los libros, una espera y no baldas vacías. */
   const esperando = datos.agrupar !== agrupar || (agrupar !== 'COLECCIONES' && !grupos)
-  const nBaldas = grupos ? Math.max(1, grupos.length) : 1 + datos.estantes.length
+  const conPorLeer = !grupos && datos.porLeer.length > 0
+  const nBaldas = grupos ? Math.max(1, grupos.length) : 1 + (conPorLeer ? 1 : 0) + datos.estantes.length
   const { filas, anchoBalda } = anchoDe(nBaldas)
 
   const baldasPorGrupo = (gs: NonNullable<typeof grupos>): React.ReactElement[] =>
@@ -356,13 +381,31 @@ const Estanteria: React.FC<Props> = ({
           />,
         ]
 
+  const desplazar = conPorLeer ? 1 : 0
+  const baldaPorLeer = conPorLeer ? (
+    <Estante
+      key="por-leer"
+      id="por-leer"
+      indiceBalda={0}
+      titulo="Por leer"
+      libros={datos.porLeer}
+      total={datos.totalPorLeer}
+      onVerTodos={onVerCatalogo ? () => onVerCatalogo('POR_LEER', 'RECIENTES') : undefined}
+      modo={modo}
+      onAbrir={onAbrir}
+      anchoBalda={anchoBalda}
+      escala={escala}
+      vacio="Marca libros como «Por leer» y los tendrás aquí, a mano."
+    />
+  ) : null
   const baldas: React.ReactElement[] = grupos
     ? baldasPorGrupo(grupos)
     : [
+        ...(baldaPorLeer ? [baldaPorLeer] : []),
         <Estante
           key="recientes"
           id="recientes"
-          indiceBalda={0}
+          indiceBalda={desplazar}
           titulo={filtrando ? 'Lo que coincide' : 'Recién llegados'}
           libros={datos.recientes}
           total={datos.totalRecientes}
@@ -383,7 +426,7 @@ const Estanteria: React.FC<Props> = ({
         ...datos.estantes.map(({ estante, libros }, i) => (
           <Estante
             key={estante.id}
-            indiceBalda={i + 1}
+            indiceBalda={i + 1 + desplazar}
             id={estante.id}
             titulo={estante.nombre}
             libros={libros}

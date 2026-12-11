@@ -33,7 +33,8 @@ class LibrosTest extends PostgresDeVerdad {
             JsonNode e = r.get("object").get(0);
             assertThat(e.get("titulo").asText()).isEqualTo("cien anos de soledad");
             assertThat(e.get("tipo").asText()).isEqualTo("LIBRO");
-            assertThat(e.get("estado").asText()).isEqualTo("POR_LEER");
+            // 0.5.4: lo recien llegado no tiene estado; "Por leer" es una eleccion.
+            assertThat(e.get("estado").asText()).isEqualTo("SIN_ESTADO");
             assertThat(e.get("formatoOriginal").asText()).isEqualTo("EPUB");
             assertThat(e.get("estadoConversion").asText()).isEqualTo("PENDIENTE");
             assertThat(e.get("fuenteMetadatos").asText()).isEqualTo("NOMBRE_ARCHIVO");

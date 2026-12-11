@@ -7582,6 +7582,69 @@
               "body": "{\n  \"correct\": true,\n  \"message\": \"OK\",\n  \"errorCode\": 0,\n  \"object\": {}\n}"
             }
           ]
+        },
+        {
+          "name": "(0.5.4) El mismo cambio para varios libros: estado, etiquetas y colecciones (todo o nada)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/BIBLIOTECA-SERVICE/biblioteca/v1/libros/lote",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "BIBLIOTECA-SERVICE",
+                "biblioteca",
+                "v1",
+                "libros",
+                "lote"
+              ]
+            },
+            "description": "ids 1..200 (propios; uno ajeno o inexistente -> 102 y no se cambia nada). Al menos uno de estado, etiquetas (se anaden, tope 50) o estantes (colecciones propias). El estado solo se aplica a LIBRO. Devuelve los EjemplarDTO cambiados.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{ejemplarId}}\"\n  ],\n  \"estado\": \"POR_LEER\",\n  \"etiquetas\": [\n    \"verano\"\n  ],\n  \"estantes\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "(0.5.4) Red de seguridad: marca leidos los libros terminados (progreso >= 98,5 %) que no lo estan",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/BIBLIOTECA-SERVICE/biblioteca/v1/libros/terminados",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "BIBLIOTECA-SERVICE",
+                "biblioteca",
+                "v1",
+                "libros",
+                "terminados"
+              ]
+            },
+            "description": "Idempotente. Solo libros en LEYENDO, POR_LEER o SIN_ESTADO cuyo progreso llego al umbral despues del ultimo cambio de estado a mano. fechaFin = la hora de ese progreso. Devuelve los marcados (lista vacia si no habia ninguno)."
+          },
+          "response": []
         }
       ]
     }

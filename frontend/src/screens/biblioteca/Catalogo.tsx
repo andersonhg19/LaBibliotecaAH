@@ -14,6 +14,7 @@ import Spinner from '@componentes/atoms/Spinner'
 import AppText from '@componentes/atoms/Text'
 import Portada from '@componentes/estanteria/Portada'
 import { etiquetaLibro } from '@componentes/estanteria/tiposLibro'
+import { ALTO_MINI } from '@componentes/lector/disenoLector'
 import EmptyState from '@componentes/molecules/EmptyState'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
 import EstadoError from '@componentes/molecules/EstadoError'
@@ -22,12 +23,17 @@ import MarcaSinConexion from '@componentes/molecules/MarcaSinConexion'
 import { useQuitarDeLeyendo } from '@componentes/molecules/QuitarDeLeyendo'
 import SeccionFacetas from '@componentes/molecules/SeccionFacetas'
 import { useAuth } from '@contextos/AuthContext'
+import { usePreferencias } from '@contextos/PreferenciasContext'
 import { useTheme } from '@contextos/ThemeContext'
+import { useToast } from '@contextos/ToastContext'
+import { useVozSel } from '@contextos/VozContext'
 import { mensajeDeError } from '@hooks/useCarga'
 import { usePreparacion } from '@hooks/usePreparacion'
 import {
   EstadoFiltros,
   FILTROS_INICIALES,
+  GRUPOS_ORDEN,
+  GRUPOS_PESTANA,
   ORDENES,
   PESTANAS,
   TAMANO_PAGINA,
@@ -37,21 +43,24 @@ import {
   chipsActivos,
   claveFiltros,
   contarFiltros,
+  cuentaDe,
   leerFiltrosGuardados,
   limpiarFiltros,
   paginasTrasRefresco,
   refrescoDePaginas,
 } from '@logica/filtros'
 import { autoresTexto, cuentaDePestana, duracion, fechaCorta, nombreEstado, plural } from '@logica/formato'
-import { esSoloRegistro, tieneVoz } from '@logica/leyendo'
+import { alEntrarEnLeyendo, esSoloRegistro, sincronizarLeyendo, tieneVoz } from '@logica/leyendo'
+import { ESTADOS_LOTE, alternarSeleccion, avisoDeLote } from '@logica/lote'
 import { HUECO_FLOTANTE, esApaisado } from '@pantallas/biblioteca/flotante'
 import { librosService } from '@servicios/bibliotecaService'
 import { fontSize, fuentes } from '@tema'
+import { textoLegibleSobre } from '@tema/contraste'
 import { placaActiva } from '@tema/materiales'
 import { web } from '@tema/web'
-import type { EjemplarDTO, FacetasDTO, Orden, Pestana } from '@tipos'
+import type { EjemplarDTO, EstadoLectura, FacetasDTO, Orden, Pestana } from '@tipos'
 import { estadoElegible } from '@utils/aria'
-import { MENSAJES } from '@utils/mensajes'
+import { MENSAJES, mensajeDelServidor } from '@utils/mensajes'
 
 /** El borde derecho de la fila de pestañas se funde con lo que haya detrás (madera o papel), sin pintar color. */
 const mascaraDerecha = {
@@ -105,6 +114,15 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
   const [rejilla, setRejilla] = useState(true)
   const [hoja, setHoja] = useState<'filtros' | 'orden' | null>(null)
   const [facetas, setFacetas] = useState<FacetasDTO | null>(null)
+  /* 0.5.4: elegir varios libros para cambiarles el estado a la vez. null = no se está eligiendo. */
+  const [seleccion, setSeleccion] = useState<string[] | null>(null)
+  const [hojaLote, setHojaLote] = useState(false)
+  const [aplicando, setAplicando] = useState<EstadoLectura | null>(null)
+  const [turnoCuentas, setTurnoCuentas] = useState(0)
+  const { showToast } = useToast()
+  const { prefs } = usePreferencias()
+  const hayMini = useVozSel((v) => !!v.libro && v.fase !== 'inactivo')
+  const seleccionando = seleccion !== null
   const turno = useRef(0)
   const filaPestanas = useRef<ScrollView>(null)
   const posiciones = useRef<Record<string, number>>({})
@@ -202,20 +220,52 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
 
   /* Las facetas de la pestaña actual (BI-13) se piden CADA VEZ que se abre la hoja (BI-14): un género o una
      etiqueta nuevos aparecen sin recargar la página. Mientras llegan, se ven las
-     anteriores. */
+     anteriores. 0.5.4: también al entrar y al cambiar de pestaña o de libros, porque traen la cuenta de cada
+     pestaña (los chips de arriba). */
+  const hojaFiltros = hoja === 'filtros'
   useEffect(() => {
-    if (hoja !== 'filtros') return
+    if (!listos) return
     let vivo = true
-    librosService
-      .facetas(filtros.pestana)
+    Promise.resolve()
+      .then(() => librosService.facetas(filtros.pestana))
       .then((r) => {
-        if (vivo && r.correct) setFacetas(r.object)
+        if (vivo && r?.correct) setFacetas(r.object)
       })
       .catch((e) => console.warn('[catalogo] facetas', e))
     return () => {
       vivo = false
     }
-  }, [hoja, version, filtros.pestana])
+  }, [hojaFiltros, version, filtros.pestana, listos, turnoCuentas])
+
+  /* Al cambiar de pestaña o de filtros, lo elegido se olvida (no se cambia nada que ya no se ve). */
+  useEffect(() => {
+    setSeleccion((s) => (s && s.length ? [] : s))
+  }, [filtros])
+  const puedeElegir = filtros.pestana !== 'DESEOS' && filtros.pestana !== 'DOCUMENTOS'
+  useEffect(() => {
+    if (!puedeElegir) setSeleccion(null)
+  }, [puedeElegir])
+
+  /** 0.5.4: el mismo estado para todos los elegidos (POST /libros/lote; todo o nada). */
+  const aplicarEstado = async (estado: EstadoLectura) => {
+    if (!seleccion?.length || aplicando) return
+    setAplicando(estado)
+    try {
+      const r = await librosService.lote({ ids: seleccion, estado })
+      if (!r.correct) throw Object.assign(new Error(r.message), { codigo: r.errorCode })
+      showToast('success', avisoDeLote(seleccion.length, estado))
+      if (estado === 'LEYENDO') r.object.forEach((l) => alEntrarEnLeyendo(l, prefs.vozId))
+      sincronizarLeyendo()
+      setHojaLote(false)
+      setSeleccion(null)
+      setTurnoCuentas((n) => n + 1)
+      pedir(paginaRef.current, true)
+    } catch (e) {
+      showToast('error', MENSAJES.errorGuardar, mensajeDelServidor(e, MENSAJES.errorGuardar))
+    } finally {
+      setAplicando(null)
+    }
+  }
 
   const reemplazar = useCallback((l: EjemplarDTO) => setLibros((prev) => prev.map((x) => (x.id === l.id ? l : x))), [])
   usePreparacion(libros, reemplazar)
@@ -244,9 +294,47 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
   const nFiltros = contarFiltros(filtros)
   const ordenActual = ORDENES.find((o) => o.clave === filtros.orden)?.nombre ?? ''
 
+  /* Una pestaña: su nombre y, aparte y más suave, cuántos hay (0.5.4). */
+  const pestana = (p: (typeof PESTANAS)[number]) => {
+    const activa = filtros.pestana === p.clave
+    const n = cuentaDe(facetas?.pestanas, p.clave)
+    return (
+      <Pressable
+        key={p.clave}
+        onPress={() => setFiltros((f) => cambiarPestana(f, p.clave))}
+        onLayout={(e) => {
+          posiciones.current[p.clave] = e.nativeEvent.layout.x
+        }}
+        {...estadoElegible('tab', activa)}
+        accessibilityLabel={n == null ? p.nombre : `${p.nombre}, ${cuentaDePestana(p.clave, n)}`}
+        testID={`pestana-${p.clave}`}
+        style={[
+          styles.pestana,
+          activa && { borderColor: colors.primaryLight },
+          activa && web(placaActiva(isDark)),
+          web({ cursor: 'pointer' }),
+        ]}
+      >
+        <Text
+          style={[
+            styles.pestanaTexto,
+            {
+              color: activa ? colors.text : colors.textSecondary,
+              fontFamily: activa ? fuentes.uiSemi : fuentes.ui,
+            },
+          ]}
+        >
+          {p.nombre}
+          {n == null ? null : <Text style={[styles.pestanaCuenta, { color: colors.textSecondary }]}>{`  ${n}`}</Text>}
+        </Text>
+      </Pressable>
+    )
+  }
+
   /* La fila de pestañas se desvanece por la derecha SOLO si sigue (QA RW-05): con una máscara, no con un bloque de color. */
   const desvanecer = fila.contenido > fila.ancho + 2 && fila.x + fila.ancho < fila.contenido - 2
-  const pestanas = (
+  /* En horizontal (poco alto) todas las pestañas van en UNA fila que se desplaza, junto a las herramientas. */
+  const filaUnica = (
     <ScrollView
       ref={filaPestanas}
       horizontal
@@ -263,43 +351,32 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
         setFila((f) => (Math.abs(f.x - x) > 4 ? { ...f, x } : f))
       }}
       scrollEventThrottle={64}
-      style={[apaisado && styles.flex, desvanecer && web(mascaraDerecha)]}
+      style={[styles.flex, desvanecer && web(mascaraDerecha)]}
       testID="fila-pestanas"
     >
-      {PESTANAS.map((p) => {
-        const activa = filtros.pestana === p.clave
-        return (
-          <Pressable
-            key={p.clave}
-            onPress={() => setFiltros((f) => cambiarPestana(f, p.clave))}
-            onLayout={(e) => {
-              posiciones.current[p.clave] = e.nativeEvent.layout.x
-            }}
-            {...estadoElegible('tab', activa)}
-            accessibilityLabel={p.nombre}
-            testID={`pestana-${p.clave}`}
-            style={[
-              styles.pestana,
-              activa && { borderColor: colors.primaryLight },
-              activa && web(placaActiva(isDark)),
-              web({ cursor: 'pointer' }),
-            ]}
-          >
-            <Text
-              style={[
-                styles.pestanaTexto,
-                {
-                  color: activa ? colors.text : colors.textSecondary,
-                  fontFamily: activa ? fuentes.uiSemi : fuentes.ui,
-                },
-              ]}
-            >
-              {p.nombre}
-            </Text>
-          </Pressable>
-        )
-      })}
+      {PESTANAS.map(pestana)}
     </ScrollView>
+  )
+  /* 0.5.4: de pie, dos grupos con su rótulo: el estado de tus libros y las otras listas. */
+  const gruposPestanas = (
+    <View style={styles.grupos} testID="fila-pestanas">
+      {GRUPOS_PESTANA.map((g) => (
+        <View key={g.clave} style={styles.grupo}>
+          <Text style={[styles.rotuloGrupo, { color: colors.textSecondary }]} accessibilityRole="header">
+            {g.nombre}
+          </Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pestanas}
+            accessibilityRole="tablist"
+            accessibilityLabel={g.nombre}
+          >
+            {PESTANAS.filter((p) => p.grupo === g.clave).map(pestana)}
+          </ScrollView>
+        </View>
+      ))}
+    </View>
   )
 
   const campoBusqueda = (
@@ -370,7 +447,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
         ) : (
           <>
             <BotonIcono icono="search" etiqueta="Buscar" onPress={() => setLupaAbierta(true)} testID="abrir-busqueda" />
-            {pestanas}
+            {filaUnica}
             <BotonIcono
               icono="filtro"
               etiqueta={`Filtros${nFiltros ? `, ${nFiltros} activos` : ''}`}
@@ -384,6 +461,15 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
               onPress={() => setHoja('orden')}
               testID="abrir-orden"
             />
+            {puedeElegir ? (
+              <BotonIcono
+                icono="check"
+                etiqueta={seleccionando ? 'Terminar de elegir' : 'Elegir varios libros'}
+                activo={seleccionando}
+                onPress={() => setSeleccion((s) => (s ? null : []))}
+                testID="seleccionar"
+              />
+            ) : null}
             {botonVista}
           </>
         )}
@@ -395,8 +481,8 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
       {cabecera}
       <View style={styles.controles}>
         {campoBusqueda}
-        {pestanas}
-        <View style={styles.herramientas}>
+        {gruposPestanas}
+        <View style={[styles.herramientas, { borderTopColor: colors.border }]}>
           <Chip
             etiqueta={nFiltros ? `Filtros (${nFiltros})` : 'Filtros'}
             icono="filtro"
@@ -413,6 +499,16 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
             testID="abrir-orden"
           />
           <View style={styles.flex} />
+          {puedeElegir ? (
+            <Chip
+              etiqueta="Elegir"
+              icono={seleccionando ? undefined : 'check'}
+              activo={seleccionando}
+              onPress={() => setSeleccion((s) => (s ? null : []))}
+              accessibilityLabel={seleccionando ? 'Terminar de elegir libros' : 'Elegir varios libros'}
+              testID="seleccionar"
+            />
+          ) : null}
           {botonVista}
         </View>
         {chipsFiltros}
@@ -421,12 +517,36 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
     </>
   )
 
+  /* 0.5.4: eligiendo, tocar un libro lo marca o lo desmarca (casilla) en vez de abrir su ficha. */
+  const tocarLibro = (item: EjemplarDTO) =>
+    seleccionando ? setSeleccion((s) => alternarSeleccion(s ?? [], item.id)) : onAbrir(item)
+  const comoBoton = (item: EjemplarDTO) =>
+    seleccionando
+      ? estadoElegible('checkbox', !!seleccion?.includes(item.id))
+      : { accessibilityRole: 'button' as const }
+  const marcaElegido = (item: EjemplarDTO) =>
+    seleccionando ? (
+      <View
+        style={[
+          styles.marcaElegido,
+          seleccion?.includes(item.id)
+            ? { backgroundColor: colors.primary, borderColor: colors.primary }
+            : { backgroundColor: colors.card, borderColor: colors.border },
+        ]}
+        accessible={false}
+      >
+        {seleccion?.includes(item.id) ? (
+          <Icono nombre="check" color={textoLegibleSobre(colors.primary)} tamano={16} />
+        ) : null}
+      </View>
+    ) : null
+
   const renderLibro = ({ item }: { item: EjemplarDTO }) =>
     rejilla ? (
       <View style={{ width: anchoPortada + 24 }}>
         <Pressable
-          onPress={() => onAbrir(item)}
-          accessibilityRole="button"
+          onPress={() => tocarLibro(item)}
+          {...comoBoton(item)}
           accessibilityLabel={etiquetaLibro(item)}
           testID={`catalogo-${item.id}`}
           style={({ pressed }) => [
@@ -436,6 +556,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
             web({ cursor: 'pointer' }),
           ]}
         >
+          {marcaElegido(item)}
           <Portada libro={item} ancho={anchoPortada} />
           <Text numberOfLines={2} style={[styles.celdaTitulo, { color: colors.text }]}>
             {item.titulo}
@@ -447,17 +568,18 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
             <Barra porcentaje={item.porcentaje} etiqueta={`Progreso de ${item.titulo}`} />
           ) : null}
         </Pressable>
-        {enLeyendo(item) ? <View style={styles.pieRejilla}>{pieLeyendo(item)}</View> : null}
+        {enLeyendo(item) && !seleccionando ? <View style={styles.pieRejilla}>{pieLeyendo(item)}</View> : null}
       </View>
     ) : (
       <View style={[styles.fichaFila, { borderColor: colors.border, backgroundColor: colors.card }]}>
         <Pressable
-          onPress={() => onAbrir(item)}
-          accessibilityRole="button"
+          onPress={() => tocarLibro(item)}
+          {...comoBoton(item)}
           accessibilityLabel={etiquetaLibro(item)}
           testID={`catalogo-${item.id}`}
           style={({ pressed }) => [styles.ficha, pressed && { opacity: 0.85 }, web({ cursor: 'pointer' })]}
         >
+          {marcaElegido(item)}
           <Portada libro={item} ancho={56} sombra={false} />
           <View style={styles.flex}>
             <Text numberOfLines={2} style={[styles.fichaTitulo, { color: colors.text }]}>
@@ -481,9 +603,9 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
             ) : null}
             {enLeyendo(item) && tieneVoz(item) ? <MarcaSinConexion ejemplarId={item.id} /> : null}
           </View>
-          {enLeyendo(item) ? null : <Icono nombre="right" color={colors.textMuted} />}
+          {enLeyendo(item) || seleccionando ? null : <Icono nombre="right" color={colors.textMuted} />}
         </Pressable>
-        {enLeyendo(item) ? (
+        {enLeyendo(item) && !seleccionando ? (
           <BotonIcono
             icono="more"
             etiqueta={`Quitar «${item.titulo}» de Leyendo`}
@@ -579,18 +701,82 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
       />
 
       {quitar.hoja}
-      <Hoja visible={hoja === 'orden'} titulo="Ordenar por" onCerrar={() => setHoja(null)}>
-        {ORDENES.map((o) => (
-          <Chip
-            key={o.clave}
-            rol="radio"
-            etiqueta={o.nombre}
-            activo={filtros.orden === o.clave}
-            onPress={() => {
-              setFiltros((f) => ({ ...f, orden: o.clave }))
-              setHoja(null)
-            }}
+      {seleccionando ? (
+        <View
+          style={[
+            styles.barraSeleccion,
+            { backgroundColor: colors.surface, borderColor: colors.border, bottom: (hayMini ? ALTO_MINI : 0) + 12 },
+            web({ position: 'fixed', boxShadow: '0 6px 24px rgba(0,0,0,0.25)' }),
+          ]}
+          testID="barra-seleccion"
+          accessibilityRole="toolbar"
+          accessibilityLabel="Libros elegidos"
+        >
+          <Text style={[styles.textoSeleccion, { color: colors.text }]} accessibilityLiveRegion="polite">
+            {seleccion?.length ? plural(seleccion.length, 'elegido') : 'Toca los libros que quieras cambiar'}
+          </Text>
+          <Button
+            title="Todos"
+            variant="secondary"
+            onPress={() => setSeleccion(libros.filter((l) => l.tipo === 'LIBRO').map((l) => l.id))}
+            accessibilityLabel="Elegir todos los libros de la lista"
+            testID="elegir-todos"
           />
+          <Button
+            title="Cambiar estado"
+            onPress={() => setHojaLote(true)}
+            disabled={!seleccion?.length}
+            testID="cambiar-estado-lote"
+          />
+          <BotonIcono icono="close" etiqueta="Terminar de elegir" onPress={() => setSeleccion(null)} />
+        </View>
+      ) : null}
+      <Hoja
+        visible={hojaLote}
+        titulo={seleccion?.length ? `Estado de ${plural(seleccion.length, 'libro')}` : 'Estado'}
+        onCerrar={() => (aplicando ? undefined : setHojaLote(false))}
+        ancho={480}
+        testID="hoja-estado-lote"
+      >
+        <AppText variant="caption">
+          Se aplica a todos los elegidos. «Por leer» los deja a mano sin descargar nada; «Leyendo» prepara su voz y los
+          guarda para escuchar sin conexión.
+        </AppText>
+        <View style={styles.opcionesLote} accessibilityRole="radiogroup" accessibilityLabel="Nuevo estado">
+          {ESTADOS_LOTE.map((o) => (
+            <Chip
+              key={o.estado}
+              rol="radio"
+              etiqueta={o.titulo}
+              icono={o.icono}
+              activo={aplicando === o.estado}
+              disabled={!!aplicando}
+              onPress={() => void aplicarEstado(o.estado)}
+              testID={`lote-${o.estado}`}
+            />
+          ))}
+        </View>
+      </Hoja>
+      <Hoja visible={hoja === 'orden'} titulo="Ordenar por" onCerrar={() => setHoja(null)}>
+        {GRUPOS_ORDEN.map((g) => (
+          <View key={g.clave} style={styles.grupoOrden} accessibilityRole="radiogroup" accessibilityLabel={g.nombre}>
+            <AppText variant="label">{g.nombre}</AppText>
+            <View style={styles.chips}>
+              {ORDENES.filter((o) => o.grupo === g.clave).map((o) => (
+                <Chip
+                  key={o.clave}
+                  rol="radio"
+                  etiqueta={o.nombre}
+                  activo={filtros.orden === o.clave}
+                  onPress={() => {
+                    setFiltros((f) => ({ ...f, orden: o.clave }))
+                    setHoja(null)
+                  }}
+                  testID={`orden-${o.clave}`}
+                />
+              ))}
+            </View>
+          </View>
         ))}
       </Hoja>
 
@@ -599,29 +785,34 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
           <Spinner />
         ) : (
           <>
-            <SeccionFacetas
-              titulo="Autor"
-              valores={facetas.autores.slice(0, 30).map((x) => x.nombre)}
-              activos={filtros.autores}
-              onAlternar={(v) => setFiltros((f) => ({ ...f, autores: alternar(f.autores, v) }))}
-            />
-            <SeccionFacetas
-              titulo="Género"
-              valores={facetas.generos.map((x) => x.nombre)}
-              activos={filtros.generos}
-              onAlternar={(v) => setFiltros((f) => ({ ...f, generos: alternar(f.generos, v) }))}
-            />
+            {/* 0.5.4: de lo más corto a lo más largo (formato, género, etiqueta, autor), cada valor con su cuenta. */}
             <SeccionFacetas
               titulo="Formato"
               valores={facetas.formatos.map((x) => x.nombre)}
+              cuentas={facetas.formatos}
               activos={filtros.formatos}
               onAlternar={(v) => setFiltros((f) => ({ ...f, formatos: alternar(f.formatos, v) }))}
             />
             <SeccionFacetas
+              titulo="Género"
+              valores={facetas.generos.map((x) => x.nombre)}
+              cuentas={facetas.generos}
+              activos={filtros.generos}
+              onAlternar={(v) => setFiltros((f) => ({ ...f, generos: alternar(f.generos, v) }))}
+            />
+            <SeccionFacetas
               titulo="Etiqueta"
               valores={facetas.etiquetas.map((x) => x.nombre)}
+              cuentas={facetas.etiquetas}
               activos={filtros.etiquetas}
               onAlternar={(v) => setFiltros((f) => ({ ...f, etiquetas: alternar(f.etiquetas, v) }))}
+            />
+            <SeccionFacetas
+              titulo="Autor"
+              valores={facetas.autores.slice(0, 30).map((x) => x.nombre)}
+              cuentas={facetas.autores}
+              activos={filtros.autores}
+              onAlternar={(v) => setFiltros((f) => ({ ...f, autores: alternar(f.autores, v) }))}
             />
             <AppText variant="label">Año</AppText>
             {filtros.anioDesde != null && filtros.anioHasta != null && filtros.anioDesde > filtros.anioHasta ? (
@@ -697,7 +888,54 @@ const styles = StyleSheet.create({
   },
   aviso: { fontFamily: fuentes.ui, fontSize: fontSize.xs },
   pestanaTexto: { fontSize: fontSize.sm },
-  herramientas: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 },
+  herramientas: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 6,
+    paddingTop: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  /* 0.5.4: los dos grupos de pestañas, cada uno con su rótulo pequeño encima. */
+  grupos: { gap: 6, marginTop: 4 },
+  grupo: { gap: 2 },
+  rotuloGrupo: {
+    fontFamily: fuentes.uiSemi,
+    fontSize: fontSize.xs,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  pestanaCuenta: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['tabular-nums'] },
+  grupoOrden: { gap: 2, marginBottom: 8 },
+  opcionesLote: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+  marcaElegido: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    zIndex: 2,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  barraSeleccion: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    zIndex: 20,
+    maxWidth: 720,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  textoSeleccion: { flex: 1, minWidth: 120, fontFamily: fuentes.uiMedia, fontSize: fontSize.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
   cuenta: {
     fontFamily: fuentes.ui,

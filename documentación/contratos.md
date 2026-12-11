@@ -1,10 +1,35 @@
 # Contratos entre componentes — La Biblioteca AH
 
 > Fuente de verdad técnica compartida por `backend/`, `taller/` y `frontend/`.
-> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.9 — 2026-11-25 (La Biblioteca AH 0.5.0).**
+> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.10 — 2026-12-11 (La Biblioteca AH 0.5.4).**
 
 ## Cambios
 
+### v1.10 — 2026-12-11 (0.5.4: «Por leer» de verdad, cambios en lote y red de seguridad de los terminados; todo aditivo)
+Flyway **V10** (una columna nueva, nula): `bah_lib_ejemplar.estado_cambiado_en timestamptz` = cuándo se cambió el
+estado **a mano** por última vez (null en los datos viejos). Sin RLS nueva (misma tabla, aislada por `usuario_id`).
+- **`SIN_ESTADO`** (nuevo valor de `estado`, cabe en el `varchar(20)`): es el estado con el que llega todo libro
+  subido y todo deseo. Hasta la 0.5.3 llegaban como `POR_LEER`, así que «Por leer» era «todo lo no empezado».
+  Ahora `POR_LEER` es **una elección** de la persona (su balda en la entrada, su pestaña, sin copia sin conexión) y
+  `SIN_ESTADO` es «recién llegado». Los `POR_LEER` existentes **no se tocan** (no hay forma de distinguir los elegidos
+  de los que llegaron así); se limpian a mano con la elección múltiple. La pestaña `POR_LEER` muestra solo `POR_LEER`;
+  `TODO` incluye todo. En `/save` y `/lote` se puede volver a `SIN_ESTADO` («quitar de Por leer»).
+- **C10.1 actualizado**: el auto-paso a `LEYENDO` vale desde `SIN_ESTADO` o `POR_LEER` (igual regla de «avanza») y
+  **no** cuenta como cambio a mano (`estado_cambiado_en` no se mueve). `LEIDO` y `ABANDONADO` siguen sin cambiar nunca
+  por progreso: un progreso tardío (otro dispositivo, reintento) no devuelve un leído a «Leyendo».
+- **`POST /v1/libros/lote`** `LoteLibrosDTO {ids: uuid[] (1..200, repetidos se ignoran), estado?, etiquetas?: string[]
+  (≤ 50, cada una ≤ 50; se **añaden** a las del libro sin repetir sin distinguir mayúsculas, tope 50 por libro),
+  estantes?: uuid[] (≤ 20, colecciones propias)}` → `[EjemplarDTO]`. Al menos uno de los tres (si no, 120
+  `loteSinCambios`). **Todo o nada**: un id ajeno o inexistente, o una colección ajena → 102 y no se cambia nada. El
+  estado solo se aplica a `LIBRO` (documentos y deseos lo conservan); con `LEIDO` cuenta una lectura y pone
+  `fechaFin` como `/save`.
+- **`POST /v1/libros/terminados`** (sin cuerpo) → `[EjemplarDTO]` marcados. Red de seguridad idempotente: pasa a
+  `LEIDO` los `LIBRO` del usuario en `LEYENDO`/`POR_LEER`/`SIN_ESTADO` cuyo progreso es ≥ **98,5 %** y se guardó
+  **después** del último cambio de estado a mano (si lo pasaste a «Leyendo» para releer, no se vuelve a marcar con el
+  progreso viejo). `fechaFin` = `actualizadoEn` de ese progreso. La web la llama al abrir la app y al volver a ella
+  (como mucho cada 10 min) y reintenta lo pendiente de «fin del libro» guardado en el dispositivo.
+- **`FacetasDTO.pestanas: [{nombre: Pestana, n}]`**: cuántos hay en cada pestaña (una sola consulta), para los chips
+  del catálogo.
 ### v1.9 — 2026-11-25 (0.5.0: diario del reproductor, «Leyendo» manda, libros solo registro; todo aditivo)
 Contratos C9, C10.1, C10.2 y C11 de `contratos-0.5.0.md`. Flyway **V8** (solo una tabla nueva y sus índices):
 `bah_lib_diario(id uuid, usuario_id bigint, ejemplar_id uuid null, cuando timestamptz, tipo varchar(40), capitulo int
@@ -609,6 +634,8 @@ no pueden mandar cabeceras); aceptan `?t={jwt}` además de `Authorization`, y so
 |---|---|---|
 | POST `/v1/libros/subir` (multipart: `archivos[]`, `tipo`=LIBRO\|DOCUMENTO, v1.3.2 `deseoId?`: «Ya lo tengo», un solo archivo; el ejemplar hereda nota, etiquetas y estantes del deseo, que se borra; v1.6 `carpetaId?`: los documentos que llegan entran en esa carpeta) | — | `[EjemplarDTO]` (duplicado por sha256 → reutiliza el archivo) |
 | POST `/v1/libros/deseo` | `{titulo, autor?, isbn?, nota?}` | `EjemplarDTO` (tipo DESEO, sin archivo) |
+| POST `/v1/libros/lote` (v1.10) | `{ids, estado?, etiquetas?, estantes?}` | `[EjemplarDTO]` (todo o nada) |
+| POST `/v1/libros/terminados` (v1.10) | — | `[EjemplarDTO]` (los que acaba de marcar leídos) |
 | POST `/v1/libros/registro` (v1.9, C11) | `{titulo, autores?, estado? (LEIDO), fechaFin?, calificacion?, nota?}` | `EjemplarDTO` (tipo LIBRO, `sinArchivo: true`) |
 | POST `/v1/diario` (v1.9, C9) | `{eventos: [{cuando, tipo, ejemplarId?, capitulo?, posicion?, detalle?, contexto?}]}` (1..50) | `{guardados}` (tope 600/usuario/hora; lo de más se descarta en silencio) |
 | POST `/v1/libros/all` | `FiltroLibrosDTO` | `PageDTO<EjemplarDTO>` |
@@ -626,7 +653,7 @@ no pueden mandar cabeceras); aceptan `?t={jwt}` además de `Authorization`, y so
 | POST `/v1/sesiones/latido` (v1.7) | `{ejemplarId, modo, sesionId?, capitulo?, posicion?, segundos (0..120), dispositivo?}` | `{sesionId, segundosTotales}` |
 | GET `/v1/sesiones/resumen?desde=&hasta=` (v1.7) | — | `{desde, hasta, minutosLectura, minutosVoz, dias, rachaActual, rachaMaxima, libros}` |
 | GET `/v1/estado-casa` (v1.7) | — | `{taller, traductor, disco, colaVoz, mensaje}` (caché 15 s) |
-| POST `/v1/libros/facetas` | `{pestana?}` (v1.2; por defecto TODO = solo libros) | `{autores:[{nombre,n}], generos:[…], anios:[…], formatos:[…], etiquetas:[…]}` |
+| POST `/v1/libros/facetas` | `{pestana?}` (v1.2; por defecto TODO = solo libros) | `{autores:[{nombre,n}], generos:[…], anios:[…], formatos:[…], etiquetas:[…], pestanas:[…] (v1.10)}` |
 | POST `/v1/progreso/get/{ejemplarId}` | — | `ProgresoDTO` |
 | POST `/v1/progreso/save` | `ProgresoDTO` | `ProgresoDTO` (gana el `actualizadoEn` más reciente; v1.2: uno más de 2 min en el futuro se toma como la hora del servidor) |
 | POST `/v1/anotaciones/all/{ejemplarId}` | — | `[AnotacionDTO]` |
@@ -659,7 +686,7 @@ El favorito es un estante de sistema `FAVORITOS` (uno por usuario, se crea solo)
 ```ts
 EjemplarDTO {
   id, archivoId|null, tipo: 'LIBRO'|'DOCUMENTO'|'DESEO',
-  estado: 'POR_LEER'|'LEYENDO'|'LEIDO'|'ABANDONADO',
+  estado: 'POR_LEER'|'LEYENDO'|'LEIDO'|'ABANDONADO'|'SIN_ESTADO' (v1.10),
   titulo, subtitulo|null, autores: string[], anio|null, editorial|null, idioma|null, isbn|null,
   sinopsis|null, generos: string[], etiquetas: string[], calificacion|null (0.5..5), favorito: boolean,
   formatoOriginal|null ('EPUB'|'PDF'|'DOCX'|'DOC'|'TXT'; v1.6 'MD'|'HTML'|'RTF'|'ODT'|'PPTX'|'JSON'|'YAML'|'LOG'|

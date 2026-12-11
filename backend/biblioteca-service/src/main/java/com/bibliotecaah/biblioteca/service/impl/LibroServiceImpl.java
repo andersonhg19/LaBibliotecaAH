@@ -255,7 +255,7 @@ public class LibroServiceImpl implements LibroService {
                 .usuarioId(yo)
                 .obra(obra)
                 .tipo(TipoEjemplar.DESEO)
-                .estado(EstadoLectura.POR_LEER)
+                .estado(EstadoLectura.SIN_ESTADO)
                 .fechaLlegada(Instant.now())
                 .etiquetas(new ArrayList<>())
                 .nota(vacioComoNulo(dto.getNota()))
@@ -432,10 +432,14 @@ public class LibroServiceImpl implements LibroService {
         if (tipo != TipoEjemplar.DOCUMENTO) e.setCarpetaId(null);
     }
 
-    /** Las fechas acompanan al estado: empezar, terminar, releer. */
+    /**
+     * Las fechas acompanan al estado: empezar, terminar, releer. (0.5.4) Todo cambio de verdad apunta cuando
+     * fue (estado_cambiado_en): la red de seguridad de los terminados no deshace lo que se cambio despues.
+     */
     static void cambiarEstado(Ejemplar e, EstadoLectura nuevo) {
         EstadoLectura antes = e.getEstado();
         Instant ahora = Instant.now();
+        if (nuevo != antes) e.setEstadoCambiadoEn(ahora);
         if (nuevo == EstadoLectura.LEYENDO && e.getFechaInicio() == null) {
             e.setFechaInicio(ahora);
         }
@@ -443,9 +447,9 @@ public class LibroServiceImpl implements LibroService {
             e.setFechaFin(ahora);
             e.setVecesLeido(e.getVecesLeido() == null ? 1 : e.getVecesLeido() + 1);
         }
-        if (antes == EstadoLectura.LEIDO && (nuevo == EstadoLectura.POR_LEER || nuevo == EstadoLectura.LEYENDO)) {
-            /* QA BI-27: si vuelve a estar por leer o en lectura, ya no esta
-               "terminado". Las lecturas completas siguen en veces_leido. */
+        if (antes == EstadoLectura.LEIDO && (nuevo.sinEmpezar() || nuevo == EstadoLectura.LEYENDO)) {
+            /* QA BI-27: si vuelve a estar por leer, sin estado o en lectura, ya no
+               esta "terminado". Las lecturas completas siguen en veces_leido. */
             e.setFechaFin(null);
         }
         e.setEstado(nuevo);

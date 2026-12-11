@@ -111,5 +111,12 @@ export function facetas(libros: EjemplarDTO[]): FacetasDTO {
     anios: contar(libros.map((l) => l.anio)).sort((a, b) => Number(a.nombre) - Number(b.nombre)),
     formatos: contar(libros.map((l) => l.formatoOriginal)),
     etiquetas: contar(libros.flatMap((l) => l.etiquetas)),
+    pestanas: PESTANAS_CUENTA.map((p) => ({
+      nombre: p,
+      n: libros.filter((l) => cumplePestana(l, p) && (p !== 'TODO' || l.tipo === 'LIBRO')).length,
+    })),
   }
 }
+
+/** 0.5.4: las pestañas que llevan cuenta en el catálogo (como el servidor). */
+const PESTANAS_CUENTA = ['TODO', 'LEYENDO', 'POR_LEER', 'LEIDOS', 'FAVORITOS', 'DESEOS', 'DOCUMENTOS'] as const

@@ -48,7 +48,14 @@ public class Ejemplar extends EntidadAuditable {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     @Builder.Default
-    private EstadoLectura estado = EstadoLectura.POR_LEER;
+    private EstadoLectura estado = EstadoLectura.SIN_ESTADO;
+
+    /**
+     * (0.5.4, V10) Cuando cambio el estado por ultima vez; null = antes de la 0.5.4. La red de seguridad de los
+     * libros terminados solo cuenta un progreso posterior a esto: si lo sacaste de "Leido" a mano, no vuelve solo.
+     */
+    @Column(name = "estado_cambiado_en")
+    private Instant estadoCambiadoEn;
 
     @Column(precision = 2, scale = 1)
     private BigDecimal calificacion;

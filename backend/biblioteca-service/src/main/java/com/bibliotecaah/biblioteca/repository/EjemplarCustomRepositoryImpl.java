@@ -7,13 +7,16 @@ import com.bibliotecaah.biblioteca.dto.output.FacetasDTO;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
+import java.sql.Timestamp;
 import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Filtros, orden y facetas de "Mi Biblioteca" en SQL de PostgreSQL.
@@ -143,7 +146,47 @@ public class EjemplarCustomRepositoryImpl implements EjemplarCustomRepository {
                 .formatos(contar("SELECT a.formato_original AS nombre, COUNT(*) AS n" + base + donde
                         + " AND a.formato_original IS NOT NULL GROUP BY a.formato_original "
                         + "ORDER BY n DESC, a.formato_original", p))
+                .pestanas(cuentasDePestanas(p))
                 .build();
+    }
+
+    /**
+     * (0.5.4) Cuantos hay en cada pestana, para los chips del catalogo. Una sola pasada; las mismas condiciones que
+     * {@link #pestana}: libros, deseos y documentos por separado, sin retirados.
+     */
+    List<FacetaDTO> cuentasDePestanas(MapSqlParameterSource p) {
+        String favorito = "EXISTS (SELECT 1 FROM bah_lib_estante_item i JOIN bah_lib_estante s ON s.id = i.estante_id "
+                + "WHERE i.ejemplar_id = e.id AND s.usuario_id = :u AND s.tipo = 'FAVORITOS')";
+        String libro = "e.tipo = 'LIBRO'";
+        Map<String, Long> n = jdbc.queryForMap("SELECT"
+                + " COUNT(*) FILTER (WHERE " + libro + ") AS todo,"
+                + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'LEYENDO') AS leyendo,"
+                + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'POR_LEER') AS por_leer,"
+                + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'LEIDO') AS leidos,"
+                + " COUNT(*) FILTER (WHERE " + favorito + ") AS favoritos,"
+                + " COUNT(*) FILTER (WHERE e.tipo = 'DESEO') AS deseos,"
+                + " COUNT(*) FILTER (WHERE e.tipo = 'DOCUMENTO') AS documentos"
+                + " FROM bah_lib_ejemplar e WHERE e.usuario_id = :u AND e.retirado_en IS NULL", p)
+                .entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+                        x -> ((Number) x.getValue()).longValue()));
+        return Arrays.stream(FiltroLibrosDTO.Pestana.values())
+                .map(t -> new FacetaDTO(t.name(), n.getOrDefault(t.name().toLowerCase(Locale.ROOT), 0L)))
+                .toList();
+    }
+
+    @Override
+    public List<Terminado> terminadosSinMarcar(Long usuarioId, double umbral) {
+        return jdbc.query("SELECT e.id, pr.actualizado_en FROM bah_lib_ejemplar e"
+                        + " JOIN bah_lib_progreso pr ON pr.ejemplar_id = e.id AND pr.usuario_id = e.usuario_id"
+                        + " WHERE e.usuario_id = :u AND e.retirado_en IS NULL AND e.tipo = 'LIBRO'"
+                        + " AND e.estado IN ('LEYENDO', 'POR_LEER', 'SIN_ESTADO') AND pr.porcentaje >= :umbral"
+                        /* Las dos horas del servidor (last_update, no la del dispositivo): un reloj de movil
+                           atrasado no puede colar un progreso viejo como posterior al cambio. */
+                        + " AND (e.estado_cambiado_en IS NULL OR pr.last_update > e.estado_cambiado_en)"
+                        + " ORDER BY pr.actualizado_en, e.id",
+                new MapSqlParameterSource("u", usuarioId).addValue("umbral", umbral),
+                (rs, i) -> new Terminado(rs.getObject("id", UUID.class),
+                        rs.getObject("actualizado_en", Timestamp.class).toInstant()));
     }
 
     // ------------------------------------------------------------------ carpetas (v1.6)

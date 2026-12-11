@@ -38,6 +38,11 @@ export const MENSAJES = {
   deseoGuardado: 'Añadido a tus deseos',
   favoritoPuesto: 'En favoritos',
   favoritoQuitado: 'Fuera de favoritos',
+  /* 0.5.4: «Por leer», el lote de la subida y la selección múltiple. */
+  quitadoDePorLeer: 'Fuera de «Por leer»',
+  loteFallo: 'Los libros se subieron, pero no se pudo poner el estado ni las etiquetas. Cámbialo desde la biblioteca.',
+  loteHecho: (n: number, que: string) => `${n === 1 ? '1 libro' : `${n} libros`}: ${que}`,
+  terminadoSolo: (titulo: string | null) => (titulo ? `«${titulo}» pasó a «Leídos».` : 'Pasó a «Leídos».'),
   ordenFallo: 'No se pudo guardar el nuevo orden. Se deja como estaba.',
   estanteCreado: 'Estante creado',
   estanteRenombrado: 'Estante renombrado',

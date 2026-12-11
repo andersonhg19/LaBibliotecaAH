@@ -53,7 +53,14 @@ export const ESTADOS: { clave: EstadoLectura; nombre: string }[] = [
   { clave: 'ABANDONADO', nombre: 'Abandonado' },
 ]
 
-export const nombreEstado = (e: EstadoLectura) => ESTADOS.find((x) => x.clave === e)?.nombre ?? e
+/** 0.5.4: lo recién llegado; no se elige en la ficha (se quita «Por leer» volviendo a tocarlo). */
+export const NOMBRE_SIN_ESTADO = 'Sin estado'
+
+export const nombreEstado = (e: EstadoLectura) =>
+  e === 'SIN_ESTADO' ? NOMBRE_SIN_ESTADO : (ESTADOS.find((x) => x.clave === e)?.nombre ?? e)
+
+/** 0.5.4: aún sin empezar (sin estado o por leer): al empezar a leerlo o escucharlo pasa a «Leyendo». */
+export const sinEmpezar = (e: EstadoLectura | null | undefined) => e === 'SIN_ESTADO' || e === 'POR_LEER'
 
 /* Las fechas se muestran SIEMPRE en la hora de la casa (estándar 12), aunque
    el navegador esté en otra zona: "llegó hoy" significa hoy en Bogotá. */

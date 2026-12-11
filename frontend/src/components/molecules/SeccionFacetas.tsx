@@ -10,6 +10,8 @@ interface Props {
   valores: string[]
   activos: string[]
   onAlternar: (v: string) => void
+  /** 0.5.4: cuántos libros da cada valor («EPUB · 12»); sin ellas, solo el valor. */
+  cuentas?: readonly { nombre: string; n: number }[]
 }
 
 /*
@@ -17,14 +19,23 @@ interface Props {
  * su rótulo y sus chips, cada uno se marca o se desmarca. La usan el catálogo
  * y la estantería; sin valores no se pinta.
  */
-const SeccionFacetas: React.FC<Props> = ({ titulo, valores, activos, onAlternar }) =>
+const SeccionFacetas: React.FC<Props> = ({ titulo, valores, activos, onAlternar, cuentas }) =>
   valores.length ? (
     <View style={styles.seccion}>
       <AppText variant="label">{titulo}</AppText>
       <View style={styles.chips}>
-        {valores.map((v) => (
-          <Chip key={v} etiqueta={v} activo={activos.includes(v)} onPress={() => onAlternar(v)} />
-        ))}
+        {valores.map((v) => {
+          const n = cuentas?.find((c) => c.nombre === v)?.n
+          return (
+            <Chip
+              key={v}
+              etiqueta={n == null ? v : `${v} · ${n}`}
+              accessibilityLabel={n == null ? v : `${v}, ${n}`}
+              activo={activos.includes(v)}
+              onPress={() => onAlternar(v)}
+            />
+          )
+        })}
       </View>
     </View>
   ) : null

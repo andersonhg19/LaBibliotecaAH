@@ -16,6 +16,7 @@ import type {
   FacetasDTO,
   FiltroLibrosDTO,
   GuardarEjemplarDTO,
+  LoteLibrosDTO,
   OrdenCarpeta,
   PageDTO,
   Pestana,
@@ -81,6 +82,10 @@ export const librosService = {
   borrar: (id: string) => post<boolean>(`/libros/delete/${encodeURIComponent(id)}`),
   /** v1.2: las facetas de UNA pestaña (por defecto TODO = solo libros): cada número es lo que da el filtro. */
   facetas: (pestana?: Pestana) => post<FacetasDTO>('/libros/facetas', pestana ? { pestana } : undefined),
+  /** 0.5.4: el mismo cambio (estado, etiquetas, colecciones) para varios; todo o nada. */
+  lote: (d: LoteLibrosDTO) => post<EjemplarDTO[]>('/libros/lote', d),
+  /** 0.5.4: la red de seguridad: marca «Leído» lo terminado que se quedó sin marcar y lo devuelve. */
+  terminados: () => post<EjemplarDTO[]>('/libros/terminados'),
 }
 
 export const progresoService = {

@@ -7,10 +7,14 @@ import Button from '@componentes/atoms/Button'
 import Chip from '@componentes/atoms/Chip'
 import Icono from '@componentes/atoms/Icono'
 import AppText from '@componentes/atoms/Text'
+import EleccionLote from '@componentes/molecules/EleccionLote'
 import Hoja from '@componentes/molecules/Hoja'
 import { TOPE_ARCHIVO_MB } from '@config'
+import { usePreferencias } from '@contextos/PreferenciasContext'
 import { useTheme } from '@contextos/ThemeContext'
 import { useToast } from '@contextos/ToastContext'
+import { alEntrarEnLeyendo, sincronizarLeyendo } from '@logica/leyendo'
+import { ELECCION_SUBIDA_INICIAL, EleccionSubida, loteDeSubida, resumenEleccion } from '@logica/lote'
 import { librosService } from '@servicios/bibliotecaService'
 import { fontSize, fuentes } from '@tema'
 import type { EjemplarDTO } from '@tipos'
@@ -91,10 +95,37 @@ const SubirLibros: React.FC<Props> = ({
   onApuntar,
 }) => {
   const { colors } = useTheme()
+  const { prefs } = usePreferencias()
   const { showToast } = useToast()
   const [tipo, setTipo] = useState<'LIBRO' | 'DOCUMENTO'>(tipoInicial)
   const [filas, setFilas] = useState<Fila[]>([])
   const [subiendo, setSubiendo] = useState(false)
+  /* 0.5.4: estado, colecciones y etiquetas para TODO el lote (solo al traer libros, no en «Ya lo tengo»). */
+  const [eleccion, setEleccion] = useState<EleccionSubida>(ELECCION_SUBIDA_INICIAL)
+  const conLote = !deseo && !soloDocumentos && !carpeta && tipo === 'LIBRO'
+
+  /**
+   * 0.5.4: lo elegido para el lote se pone a lo que llegó nuevo, de una vez (POST /libros/lote). Si falla, los libros
+   * ya están subidos: se avisa y se cambia luego. Los que entran en «Leyendo» empiezan a prepararse y a guardarse.
+   */
+  const aplicarLote = async (subidos: EjemplarDTO[]): Promise<EjemplarDTO[]> => {
+    const lote = conLote ? loteDeSubida(subidos, eleccion) : null
+    if (!lote) return subidos
+    try {
+      const r = await librosService.lote(lote)
+      if (!r.correct) throw new Error(r.message)
+      if (lote.estado === 'LEYENDO') {
+        r.object.forEach((l) => alEntrarEnLeyendo(l, prefs.vozId))
+        sincronizarLeyendo()
+      }
+      const nuevos = new Map(r.object.map((l) => [l.id, l]))
+      return subidos.map((l) => nuevos.get(l.id) ?? l)
+    } catch (e) {
+      console.warn('[subir] no se pudo aplicar el lote', e)
+      showToast('warning', MENSAJES.loteFallo)
+      return subidos
+    }
+  }
 
   const elegir = async () => {
     /* «Ya lo tengo» es UN archivo: el selector no ofrece elegir varios. */
@@ -165,17 +196,20 @@ const SubirLibros: React.FC<Props> = ({
         actualizar(f.clave, { estado: 'error', mensaje: mensajeDeSubida(e) })
       }
     }
+    const conEleccion = subidos.length ? await aplicarLote(subidos) : subidos
     setSubiendo(false)
     if (subidos.length) {
+      const resumen = conLote ? resumenEleccion(eleccion) : null
       if (deseoCumplido) showToast('success', MENSAJES.deseoCumplido)
-      else showToast('success', MENSAJES.subidaListo, MENSAJES.subidaPreparando)
-      onSubidos(subidos)
+      else showToast('success', MENSAJES.subidaListo, resumen ?? MENSAJES.subidaPreparando)
+      onSubidos(conEleccion)
     }
   }
 
   const cerrar = () => {
     if (subiendo) return
     setFilas([])
+    setEleccion(ELECCION_SUBIDA_INICIAL)
     onCerrar()
   }
 
@@ -259,6 +293,9 @@ const SubirLibros: React.FC<Props> = ({
           </Text>
         </View>
       ))}
+      {conLote && filas.length > 0 && !terminados ? (
+        <EleccionLote valor={eleccion} onCambiar={setEleccion} disabled={subiendo} />
+      ) : null}
       {filas.length > 0 && !terminados ? (
         <Button
           title={pendientes > 1 ? `Subir ${pendientes} archivos` : 'Subir'}

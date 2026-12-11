@@ -1,0 +1,22 @@
+-- ============================================================================
+-- V10 — Cuándo cambió el estado de lectura (0.5.4)
+-- ============================================================================
+--
+-- SOLO ADITIVA: una columna nueva, sin valor por defecto y sin tocar filas.
+--
+-- bah_lib_ejemplar.estado_cambiado_en: la última vez que cambió el estado de
+--   lectura (a mano, en lote o por el primer avance). La usa la red de
+--   seguridad de los libros terminados (POST /v1/libros/terminados): solo
+--   marca «Leído» un libro cuyo progreso llegó al final DESPUÉS del último
+--   cambio de estado. Así, sacar un libro de «Leído» a mano (releerlo) no se
+--   deshace solo al volver a abrir la app. NULL = de antes de la 0.5.4.
+--
+-- El estado nuevo SIN_ESTADO (lo que tiene un libro recién llegado desde la
+--   0.5.4) cabe en el VARCHAR(20) de siempre, sin CHECK: no hace falta DDL.
+--   Los POR_LEER que ya había se quedan como están.
+--
+-- Sin RLS: como el resto de tablas del usuario, el aislamiento es la columna
+--   usuario_id que pone el servicio.
+-- ============================================================================
+
+ALTER TABLE bah_lib_ejemplar ADD COLUMN estado_cambiado_en TIMESTAMPTZ;

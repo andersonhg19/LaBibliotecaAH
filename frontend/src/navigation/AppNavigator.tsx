@@ -10,6 +10,7 @@ import ErrorBoundary from '@componentes/organisms/ErrorBoundary'
 import MiniReproductor from '@componentes/reproductor/MiniReproductor'
 import { useAuth } from '@contextos/AuthContext'
 import { useTheme } from '@contextos/ThemeContext'
+import { useAvisoDeTerminados } from '@hooks/useAvisoDeTerminados'
 import { sincronizarLeyendoAlEntrar } from '@logica/leyendo'
 import { Rutas, irAlInicio, linking } from '@navegacion/linking'
 import AdminAuditScreen from '@pantallas/admin/AdminAuditScreen'
@@ -29,6 +30,7 @@ import NotasScreen from '@pantallas/notas/NotasScreen'
 import ReproductorScreen from '@pantallas/reproductor/ReproductorScreen'
 import { fuentes } from '@tema'
 import { web } from '@tema/web'
+import { vigilarTerminados } from '@utils/terminarLibro'
 
 /*
  * Cada pantalla va dentro de su propio límite de errores: si una falla al
@@ -86,6 +88,10 @@ const AppNavigator: React.FC = () => {
 
   /* C10.3: con sesión, las copias sin conexión se retoman aunque la app no se abra por la estantería. */
   useEffect(() => (isAuthenticated && !loading ? sincronizarLeyendoAlEntrar() : undefined), [isAuthenticated, loading])
+  /* 0.5.4: los libros terminados que no se pudieron marcar (iPhone bloqueado, sin red) se marcan al entrar y al
+     volver a la app; y la red de seguridad del servidor recoge lo que se perdiera. Se avisa en pantalla. */
+  useEffect(() => (isAuthenticated && !loading ? vigilarTerminados() : undefined), [isAuthenticated, loading])
+  useAvisoDeTerminados()
 
   if (loading) return <Spinner fullScreen />
 

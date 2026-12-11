@@ -4,6 +4,7 @@ import com.bibliotecaah.biblioteca.dto.filter.FiltroCarpetaDTO;
 import com.bibliotecaah.biblioteca.dto.filter.FiltroLibrosDTO;
 import com.bibliotecaah.biblioteca.dto.output.FacetasDTO;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,15 @@ import java.util.UUID;
 public interface EjemplarCustomRepository {
 
     record Pagina(List<UUID> ids, long total) { }
+
+    /** (0.5.4) Un libro cuyo progreso llego al final: cuando llego (la hora del progreso). */
+    record Terminado(UUID id, Instant alcanzado) { }
+
+    /**
+     * (0.5.4) Libros del usuario (sin retirar, tipo LIBRO) aun sin terminar (LEYENDO, POR_LEER o SIN_ESTADO) con
+     * el progreso en {@code umbral} % o mas, guardado DESPUES del ultimo cambio de estado (o sin cambio apuntado).
+     */
+    List<Terminado> terminadosSinMarcar(Long usuarioId, double umbral);
 
     Pagina buscar(Long usuarioId, FiltroLibrosDTO filtro, int page, int size);
 

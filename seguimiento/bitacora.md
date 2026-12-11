@@ -578,3 +578,50 @@ Pedidos de Anderson. Se miró antes el diario del reproductor de producción (so
   47 leídos la tienen) → **sin migración**. Orden nuevo `TERMINADO` (`fecha_fin DESC NULLS LAST`); la pestaña
   «Leídos» del catálogo se abre en ese orden y cada fila dice «Leído el 10 nov 2026». Cada usuario ve lo suyo.
 - Versión 0.5.2 (app.json, package.json). Contratos: orden `TERMINADO`, tipos de diario `guardia` y `pausa-cambio`.
+
+## 2026-12-11 — 0.5.4: terminar un libro lo marca leído (de verdad), «Por leer», cambios en lote y la barra del catálogo (rama `leidos-por-leer-y-subida`, sin desplegar)
+Pedidos de Anderson. Antes de tocar nada se miró producción **solo en lectura** (`docker logs` y SELECT; nada se
+copió al repo ni se escribió en la base).
+- **Causa de «terminé el libro y no se marcó leído»** (diario del reproductor, eventos `fin-libro`, y `last_update`
+  de los ejemplares):
+  1. Los fines de libro de antes del 2026-12-09 se hicieron con la 0.5.0/0.5.1 en el iPhone: esas versiones no
+     marcaban nada. En cada caso el libro se marcó a mano 20 s – 3 min después.
+  2. Con la 0.5.2 el servidor **sí** lo marcó (`fin-libro` con la página oculta y `LEIDO` 0,7 s después), pero la app
+     no lo dijo: ni aviso, ni la biblioteca se puso al día, el libro siguió en «Leyendo» con su copia sin conexión.
+     Al volver a la app, diez minutos más tarde, se vio «Leyendo» y se volvió a marcar a mano (un `/save` sin cambio).
+  3. Latente: si el `/save` fallaba con la página oculta (iOS suspende la PWA a mitad de la petición) solo se
+     reintentaba con el evento `online`, que no llega si la red nunca se cayó → se perdía. Y eran dos idas y vueltas
+     (`detalle` + `save`) con la página oculta.
+  4. El porcentaje de un libro terminado con la voz no siempre es 100 (se estima por los minutos del capítulo: hubo
+     98,98 / 99,08 / 99,64 / 100), así que una red de seguridad no puede exigir 100.
+  El servidor nunca devolvía un leído a «Leyendo» por progreso (solo `POR_LEER → LEYENDO`); se blinda con pruebas.
+- **Arreglo** (`utils/terminarLibro.ts`): el fin del libro se apunta en el dispositivo **antes** de pedir nada
+  (`bah.terminados-pendientes`, 30 días) y se tacha al confirmarse; se reintenta al abrir la app, con `online` y al
+  volver a verse la página. Cuando queda marcado (al terminar o en la revisión), aviso «¡Libro terminado!», la
+  biblioteca y la ficha se recargan y «Leyendo» se sincroniza (se suelta la copia sin conexión).
+- **Red de seguridad** `POST /v1/libros/terminados`: al abrir la app y al volver a ella (cada 10 min como mucho) el
+  servidor marca leídos los libros con progreso ≥ 98,5 % guardado después del último cambio de estado a mano
+  (columna nueva `estado_cambiado_en`, V10). Idempotente; respeta «Abandonado» y las relecturas. En producción no hay
+  hoy ningún libro sin terminar por encima del umbral: no cambia ningún dato existente.
+- **«Por leer»**: era el estado por defecto de todo lo subido, así que no significaba nada. Nuevo `SIN_ESTADO` para
+  lo recién llegado; «Por leer» pasa a ser una elección con su balda en la entrada (antes de «Recién llegados», solo
+  si hay alguno) y su pestaña. «Leyendo» se guarda sin conexión; «Por leer» no descarga nada. Empezar a leer o
+  escuchar un «Por leer» (o un sin estado) lo pasa a «Leyendo». En la ficha, tocar otra vez «Por leer» lo quita.
+- **Lote**: al traer libros, «Para todo el lote»: estado (Ninguno / Por leer / Leyendo), colecciones y etiquetas,
+  aplicados de una vez (`POST /v1/libros/lote`) solo a lo que llegó nuevo (lo que ya tenías no se pisa). En el
+  catálogo, «Elegir»: casillas en las tarjetas, barra con la cuenta, «Todos» y «Cambiar estado».
+- **Barra del catálogo**: pestañas en dos grupos con rótulo («Tu lectura»: Todo, Leyendo, Por leer, Leídos; «Más»:
+  Favoritos, Deseos, Documentos), cada una con su cuenta (`facetas.pestanas`); debajo una sola fila de herramientas
+  (Filtros, Orden, Elegir, vista). La hoja de orden va agrupada (Por fecha / Por el libro / Por tu lectura) y los
+  filtros van de lo corto a lo largo con la cuenta de cada valor. En horizontal sigue la fila única.
+- No se tocó el lector ni el reproductor (los trabaja la rama `magia-ui`).
+
+| Decisión | Elección | Motivo |
+|---|---|---|
+| Los «Por leer» que ya existen | se quedan como están | no se puede saber cuáles se eligieron; se limpian con «Elegir» → «Sin estado» |
+| Estado al subir | `SIN_ESTADO` | «Por leer» vuelve a significar algo |
+| Umbral de terminado | 98,5 % | el % de la voz es estimado; el lector marca al 99,5 % de la página |
+| Red de seguridad | no toca `ABANDONADO` ni lo cambiado a mano después de terminar | no deshacer decisiones de la persona |
+| Versión | 0.5.4 | la 0.5.3 es el arreglo urgente del pausar en el iPhone |
+
+- Versión 0.5.4 (app.json, package.json). Contratos v1.10. Postman: `/libros/lote` y `/libros/terminados`.

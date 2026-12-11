@@ -153,7 +153,7 @@ function subir(datos: unknown, config: InternalAxiosRequestConfig) {
     id: id('ej'),
     archivoId: tipo === 'DOCUMENTO' ? 'demo-notas' : 'demo-faro',
     tipo,
-    estado: 'POR_LEER',
+    estado: 'SIN_ESTADO',
     titulo,
     subtitulo: null,
     autores: [],
@@ -399,7 +399,7 @@ const RUTAS: [RegExp, Manejador][] = [
         id: id('ej'),
         archivoId: null,
         tipo: 'DESEO',
-        estado: 'POR_LEER',
+        estado: 'SIN_ESTADO',
         titulo: c.titulo.trim(),
         autores: c.autor ? [c.autor.trim()] : [],
         sinopsis: c.nota || null,
@@ -476,6 +476,31 @@ const RUTAS: [RegExp, Manejador][] = [
     },
   ],
   [/\/libros\/facetas$/, () => ok(facetas(db.libros))],
+  [
+    /\/libros\/lote$/,
+    (_m, c) => {
+      const ls = ((c?.ids ?? []) as string[]).map(libro)
+      if (!ls.length || ls.some((l) => !l)) return fallo('El libro no existe o no está en tu biblioteca.')
+      ls.forEach((l) => {
+        if (!l) return
+        if (c.estado && l.tipo === 'LIBRO') {
+          l.estado = c.estado
+          l.fechaFin = c.estado === 'LEIDO' ? ahora() : null
+        }
+        ;((c.etiquetas ?? []) as string[]).forEach((t) => {
+          if (t.trim() && !l.etiquetas.some((x) => x.toLowerCase() === t.trim().toLowerCase()))
+            l.etiquetas.push(t.trim())
+        })
+        ;((c.estantes ?? []) as string[]).forEach((e) => {
+          const lista = (db.items[e] ??= [])
+          if (!lista.includes(l.id)) lista.push(l.id)
+        })
+      })
+      sincronizarFavoritos()
+      return ok(ls)
+    },
+  ],
+  [/\/libros\/terminados$/, () => ok([])],
 
   [/\/progreso\/get\/(.+)$/, (m) => ok(db.progreso[decodeURIComponent(m[1])] ?? null)],
   [
@@ -488,7 +513,7 @@ const RUTAS: [RegExp, Manejador][] = [
         if (l) {
           l.porcentaje = Math.round(c.porcentaje ?? l.porcentaje)
           l.ultimaApertura = ahora()
-          if (l.estado === 'POR_LEER' && l.tipo === 'LIBRO') l.estado = 'LEYENDO'
+          if ((l.estado === 'POR_LEER' || l.estado === 'SIN_ESTADO') && l.tipo === 'LIBRO') l.estado = 'LEYENDO'
         }
       }
       return ok(db.progreso[c.ejemplarId])

@@ -1,4 +1,4 @@
-import type { FiltroLibrosDTO, Orden, Pestana } from '@tipos'
+import type { Faceta, FiltroLibrosDTO, Orden, Pestana } from '@tipos'
 
 /*
  * LOS FILTROS DEL CATÁLOGO.
@@ -37,29 +37,56 @@ export const FILTROS_INICIALES: EstadoFiltros = {
   orden: 'RECIENTES',
 }
 
-/* "Todo" va PRIMERO (UX-01): es la pestaña por defecto y, al final de la fila,
-   quedaba fuera de la pantalla del teléfono sin que se viera cuál estaba activa. */
-export const PESTANAS: { clave: Pestana; nombre: string }[] = [
-  { clave: 'TODO', nombre: 'Todo' },
-  { clave: 'LEYENDO', nombre: 'Leyendo' },
-  { clave: 'POR_LEER', nombre: 'Por leer' },
-  { clave: 'LEIDOS', nombre: 'Leídos' },
-  { clave: 'FAVORITOS', nombre: 'Favoritos' },
-  { clave: 'DESEOS', nombre: 'Deseos' },
-  { clave: 'DOCUMENTOS', nombre: 'Documentos' },
+/*
+ * 0.5.4 · LA BARRA DEL CATÁLOGO, ORDENADA. Dos grupos de pestañas, cada uno en su fila y con su rótulo:
+ *  · «Tu lectura» (el estado de los libros): Todo, Leyendo, Por leer, Leídos;
+ *  · «Más» (otras listas, no estados): Favoritos, Deseos, Documentos.
+ * Cada pestaña lleva su cuenta. Debajo, una sola fila de herramientas (Filtros, Orden, Seleccionar, vista).
+ * "Todo" sigue PRIMERO (UX-01): es la pestaña por defecto.
+ */
+export type GrupoPestana = 'lectura' | 'listas'
+
+export const PESTANAS: { clave: Pestana; nombre: string; grupo: GrupoPestana }[] = [
+  { clave: 'TODO', nombre: 'Todo', grupo: 'lectura' },
+  { clave: 'LEYENDO', nombre: 'Leyendo', grupo: 'lectura' },
+  { clave: 'POR_LEER', nombre: 'Por leer', grupo: 'lectura' },
+  { clave: 'LEIDOS', nombre: 'Leídos', grupo: 'lectura' },
+  { clave: 'FAVORITOS', nombre: 'Favoritos', grupo: 'listas' },
+  { clave: 'DESEOS', nombre: 'Deseos', grupo: 'listas' },
+  { clave: 'DOCUMENTOS', nombre: 'Documentos', grupo: 'listas' },
 ]
 
-export const ORDENES: { clave: Orden; nombre: string }[] = [
-  { clave: 'RECIENTES', nombre: 'Recién llegados' },
-  { clave: 'ANTIGUOS', nombre: 'Llegados hace más tiempo' },
-  { clave: 'ULTIMO_ABIERTO', nombre: 'Último abierto' },
-  { clave: 'TITULO', nombre: 'Título' },
-  { clave: 'AUTOR', nombre: 'Autor' },
-  { clave: 'ANIO', nombre: 'Año' },
-  { clave: 'PROGRESO', nombre: 'Progreso' },
-  { clave: 'CALIFICACION', nombre: 'Calificación' },
-  { clave: 'TERMINADO', nombre: 'Terminados (lo último primero)' },
+export const GRUPOS_PESTANA: { clave: GrupoPestana; nombre: string }[] = [
+  { clave: 'lectura', nombre: 'Tu lectura' },
+  { clave: 'listas', nombre: 'Más' },
 ]
+
+/** Los órdenes, agrupados en la hoja «Ordenar por» (0.5.4): por fecha, por los datos del libro y por tu lectura. */
+export type GrupoOrden = 'fecha' | 'datos' | 'lectura'
+
+export const ORDENES: { clave: Orden; nombre: string; grupo: GrupoOrden }[] = [
+  { clave: 'RECIENTES', nombre: 'Recién llegados', grupo: 'fecha' },
+  { clave: 'ANTIGUOS', nombre: 'Llegados hace más tiempo', grupo: 'fecha' },
+  { clave: 'ULTIMO_ABIERTO', nombre: 'Último abierto', grupo: 'fecha' },
+  { clave: 'TERMINADO', nombre: 'Terminados (lo último primero)', grupo: 'fecha' },
+  { clave: 'TITULO', nombre: 'Título', grupo: 'datos' },
+  { clave: 'AUTOR', nombre: 'Autor', grupo: 'datos' },
+  { clave: 'ANIO', nombre: 'Año', grupo: 'datos' },
+  { clave: 'PROGRESO', nombre: 'Progreso', grupo: 'lectura' },
+  { clave: 'CALIFICACION', nombre: 'Calificación', grupo: 'lectura' },
+]
+
+export const GRUPOS_ORDEN: { clave: GrupoOrden; nombre: string }[] = [
+  { clave: 'fecha', nombre: 'Por fecha' },
+  { clave: 'datos', nombre: 'Por el libro' },
+  { clave: 'lectura', nombre: 'Por tu lectura' },
+]
+
+/** La cuenta de una pestaña (facetas `pestanas`, 0.5.4); null si el servidor aún no la da. */
+export function cuentaDe(pestanas: readonly Faceta[] | null | undefined, clave: Pestana): number | null {
+  const f = pestanas?.find((p) => p.nombre === clave)
+  return f && Number.isFinite(f.n) ? f.n : null
+}
 
 /**
  * (0.5.2) Cambiar de pestaña. «Leídos» se abre en el orden en que los terminaste (lo último primero): es la lista de

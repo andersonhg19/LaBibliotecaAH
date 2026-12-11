@@ -29,8 +29,8 @@ import java.util.UUID;
 /**
  * Donde va cada quien. Gana el actualizadoEn MAS RECIENTE (lo pone el
  * dispositivo): si el iPhone manda tarde un progreso viejo, no pisa lo que el PC
- * guardo despues. Al guardar se marca la ultima apertura y un POR_LEER pasa a
- * LEYENDO solo si el progreso avanza de verdad (0.5.0, C10.1). No se registra en
+ * guardo despues. Al guardar se marca la ultima apertura y un POR_LEER (o, desde la
+ * 0.5.4, un SIN_ESTADO) pasa a LEYENDO solo si el progreso avanza de verdad (0.5.0, C10.1). No se registra en
  * la tabla de cambios: llega cada pocos segundos.
  */
 @Service
@@ -102,9 +102,16 @@ public class ProgresoServiceImpl implements ProgresoService {
         progresos.save(p);
 
         ejemplar.setUltimaApertura(ahora);
-        if (ejemplar.getEstado() == EstadoLectura.POR_LEER
+        /* (0.5.4) Sin estado o por leer: el primer avance de verdad lo mete en LEYENDO. LEIDO y ABANDONADO no
+           cambian nunca por un progreso (solo con una accion explicita): asi un guardado tardio del reproductor
+           no devuelve a "Leyendo" un libro que acaba de terminarse. */
+        if (ejemplar.getEstado().sinEmpezar()
                 && avanza(nuevo, capituloAntes, porcentajeAntes, p.getCapitulo(), p.getPorcentaje())) {
+            /* El paso solo a LEYENDO no es una decision de nadie: no mueve estado_cambiado_en (la red de seguridad
+               de los terminados mira lo ultimo que se eligio a mano, no esto). */
+            Instant elegidoEn = ejemplar.getEstadoCambiadoEn();
             LibroServiceImpl.cambiarEstado(ejemplar, EstadoLectura.LEYENDO);
+            ejemplar.setEstadoCambiadoEn(elegidoEn);
         }
         ejemplares.save(ejemplar);
         return new ResultDTO(mapper.aProgresoDTO(p));

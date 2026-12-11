@@ -95,6 +95,8 @@ public final class Message {
         // 0.5.0: diario del reproductor (C9) y libros solo registro (C11).
         diarioContextoInvalido,
         libroSoloRegistro,
-        fechaFinInvalida
+        fechaFinInvalida,
+        // 0.5.4: cambios en lote (subida y seleccion multiple).
+        loteSinCambios
     }
 }

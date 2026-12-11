@@ -128,7 +128,8 @@ export interface LineaDeAuditoria {
 // Biblioteca (contratos.md §9)
 // ============================================================================
 export type TipoEjemplar = 'LIBRO' | 'DOCUMENTO' | 'DESEO'
-export type EstadoLectura = 'POR_LEER' | 'LEYENDO' | 'LEIDO' | 'ABANDONADO'
+/** 0.5.4: SIN_ESTADO es lo que tiene un libro recién llegado; «Por leer» (POR_LEER) es una elección. */
+export type EstadoLectura = 'POR_LEER' | 'LEYENDO' | 'LEIDO' | 'ABANDONADO' | 'SIN_ESTADO'
 /** Formato del original (contrato v1.6: documentos de texto, ofimática y hojas de cálculo). */
 export type Formato =
   | 'EPUB'
@@ -284,6 +285,16 @@ export interface FacetasDTO {
   anios: Faceta[]
   formatos: Faceta[]
   etiquetas: Faceta[]
+  /** 0.5.4: cuántos hay en CADA pestaña (nombre = la pestaña), sea cual sea la pedida. */
+  pestanas?: Faceta[]
+}
+
+/** 0.5.4: el mismo cambio para varios libros (POST /libros/lote). Etiquetas y colecciones se añaden. */
+export interface LoteLibrosDTO {
+  ids: string[]
+  estado?: EstadoLectura
+  etiquetas?: string[]
+  estantes?: string[]
 }
 
 export type ModoProgreso = 'VISTA' | 'VOZ'
