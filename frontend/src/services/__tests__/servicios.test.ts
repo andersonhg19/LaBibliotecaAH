@@ -154,6 +154,11 @@ describe('La API simulada filtra y ordena como el servidor', () => {
       consultar(libros, { pestana: 'LEYENDO' }).list.every((l) => l.estado === 'LEYENDO' && l.tipo === 'LIBRO'),
     ).toBe(true)
   })
+  it('«Todo» son solo los libros, como en el servidor (la lista y su cuenta coinciden)', () => {
+    const todo = consultar(libros, { pestana: 'TODO', size: 200 })
+    expect(todo.list.every((l) => l.tipo === 'LIBRO')).toBe(true)
+    expect(todo.totalElements).toBe(facetas(libros).pestanas?.find((p) => p.nombre === 'TODO')?.n)
+  })
   it('recientes primero por fecha de llegada', () => {
     const l = consultar(libros, { orden: 'RECIENTES', size: 100 }).list
     for (let i = 1; i < l.length; i++)
@@ -171,7 +176,7 @@ describe('La API simulada filtra y ordena como el servidor', () => {
     ).toBe(true)
     const p = consultar(libros, { size: 5, page: 1 })
     expect(p.list).toHaveLength(5)
-    expect(p.totalPage).toBe(Math.ceil(libros.length / 5))
+    expect(p.totalPage).toBe(Math.ceil(libros.filter((l) => l.tipo === 'LIBRO').length / 5))
   })
   it('facetas con su cuenta', () => {
     const f = facetas(libros)

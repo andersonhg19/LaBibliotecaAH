@@ -24,7 +24,8 @@ export function cumplePestana(l: EjemplarDTO, p: FiltroLibrosDTO['pestana']): bo
       return l.tipo === 'DOCUMENTO'
     case 'TODO':
     default:
-      return true
+      // Como el servidor (QA BI-12): «Todo» son los libros; deseos y documentos tienen su pestaña.
+      return l.tipo === 'LIBRO'
   }
 }
 
@@ -113,7 +114,7 @@ export function facetas(libros: EjemplarDTO[]): FacetasDTO {
     etiquetas: contar(libros.flatMap((l) => l.etiquetas)),
     pestanas: PESTANAS_CUENTA.map((p) => ({
       nombre: p,
-      n: libros.filter((l) => cumplePestana(l, p) && (p !== 'TODO' || l.tipo === 'LIBRO')).length,
+      n: libros.filter((l) => cumplePestana(l, p)).length,
     })),
   }
 }
