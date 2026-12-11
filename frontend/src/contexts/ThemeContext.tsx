@@ -5,6 +5,7 @@ import { useColorScheme } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import { ThemeColors, darkColors, lightColors } from '@tema/colors'
+import { conTransicion } from '@utils/transicionVista'
 
 const THEME_KEY = '@biblioteca_ah_tema'
 
@@ -60,7 +61,8 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   }, [])
 
   const setModo = useCallback((m: ModoTema) => {
-    setModoEstado(m)
+    // La sala se funde de noche a día (View Transitions; sin ella o con «Reducir movimiento», al instante).
+    conTransicion(() => setModoEstado(m))
     AsyncStorage.setItem(THEME_KEY, m).catch(() => {})
   }, [])
 

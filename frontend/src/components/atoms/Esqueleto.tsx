@@ -47,7 +47,14 @@ export const Placa: React.FC<PlacaProps> = ({ ancho, alto, radio = 6, style }) =
   )
 }
 
-type Variante = 'ficha' | 'portadas' | 'baldas'
+/*
+ * 'reproductor' (portada, capítulo y la barra de controles), 'pagina' (renglones de un libro abierto) y 'lista'
+ * (notas, filas) llegaron con la magia de la UI: antes esas pantallas enseñaban una rueda que gira.
+ */
+type Variante = 'ficha' | 'portadas' | 'baldas' | 'reproductor' | 'pagina' | 'lista'
+
+/** Anchos de los renglones de una página (el último, corto: fin de párrafo). */
+export const RENGLONES = ['100%', '96%', '98%', '92%', '97%', '64%', '100%', '94%', '99%', '90%', '96%', '58%'] as const
 
 /** La silueta de una pantalla entera mientras carga. */
 const Esqueleto: React.FC<{ variante: Variante; ancho?: number; testID?: string }> = ({
@@ -97,6 +104,45 @@ const Esqueleto: React.FC<{ variante: Variante; ancho?: number; testID?: string 
       </View>
     )
   }
+  if (variante === 'reproductor') {
+    const tapa = Math.round(Math.min(220, ancho * 0.55))
+    return (
+      <View {...contenedor} style={styles.reproductor}>
+        <Placa ancho={tapa} alto={Math.round(tapa * 1.5)} radio={4} style={styles.centro} />
+        <Placa ancho="60%" alto={26} style={styles.centro} />
+        <Placa ancho="38%" alto={18} style={styles.centro} />
+        <Placa ancho="100%" alto={8} radio={4} style={styles.riel} />
+        <View style={styles.mandos}>
+          <Placa ancho={36} alto={36} radio={18} />
+          <Placa ancho={72} alto={72} radio={36} />
+          <Placa ancho={36} alto={36} radio={18} />
+        </View>
+      </View>
+    )
+  }
+  if (variante === 'pagina') {
+    return (
+      <View {...contenedor} style={styles.pagina}>
+        <Placa ancho="45%" alto={24} style={styles.centro} />
+        {RENGLONES.map((w, i) => (
+          <Placa key={i} ancho={w} alto={14} radio={4} />
+        ))}
+      </View>
+    )
+  }
+  if (variante === 'lista') {
+    return (
+      <View {...contenedor} style={styles.lista}>
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} style={styles.filaLista}>
+            <Placa ancho="70%" alto={16} />
+            <Placa ancho="100%" alto={12} />
+            <Placa ancho="45%" alto={12} />
+          </View>
+        ))}
+      </View>
+    )
+  }
   // Baldas: lomos de alturas distintas sobre dos estantes.
   const altos = [148, 132, 156, 140, 126, 152, 136, 160, 130, 146]
   return (
@@ -123,6 +169,12 @@ const styles = StyleSheet.create({
   rejilla: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, padding: 16 },
   baldas: { gap: 28, padding: 16 },
   balda: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, overflow: 'hidden' },
+  reproductor: { gap: 14, padding: 24, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  riel: { marginTop: 24 },
+  mandos: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28 },
+  pagina: { gap: 12, padding: 24, width: '100%', maxWidth: 680, alignSelf: 'center' },
+  lista: { gap: 20, paddingVertical: 8, width: '100%' },
+  filaLista: { gap: 8 },
 })
 
 export default Esqueleto

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } fr
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 
+import CifraViva from '@componentes/atoms/CifraViva'
 import Esqueleto from '@componentes/atoms/Esqueleto'
 import AppText from '@componentes/atoms/Text'
 import EmptyState from '@componentes/molecules/EmptyState'
@@ -14,14 +15,18 @@ import Sala from '@componentes/molecules/Sala'
 import { useTheme } from '@contextos/ThemeContext'
 import { diaLegible, periodo, rellenarDias, textoRacha } from '@logica/estadisticas'
 import { duracion } from '@logica/formato'
+import { acotarMeta, anioCasa, anioDeFin, librosDelAnio } from '@logica/metaAnual'
 import type { Rutas } from '@navegacion/linking'
+import MetaDelAnio from '@pantallas/estadisticas/MetaDelAnio'
+import TuAnio, { type DatosAnio, hayAnio } from '@pantallas/estadisticas/TuAnio'
 import { librosService } from '@servicios/bibliotecaService'
 import { obtenerResumen } from '@servicios/sesionesService'
 import { fontSize, fuentes } from '@tema'
 import { panel } from '@tema/materiales'
 import { web } from '@tema/web'
-import type { ResumenSesionesDTO } from '@tipos'
+import type { EjemplarDTO, ResumenSesionesDTO } from '@tipos'
 import { mensajeDelServidor } from '@utils/mensajes'
+import { guardarMeta, leerMeta } from '@utils/metaGuardada'
 
 /*
  * TUS LECTURAS (F12, contrato C4): la racha de días seguidos leyendo o
@@ -33,12 +38,51 @@ import { mensajeDelServidor } from '@utils/mensajes'
  */
 
 export const DIAS_PERIODO = 30
+/** Páginas de «Leídos» (de 200) que se miran para contar los libros del año: hasta 2000 libros. */
+const MAX_PAGINAS_LEIDOS = 10
+
+/** El resumen del 1 de enero a hoy (C4 admite hasta 366 días). Si falla, null: el resto de la pantalla sigue. */
+export async function pedirResumenDelAnio(anio: number, hasta: string): Promise<ResumenSesionesDTO | null> {
+  try {
+    const r = await obtenerResumen(`${anio}-01-01`, hasta)
+    return r?.correct ? r.object : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Los libros de «Leídos» terminados en `anio` o después, en el orden de «Leídos» (`TERMINADO`: lo último primero, sin
+ * fecha al final): se pide página a página y se para en cuanto una página acaba antes de ese año. Si falla, null.
+ */
+export async function pedirLeidos(anio: number): Promise<Pick<EjemplarDTO, 'id' | 'fechaFin'>[] | null> {
+  try {
+    const todos: Pick<EjemplarDTO, 'id' | 'fechaFin'>[] = []
+    for (let page = 0; page < MAX_PAGINAS_LEIDOS; page++) {
+      const r = await librosService.todos({ pestana: 'LEIDOS', orden: 'TERMINADO', page, size: 200 })
+      if (!r?.correct) return page === 0 ? null : todos
+      const lista = r.object.list ?? []
+      todos.push(...lista)
+      const ultimo = lista.length ? anioDeFin(lista[lista.length - 1].fechaFin) : null
+      if (page + 1 >= (r.object.totalPage ?? 1) || ultimo == null || ultimo < anio) break
+    }
+    return todos
+  } catch {
+    return null
+  }
+}
 
 type Estado =
   | { tipo: 'cargando' }
   | { tipo: 'sinServidor' }
   | { tipo: 'error'; mensaje: string }
-  | { tipo: 'listo'; datos: ResumenSesionesDTO; titulos: Record<string, string> }
+  | {
+      tipo: 'listo'
+      datos: ResumenSesionesDTO
+      titulos: Record<string, string>
+      anio: DatosAnio | null
+      leidos: boolean
+    }
 
 const EstadisticasScreen: React.FC = () => {
   const { colors, isDark } = useTheme()
@@ -46,16 +90,32 @@ const EstadisticasScreen: React.FC = () => {
   const { width } = useWindowDimensions()
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' })
   const { desde, hasta } = periodo(DIAS_PERIODO)
+  const anio = anioCasa()
+  const [meta, setMeta] = useState<number | null>(null)
+  useEffect(() => {
+    void leerMeta().then(setMeta)
+  }, [])
+  const cambiarMeta = useCallback((m: number) => {
+    const v = acotarMeta(m)
+    setMeta(v)
+    void guardarMeta(v)
+  }, [])
 
   const cargar = useCallback(async () => {
     setEstado({ tipo: 'cargando' })
     try {
-      const r = await obtenerResumen(desde, hasta)
+      const [r, delAnio, leidos] = await Promise.all([
+        obtenerResumen(desde, hasta),
+        pedirResumenDelAnio(anio, hasta),
+        pedirLeidos(anio),
+      ])
       if (!r.correct) throw new Error(r.message)
       const top = [...(r.object.libros ?? [])].sort((a, b) => b.minutos - a.minutos).slice(0, 5)
+      const topAnio = [...(delAnio?.libros ?? [])].sort((a, b) => b.minutos - a.minutos)[0] ?? null
       const titulos: Record<string, string> = {}
+      const conTitulo = topAnio && !top.some((l) => l.ejemplarId === topAnio.ejemplarId) ? [...top, topAnio] : top
       await Promise.all(
-        top.map(async (l) => {
+        conTitulo.map(async (l) => {
           try {
             const d = await librosService.detalle(l.ejemplarId)
             if (d.correct) titulos[l.ejemplarId] = d.object.titulo
@@ -64,13 +124,26 @@ const EstadisticasScreen: React.FC = () => {
           }
         }),
       )
-      setEstado({ tipo: 'listo', datos: { ...r.object, libros: top }, titulos })
+      const datosAnio: DatosAnio | null = delAnio
+        ? {
+            anio,
+            libros: leidos ? librosDelAnio(leidos, anio) : 0,
+            minutos: (delAnio.minutosLectura ?? 0) + (delAnio.minutosVoz ?? 0),
+            dias: delAnio.dias ?? [],
+            rachaMaxima: delAnio.rachaMaxima ?? 0,
+            libroTop:
+              topAnio && titulos[topAnio.ejemplarId]
+                ? { titulo: titulos[topAnio.ejemplarId], minutos: topAnio.minutos }
+                : null,
+          }
+        : null
+      setEstado({ tipo: 'listo', datos: { ...r.object, libros: top }, titulos, anio: datosAnio, leidos: !!leidos })
     } catch (e) {
       const st = (e as { response?: { status?: number } } | null)?.response?.status
       if (st === 404 || st === 405) setEstado({ tipo: 'sinServidor' })
       else setEstado({ tipo: 'error', mensaje: mensajeDelServidor(e, 'No se pudieron cargar tus lecturas.') })
     }
-  }, [desde, hasta])
+  }, [desde, hasta, anio])
 
   useEffect(() => {
     cargar()
@@ -100,7 +173,21 @@ const EstadisticasScreen: React.FC = () => {
     const total = (d.minutosLectura ?? 0) + (d.minutosVoz ?? 0)
     const mejor = dias.reduce<(typeof dias)[number] | null>((m, x) => (x.minutos > (m?.minutos ?? 0) ? x : m), null)
     const altoGrafico = 140
-    cuerpo =
+    /* La racha de hoy es la mejor de siempre (y ya son unos días): se celebra con un sello que brilla. */
+    const record = d.rachaActual >= 3 && d.rachaActual >= d.rachaMaxima
+    const metaVista =
+      estado.leidos && meta != null ? (
+        <View style={tarjeta}>
+          <MetaDelAnio anio={anio} hechos={estado.anio?.libros ?? 0} meta={meta} onCambiarMeta={cambiarMeta} />
+        </View>
+      ) : null
+    const anioVista =
+      estado.anio && hayAnio(estado.anio) ? (
+        <View style={tarjeta}>
+          <TuAnio datos={estado.anio} />
+        </View>
+      ) : null
+    const ultimos =
       total <= 0 && !d.rachaActual ? (
         <EmptyState
           title="Aún no hay lecturas"
@@ -111,10 +198,30 @@ const EstadisticasScreen: React.FC = () => {
         <>
           <View style={styles.cifras}>
             <View style={[tarjeta, styles.cifra]} accessible accessibilityLabel={`Racha: ${textoRacha(d.rachaActual)}`}>
-              <Text style={[styles.numero, { color: colors.text }]}>{d.rachaActual || 0}</Text>
+              <CifraViva valor={d.rachaActual || 0} style={[styles.numero, { color: colors.text }]} />
               <Text style={[styles.rotulo, { color: colors.textSecondary }]}>
                 {d.rachaActual === 1 ? 'día de racha' : 'días de racha'}
               </Text>
+              {record ? (
+                <Text
+                  testID="racha-record"
+                  style={[
+                    styles.record,
+                    { color: colors.primary, borderColor: colors.primary },
+                    web({
+                      backgroundImage:
+                        'linear-gradient(100deg, rgba(0,0,0,0) 35%, rgba(255,236,190,0.35) 50%, rgba(0,0,0,0) 65%)',
+                      backgroundSize: '220% 100%',
+                      backgroundRepeat: 'no-repeat',
+                      animationName: 'bah-destello',
+                      animationDuration: '2.6s',
+                      animationIterationCount: '3',
+                    }),
+                  ]}
+                >
+                  ★ ¡Tu mejor racha!
+                </Text>
+              ) : null}
               <Text style={[styles.detalle, { color: colors.textMuted }]}>
                 Tu mejor racha: {textoRacha(d.rachaMaxima)}
               </Text>
@@ -124,7 +231,7 @@ const EstadisticasScreen: React.FC = () => {
               accessible
               accessibilityLabel={`En ${DIAS_PERIODO} días: ${duracion(d.minutosLectura)} leyendo y ${duracion(d.minutosVoz)} escuchando`}
             >
-              <Text style={[styles.numero, { color: colors.text }]}>{duracion(total)}</Text>
+              <CifraViva valor={total} formato={duracion} style={[styles.numero, { color: colors.text }]} />
               <Text style={[styles.rotulo, { color: colors.textSecondary }]}>en {DIAS_PERIODO} días</Text>
               <Text style={[styles.detalle, { color: colors.textMuted }]}>
                 {duracion(d.minutosLectura)} leyendo · {duracion(d.minutosVoz)} escuchando
@@ -207,6 +314,13 @@ const EstadisticasScreen: React.FC = () => {
           ) : null}
         </>
       )
+    cuerpo = (
+      <>
+        {metaVista}
+        {ultimos}
+        {anioVista}
+      </>
+    )
   }
 
   return (
@@ -224,6 +338,16 @@ const styles = StyleSheet.create({
   cifra: { flexGrow: 1, flexBasis: 220, gap: 4 },
   numero: { fontFamily: fuentes.tituloNegrita, fontSize: 44, lineHeight: 48, fontVariant: ['lining-nums'] },
   rotulo: { fontFamily: fuentes.uiMedia, fontSize: fontSize.sm },
+  record: {
+    alignSelf: 'flex-start',
+    fontFamily: fuentes.uiMedia,
+    fontSize: fontSize.xs,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
   detalle: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums', 'tabular-nums'] },
   grafico: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, borderBottomWidth: 1 },
   columna: { flex: 1, height: '100%', justifyContent: 'flex-end', minWidth: 6 },

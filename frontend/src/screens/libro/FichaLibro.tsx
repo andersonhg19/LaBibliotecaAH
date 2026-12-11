@@ -11,7 +11,6 @@ import Chip from '@componentes/atoms/Chip'
 import Esqueleto from '@componentes/atoms/Esqueleto'
 import Estrellas from '@componentes/atoms/Estrellas'
 import Input from '@componentes/atoms/Input'
-import Spinner from '@componentes/atoms/Spinner'
 import AppText from '@componentes/atoms/Text'
 import Portada from '@componentes/estanteria/Portada'
 import { ALTO_MINI } from '@componentes/lector/disenoLector'
@@ -684,7 +683,7 @@ const NotasDelLibro: React.FC<{ ejemplarId: string; onIr: (a: AnotacionDTO) => v
   useEffect(() => {
     cargar()
   }, [cargar])
-  if (cargando) return <Spinner />
+  if (cargando) return <Esqueleto variante="lista" />
   if (error) return <EstadoError mensaje={error} onReintentar={cargar} />
   if (!lista.length)
     return <AppText variant="caption">Aún no hay notas. Selecciona texto en el lector para resaltar o anotar.</AppText>
@@ -801,7 +800,7 @@ const Diario: React.FC<{ ejemplarId: string }> = ({ ejemplarId }) => {
         variant="secondary"
         testID="diario-anotar"
       />
-      {cargando ? <Spinner /> : null}
+      {cargando ? <Esqueleto variante="lista" /> : null}
       {error ? <EstadoError mensaje={error} onReintentar={cargar} /> : null}
       {lista.map((c) => (
         <View key={c.id} style={[styles.entrada, { borderColor: colors.border, backgroundColor: colors.card }]}>

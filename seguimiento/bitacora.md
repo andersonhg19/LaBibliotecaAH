@@ -578,3 +578,23 @@ Pedidos de Anderson. Se miró antes el diario del reproductor de producción (so
   47 leídos la tienen) → **sin migración**. Orden nuevo `TERMINADO` (`fecha_fin DESC NULLS LAST`); la pestaña
   «Leídos» del catálogo se abre en ese orden y cada fila dice «Leído el 10 nov 2026». Cada usuario ve lo suyo.
 - Versión 0.5.2 (app.json, package.json). Contratos: orden `TERMINADO`, tipos de diario `guardia` y `pausa-cambio`.
+
+## 2026-12-11 — Magia de la UI (rama `magia-ui`, sin desplegar)
+Pedido del dueño: «la UI es bonita pero le faltan animaciones y cosas… más chispa y detalle». Investigación de Apple
+Books, Kindle, Libby, BookPlayer, Audible, StoryGraph, Literal y otras, inventario de lo que ya había y lo elegido en
+`documentación/magia-ui.md`. Solo web; sin rutas nuevas, sin migraciones y sin dependencias. No se tocan la barra de
+filtros, la subida ni los estados de lectura (rama paralela `leidos-por-leer-y-subida`).
+- **Tus lecturas**: meta del año (anillo, ritmo, − / +, confeti una vez al cumplirla), «Tu año hasta hoy» (libros,
+  tiempo, días, mejor racha, mes más lector, libro que más acompañó), cifras que cuentan y sello de la mejor racha.
+- **Reproductor**: resplandor con el color de la portada, celebración al terminar escuchando, «+5 min» en el
+  temporizador, el fundido ya no se promete en el iPhone, esqueleto al cargar.
+- **Voz**: retroceso al reanudar por tramos (1–5 min: principio de la frase; > 5 min: la anterior, como antes).
+- **Toda la app**: transición de vista noche ↔ día, esqueletos en lector y notas, hápticos en un solo sitio.
+
+| Decisión | Elección | Motivo |
+|---|---|---|
+| Dónde vive la meta anual | En el dispositivo (AsyncStorage) | Es un número de la persona; con dos usuarios no compensa tabla + migración + contrato |
+| Libros del año | De «Leídos» (`orden: TERMINADO`) y `fechaFin` | Ya existe; un «Ya lo leí» a las 00:00 UTC cuenta en el día elegido |
+| Fundido del temporizador en iOS | No se intenta con Web Audio; la pantalla deja de prometerlo | Web Audio calla la voz en segundo plano en iOS (C7); el volumen del `<audio>` es de solo lectura allí |
+| Agitar para alargar | Descartado; «+5 min» | DeviceMotion pide permiso en iOS y no llega con la pantalla bloqueada |
+| Animaciones | CSS + Web Animations API + View Transitions | Sin librerías; todo apagado con «Reducir movimiento» |

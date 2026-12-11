@@ -297,6 +297,19 @@ export type ViaCambio = 'boton' | 'hoja' | 'fin' | 'media-session' | 'frase' | '
 
 const SALTO_SEG = 15
 const PAUSA_LARGA_MS = 5 * 60 * 1000
+/** (Magia de la UI) Una pausa de más de un minuto ya corta el hilo: se retoma desde el principio de la frase. */
+const PAUSA_MEDIA_MS = 60 * 1000
+
+/**
+ * Cuánto se retrocede al reanudar según lo que duró la pausa (como el «retroceso inteligente» de BookPlayer, pero
+ * por frases, que es la unidad que entiende la voz): hasta 1 min, nada; hasta 5 min, al principio de la frase que se
+ * cortó; más, a la frase anterior (0.4.0).
+ */
+export function retrocesoAlReanudar(pausaMs: number): 'nada' | 'frase' | 'anterior' {
+  if (pausaMs > PAUSA_LARGA_MS) return 'anterior'
+  if (pausaMs > PAUSA_MEDIA_MS) return 'frase'
+  return 'nada'
+}
 const FUNDIDO_MS = 10_000
 const CADA_LOCAL_MS = 5_000
 const CADA_SERVIDOR_MS = 15_000
@@ -1599,11 +1612,12 @@ export class MotorAudio {
     if (!this.hayAudio()) return // aún preparando: sonará en cuanto esté
     if (this.cargandoCinta) return // sonará en cuanto la cinta tenga el capítulo
     if (this.esperandoParte) return // sonará en cuanto llegue la siguiente parte
-    if (this.ultimaPausa && this.deps.ahora() - this.ultimaPausa > PAUSA_LARGA_MS && this.tiempos) {
-      // Tras una pausa larga se vuelve una frase atrás, para retomar el hilo.
+    const retroceso = this.ultimaPausa ? retrocesoAlReanudar(this.deps.ahora() - this.ultimaPausa) : 'nada'
+    if (retroceso !== 'nada' && this.tiempos) {
+      // Tras una pausa se retoma el hilo: el principio de la frase cortada o, si fue larga, la anterior.
       const i = buscarFrase(this.tiempos.frases, this.posicion())
-      const anterior = this.tiempos.frases[Math.max(0, i - 1)]
-      if (anterior) this.buscar(anterior.t0)
+      const destino = this.tiempos.frases[Math.max(0, retroceso === 'anterior' ? i - 1 : i)]
+      if (destino && destino.t0 < this.posicion()) this.buscar(destino.t0)
     }
     this.ultimaPausa = 0
     // RP-17: si el <audio> ya estaba en marcha (la cinta sigue «sonando» mientras llega el capítulo siguiente),
@@ -2224,6 +2238,23 @@ export class MotorAudio {
         finEn: this.deps.ahora() + ms,
         ...(sonando ? {} : { pausadoCon: ms }),
       },
+    })
+  }
+
+  /**
+   * (Magia de la UI) «+5 min»: alarga el temporizador por minutos sin empezarlo de nuevo (y deshace el fundido si ya
+   * había empezado). Sin temporizador por minutos, pone uno de esos minutos.
+   */
+  extenderTemporizador(minutos: number) {
+    const t = this.estado.temporizador
+    if (t?.tipo !== 'minutos') return this.setTemporizador({ minutos })
+    if (this.el) this.el.volume = 1
+    const ms = minutos * 60_000
+    this.poner({
+      temporizador:
+        t.pausadoCon != null
+          ? { ...t, minutos: t.minutos + minutos, pausadoCon: t.pausadoCon + ms }
+          : { ...t, minutos: t.minutos + minutos, finEn: Math.max(t.finEn, this.deps.ahora()) + ms },
     })
   }
 

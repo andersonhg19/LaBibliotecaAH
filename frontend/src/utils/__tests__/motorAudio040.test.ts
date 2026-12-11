@@ -14,6 +14,7 @@ import {
   MotorAudio,
   TEXTOS_VOZ,
   faltaTemporizador,
+  retrocesoAlReanudar,
   uuid,
   vecinoConVoz,
 } from '@utils/motorAudio'
@@ -265,6 +266,67 @@ describe('Temporizador por minutos (RP-14, D13)', () => {
     motor.setTemporizador({ minutos: 10 })
     const t = motor.obtener().temporizador
     expect(t?.tipo === 'minutos' && t.pausadoCon).toBe(600_000)
+  })
+})
+
+describe('Magia de la UI · «+5 min» en el temporizador', () => {
+  it('alarga sin empezar de nuevo y deshace el fundido que ya había empezado', async () => {
+    const { motor, el, avanzarReloj } = montar()
+    motor.abrir(libro(), { capitulo: 0, vozId: 'v', velocidad: 1 })
+    await esperar()
+    motor.setTemporizador({ minutos: 10 })
+    const ahora = avanzarReloj(10 * 60_000 - 5_000) // quedan 5 s: a mitad del fundido
+    el.emitir('timeupdate')
+    expect(el.volume).toBeCloseTo(0.5)
+    motor.extenderTemporizador(5)
+    expect(el.volume).toBe(1)
+    const t = motor.obtener().temporizador
+    expect(t?.tipo === 'minutos' && t.minutos).toBe(15)
+    expect(faltaTemporizador(t, ahora)).toBe(305)
+  })
+  it('en pausa alarga lo que quedaba; sin temporizador, pone uno', async () => {
+    const { motor } = montar()
+    motor.abrir(libro(), { capitulo: 0, vozId: 'v', velocidad: 1, reproducir: false })
+    await esperar()
+    motor.setTemporizador({ minutos: 10 })
+    motor.extenderTemporizador(5)
+    const t = motor.obtener().temporizador
+    expect(t?.tipo === 'minutos' && t.pausadoCon).toBe(15 * 60_000)
+    motor.setTemporizador(null)
+    motor.extenderTemporizador(5)
+    const t2 = motor.obtener().temporizador
+    expect(t2?.tipo === 'minutos' && t2.minutos).toBe(5)
+  })
+})
+
+describe('Magia de la UI · retroceso al reanudar según la pausa', () => {
+  it('hasta 1 min nada; hasta 5 min, la frase cortada; más, la anterior', () => {
+    expect(retrocesoAlReanudar(0)).toBe('nada')
+    expect(retrocesoAlReanudar(60_000)).toBe('nada')
+    expect(retrocesoAlReanudar(2 * 60_000)).toBe('frase')
+    expect(retrocesoAlReanudar(5 * 60_000)).toBe('frase')
+    expect(retrocesoAlReanudar(5 * 60_000 + 1)).toBe('anterior')
+  })
+
+  const pausarYVolver = async (pausaMs: number) => {
+    const { motor, el, avanzarReloj } = montar()
+    motor.abrir(libro(), { capitulo: 0, vozId: 'v', velocidad: 1 })
+    await esperar()
+    el.currentTime = 14 // a mitad de la segunda frase (10–19 s)
+    el.emitir('timeupdate')
+    motor.pausar()
+    avanzarReloj(pausaMs)
+    motor.reproducir()
+    return el.currentTime
+  }
+  it('tras 30 s sigue justo donde se paró', async () => {
+    expect(await pausarYVolver(30_000)).toBe(14)
+  })
+  it('tras 2 min vuelve al principio de la frase cortada', async () => {
+    expect(await pausarYVolver(2 * 60_000)).toBe(10)
+  })
+  it('tras 10 min vuelve a la frase anterior', async () => {
+    expect(await pausarYVolver(10 * 60_000)).toBe(0)
   })
 })
 

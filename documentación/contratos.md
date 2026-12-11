@@ -5,6 +5,13 @@
 
 ## Cambios
 
+### Nota 2026-12-11 (rama `magia-ui`; sin cambios de API ni de base de datos)
+La web empieza a depender de dos cosas que ya existían (ver `documentación/magia-ui.md`):
+- **C4 `GET /v1/sesiones/resumen`** con `desde` = 1 de enero del año en curso (hora de la casa) y `hasta` = hoy, para
+  «Tu año hasta hoy»: cuenta con el tope de **366 días** (`SesionServiceImpl.DIAS_MAXIMOS`). No bajarlo sin avisar.
+- **`POST /v1/libros/all` con `pestana: LEIDOS` y `orden: TERMINADO`** y su `fechaFin` para contar los libros terminados en el año (la meta
+  anual). La meta vive en el dispositivo (`@biblioteca_ah_meta_anual`), no en el servidor.
+
 ### v1.9 — 2026-11-25 (0.5.0: diario del reproductor, «Leyendo» manda, libros solo registro; todo aditivo)
 Contratos C9, C10.1, C10.2 y C11 de `contratos-0.5.0.md`. Flyway **V8** (solo una tabla nueva y sus índices):
 `bah_lib_diario(id uuid, usuario_id bigint, ejemplar_id uuid null, cuando timestamptz, tipo varchar(40), capitulo int

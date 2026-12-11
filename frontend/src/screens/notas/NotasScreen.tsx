@@ -5,9 +5,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 
 import Button from '@componentes/atoms/Button'
+import Esqueleto from '@componentes/atoms/Esqueleto'
 import Icono from '@componentes/atoms/Icono'
 import Input from '@componentes/atoms/Input'
-import Spinner from '@componentes/atoms/Spinner'
 import Portada from '@componentes/estanteria/Portada'
 import EmptyState from '@componentes/molecules/EmptyState'
 import Encabezado, { BotonIcono } from '@componentes/molecules/Encabezado'
@@ -263,7 +263,7 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </ScrollView>
 
-        {cargando && !grupos.length ? <Spinner /> : null}
+        {cargando && !grupos.length ? <Esqueleto variante="lista" /> : null}
         {error ? <EstadoError mensaje={error} onReintentar={cargar} /> : null}
         {!cargando && !error && !grupos.length ? (
           <EmptyState

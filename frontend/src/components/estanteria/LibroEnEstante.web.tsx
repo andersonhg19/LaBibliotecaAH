@@ -15,6 +15,7 @@ import { fuentes } from '@tema'
 import { paleta } from '@tema/colors'
 import { fibraPapel, guardaMarmolada } from '@tema/madera'
 import { reducirMovimiento } from '@tema/web'
+import { vibrar } from '@utils/haptico'
 import { abrirTapa, golpeMadera, roceMadera } from '@utils/sonidos'
 
 /*
@@ -147,11 +148,7 @@ const LibroEnEstante: React.FC<PropsLibroEnEstante> = (props) => {
     }
     const r = (cuerpo.current ?? el).getBoundingClientRect()
     roceMadera()
-    try {
-      navigator.vibrate?.(12)
-    } catch {
-      /* sin vibración */
-    }
+    vibrar('firme')
     poner({
       rect: { left: r.left, top: r.top, width: r.width, height: r.height },
       fase: 'sacado',

@@ -71,3 +71,38 @@ export function avisoDeVoz(v: EstadoVoz, ahora: number): AvisoVoz | null {
   if (v.mensaje) return { texto: v.mensaje, tono: 'info', reintentar: false }
   return null
 }
+
+let fundidoPosible: boolean | null = null
+
+/**
+ * ¿Este navegador deja bajar el volumen del <audio>? En el iPhone y el iPad NO (Apple: «the volume property is not
+ * settable in JavaScript»; leerlo da siempre 1): allí el temporizador corta sin fundido y la pantalla no debe
+ * prometerlo. Se mira una vez.
+ */
+export function hayFundido(
+  crear: () => { volume: number } | null = () => (typeof Audio === 'undefined' ? null : new Audio()),
+): boolean {
+  if (fundidoPosible != null) return fundidoPosible
+  try {
+    const a = crear()
+    if (!a) return (fundidoPosible = false)
+    a.volume = 0.5
+    fundidoPosible = Math.abs(a.volume - 0.5) < 0.01
+  } catch {
+    fundidoPosible = false
+  }
+  return fundidoPosible
+}
+
+/** Para las pruebas. */
+export const olvidarFundido = () => {
+  fundidoPosible = null
+}
+
+/** Lo que dice la tarjeta del temporizador por minutos. */
+export function textoTemporizador(restanteSeg: number, enPausa: boolean, conFundido: boolean): string {
+  if (enPausa) return `En pausa: quedan ${reloj(restanteSeg)} (cuenta solo mientras suena).`
+  return conFundido
+    ? `Se apaga en ${reloj(restanteSeg)} (con un fundido de 10 s).`
+    : `Se apaga en ${reloj(restanteSeg)}.`
+}

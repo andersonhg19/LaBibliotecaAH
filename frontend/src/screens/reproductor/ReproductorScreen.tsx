@@ -7,8 +7,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import Button from '@componentes/atoms/Button'
 import Chip from '@componentes/atoms/Chip'
 import Deslizador from '@componentes/atoms/Deslizador'
+import Esqueleto from '@componentes/atoms/Esqueleto'
 import Icono from '@componentes/atoms/Icono'
-import Spinner from '@componentes/atoms/Spinner'
 import AppText from '@componentes/atoms/Text'
 import Portada from '@componentes/estanteria/Portada'
 import { SALA_ESCUCHA } from '@componentes/lector/disenoLector'
@@ -22,7 +22,14 @@ import PanelTexto from '@componentes/reproductor/PanelTexto'
 import Pastilla from '@componentes/reproductor/Pastilla'
 import SelloGuardado from '@componentes/reproductor/SelloGuardado'
 import TarjetaCapitulo from '@componentes/reproductor/TarjetaCapitulo'
-import { avisoDeVoz, duracionHumana, restanteLibro, textoRestante } from '@componentes/reproductor/estadoVoz'
+import {
+  avisoDeVoz,
+  duracionHumana,
+  hayFundido,
+  restanteLibro,
+  textoRestante,
+  textoTemporizador,
+} from '@componentes/reproductor/estadoVoz'
 import { useAhora } from '@componentes/reproductor/useAhora'
 import { usePreferencias } from '@contextos/PreferenciasContext'
 import { useTheme } from '@contextos/ThemeContext'
@@ -39,12 +46,17 @@ import { luzLampara } from '@tema/madera'
 import { web } from '@tema/web'
 import type { EjemplarDetalleDTO, VozDTO } from '@tipos'
 import { estadoElegible } from '@utils/aria'
+import { resplandor, useColorPortada } from '@utils/colorPortada'
+import { celebrarFin, cuandoSeVea } from '@utils/confeti'
 import { escucharLibro, inicioDeEscucha } from '@utils/escuchar'
+import { vibrar } from '@utils/haptico'
 import { faltaTemporizador } from '@utils/motorAudio'
 
 type Props = NativeStackScreenProps<Rutas, 'Escuchar'>
 
 const TEMPORIZADORES = [5, 10, 15, 30, 45, 60]
+/** (Magia de la UI) Lo que alarga «+5 min» sin empezar de nuevo. */
+export const EXTENSION_MIN = 5
 
 /** Alto aproximado de la cabecera, de la barra de controles fija y de título + autor + pastillas. */
 const ALTO_CABECERA = 60
@@ -84,6 +96,8 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
   const [libro, setLibro] = useState<EjemplarDetalleDTO | null>(null)
   const [voces, setVoces] = useState<VozDTO[]>([])
   const muestra = useRef<HTMLAudioElement | null>(null)
+  /* La portada: de ahí sale el confeti al terminar el libro escuchándolo. */
+  const refPortada = useRef<View | null>(null)
   const [textoAbierto, setTextoAbierto] = useState(false)
   const [cineAbierto, setCineAbierto] = useState(false)
   const [capitulosAbiertos, setCapitulosAbiertos] = useState(false)
@@ -115,7 +129,22 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
 
   useEffect(() => () => muestra.current?.pause(), [])
 
-  if (cargando && !libro) return <Spinner fullScreen />
+  /* El color de la tapa tiñe la luz detrás de la portada (magia de la UI). */
+  const color = useColorPortada(libro)
+
+  /* Terminar el libro escuchándolo también se celebra (una vez por libro y dispositivo), cuando la página se vea. */
+  const terminado = !!libro && v.libro?.ejemplarId === id && v.finDelLibro
+  useEffect(() => {
+    if (!terminado) return
+    return cuandoSeVea(() => void celebrarFin(id, refPortada.current))
+  }, [terminado, id])
+
+  if (cargando && !libro)
+    return (
+      <Sala>
+        <Esqueleto variante="reproductor" ancho={Math.min(width, 640)} />
+      </Sala>
+    )
   if (error && !libro) return <EstadoError mensaje={error} onReintentar={cargar} />
   if (!libro) return null
 
@@ -140,7 +169,11 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
   tocarFraseActual.current = irA
   const elegirCapitulo = (indice: number) => (esteLibro ? motor.irACapitulo(indice) : irA(idDeFrase(indice, 0)))
   const posicionCap = textoPosicion(libro.capitulos, capActual, libro.titulo)
-  const alternar = () => (esteLibro ? motor.alternar() : empezar())
+  const alternar = () => {
+    vibrar('toque')
+    if (esteLibro) motor.alternar()
+    else empezar()
+  }
   /* Si suena OTRO libro, los controles de esta pantalla no lo tocan (QA LV-P3). */
   const siEste = (fn: () => void) => () => {
     if (esteLibro) fn()
@@ -166,7 +199,24 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const portada = (
     <View style={[styles.portada, web({ backgroundImage: luzLampara(isDark) })]}>
-      <Portada libro={libro} ancho={anchoPortada} />
+      {color ? (
+        <View
+          pointerEvents="none"
+          testID="resplandor-portada"
+          style={[
+            StyleSheet.absoluteFill,
+            web({
+              backgroundImage: resplandor(color, isDark),
+              animationName: 'bah-aparece',
+              animationDuration: '900ms',
+              animationFillMode: 'both',
+            }),
+          ]}
+        />
+      ) : null}
+      <View ref={refPortada}>
+        <Portada libro={libro} ancho={anchoPortada} />
+      </View>
     </View>
   )
 
@@ -398,14 +448,31 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
                     etiqueta={`${m} min`}
                     icono="temporizador"
                     activo={v.temporizador?.tipo === 'minutos' && v.temporizador.minutos === m}
-                    onPress={siEste(() => motor.setTemporizador({ minutos: m }))}
+                    onPress={siEste(() => {
+                      vibrar('toque')
+                      motor.setTemporizador({ minutos: m })
+                    })}
                   />
                 ))}
                 <Chip
                   etiqueta="Al final del capítulo"
                   activo={v.temporizador?.tipo === 'capitulo'}
-                  onPress={siEste(() => motor.setTemporizador('capitulo'))}
+                  onPress={siEste(() => {
+                    vibrar('toque')
+                    motor.setTemporizador('capitulo')
+                  })}
                 />
+                {v.temporizador?.tipo === 'minutos' ? (
+                  <Chip
+                    etiqueta={`+${EXTENSION_MIN} min`}
+                    onPress={siEste(() => {
+                      vibrar('toque')
+                      motor.extenderTemporizador(EXTENSION_MIN)
+                    })}
+                    accessibilityLabel={`Alargar el temporizador ${EXTENSION_MIN} minutos`}
+                    testID="extender-temporizador"
+                  />
+                ) : null}
                 {v.temporizador ? (
                   <Chip
                     etiqueta="Quitar"
@@ -417,9 +484,11 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
               </View>
               {restante != null ? (
                 <AppText variant="caption">
-                  {v.temporizador?.tipo === 'minutos' && v.temporizador.pausadoCon != null
-                    ? `En pausa: quedan ${reloj(restante)} (cuenta solo mientras suena).`
-                    : `Se apaga en ${reloj(restante)} (con un fundido de 10 s).`}
+                  {textoTemporizador(
+                    restante,
+                    v.temporizador?.tipo === 'minutos' && v.temporizador.pausadoCon != null,
+                    hayFundido(),
+                  )}
                 </AppText>
               ) : null}
             </View>
