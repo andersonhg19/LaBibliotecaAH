@@ -687,5 +687,5 @@ Pedido del dueño: un estado aparte para lo pendiente que interesa menos, y pode
 | Filtrar por estado | Pestañas nuevas en «Tu lectura», no un filtro aparte | Ya había pestañas por estado con cuenta; un segundo sistema chocaría con ellas |
 | Pestañas nuevas a cero | Ocultas (salvo la abierta) | La 0.5.4 ordenó la barra; siete chips con ceros la volverían a llenar |
 | Balda «Para después» en la entrada | No | El dueño lo describe como de menor interés; la entrada es para lo que se va a leer |
-| «Lo dejo para después» (salir de «Leyendo») | Sigue yendo a «Por leer» | Decisión de la 0.5.0 (C10.4): lo que se pausa se retoma pronto; se pregunta al dueño |
+| «Lo dejo para después» (salir de «Leyendo») | Va a «Para después»; se suma «Lo retomo pronto» → «Por leer» | El nombre ya es un estado propio: la hoja ofrece las dos salidas |
 | Nombre de la pestaña de abandonados | `ABANDONADOS` | Como `LEIDOS`: la pestaña es la lista, el estado es `ABANDONADO` |
