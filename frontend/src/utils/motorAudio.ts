@@ -2241,23 +2241,6 @@ export class MotorAudio {
     })
   }
 
-  /**
-   * (Magia de la UI) «+5 min»: alarga el temporizador por minutos sin empezarlo de nuevo (y deshace el fundido si ya
-   * había empezado). Sin temporizador por minutos, pone uno de esos minutos.
-   */
-  extenderTemporizador(minutos: number) {
-    const t = this.estado.temporizador
-    if (t?.tipo !== 'minutos') return this.setTemporizador({ minutos })
-    if (this.el) this.el.volume = 1
-    const ms = minutos * 60_000
-    this.poner({
-      temporizador:
-        t.pausadoCon != null
-          ? { ...t, minutos: t.minutos + minutos, pausadoCon: t.pausadoCon + ms }
-          : { ...t, minutos: t.minutos + minutos, finEn: Math.max(t.finEn, this.deps.ahora()) + ms },
-    })
-  }
-
   /** RP-14: el temporizador por minutos no cuenta con la voz en pausa. */
   private pausarTemporizador() {
     const t = this.estado.temporizador
