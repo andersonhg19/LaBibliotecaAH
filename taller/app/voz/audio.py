@@ -66,10 +66,6 @@ def silencio(segundos: float) -> bytes:
     return b"\x00\x00" * round(segundos * FRECUENCIA)
 
 
-def duracion_pcm(pcm_bytes: int) -> float:
-    return pcm_bytes / BYTES_POR_MUESTRA / FRECUENCIA
-
-
 # (0.4.0) Volumen (V-05): ganancia fija por capítulo + limitador de picos. `latency=1` compensa el retardo del
 # limitador (mismas muestras y en el mismo sitio: los tiempos no cambian) y `level=0` evita que reajuste el nivel.
 # (B10) El limitador trabaja SOBREMUESTREADO ×4 (así ve los picos entre muestras: el pico verdadero) con el techo
@@ -402,35 +398,6 @@ def _codificar_a(args: list[str], pares: list[tuple[Path, Path]]) -> None:
     finally:
         for tmp, _ in pares:
             tmp.unlink(missing_ok=True)
-
-
-def variante_2x(entrada: Path, salida: Path) -> None:
-    tmp = _temporal(salida)
-    _ejecutar(
-        [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-nostdin",
-            "-y",
-            "-i",
-            str(entrada),
-            "-filter:a",
-            "atempo=2.0",
-            "-c:a",
-            "aac",
-            "-profile:a",
-            "aac_low",
-            "-b:a",
-            BITRATE,
-            "-ac",
-            "1",
-            "-movflags",
-            "+faststart",
-            str(tmp),
-        ]
-    )
-    os.replace(tmp, salida)
 
 
 def duracion(ruta: Path) -> float:

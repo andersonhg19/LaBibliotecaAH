@@ -64,7 +64,6 @@ class Msj(StrEnum):
         "Quedó registrado para revisarlo; puedes volver a intentarlo más tarde."
     )
     CAPITULO_INEXISTENTE = "El capítulo {capitulo} no existe o el libro aún no está convertido."
-    CAPITULO_SIN_TEXTO = "El capítulo {capitulo} no tiene texto para leer."
     VOZ_DESCONOCIDA = "La voz «{voz}» no está disponible. Elige otra voz de la lista."
     TRABAJO_VOZ_INCOMPLETO = "La petición de audio está incompleta (falta la voz o el capítulo)."
     SERVICIO_VOZ_CAIDO = "El servicio de voz no respondió tras varios intentos; se volverá a probar más tarde."

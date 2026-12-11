@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 
 from lxml import etree
 
@@ -72,10 +71,6 @@ class Libro:
     # ruta relativa a OEBPS (p. ej. "imagenes/img-001.jpg") → (bytes, media-type)
     recursos: dict[str, tuple[bytes, str]] = field(default_factory=dict)
     portada: bytes | None = None  # imagen en cualquier formato; se normaliza a JPEG
-
-
-def metadatos_vacios() -> dict[str, Any]:
-    return Libro().metadatos
 
 
 TIPOS_IMAGEN = {
