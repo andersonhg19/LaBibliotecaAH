@@ -66,6 +66,13 @@ Cada punto tiene sus pruebas (en español, junto al código). Todo respeta «Red
 2. **«Tu año hasta hoy»** (resumen anual tipo Wrapped, sin salir de casa): libros terminados, tiempo leyendo y
    escuchando, días con lectura, mejor racha del año, mes más lector y el libro que más te acompañó. Las tarjetas llegan
    una tras otra. `screens/estadisticas/TuAnio.tsx`.
+   **Dónde se ve:** solo dentro de «Tus lecturas» (icono de barras o menú de la entrada). Decisión del dueño: le gusta,
+   pero como sala a la que se entra queriendo; **nada de esto sale en la pantalla de entrada**.
+   **Y lo que has leído, y cuándo** (al final de «Tus lecturas»): los libros de «Leídos» agrupados por mes
+   («marzo de 2026 · 2») con su día de fin, del último al primero; se ven los meses de este año y los anteriores con
+   «Ver los años anteriores». Cada libro abre su ficha. Reutiliza la consulta de la pestaña «Leídos» (`orden:
+   TERMINADO`) y la misma lectura de la fecha de fin que la meta (`fechaDeFin`, `agruparPorMes`); la lista sirve a la
+   vez para contar la meta. `screens/estadisticas/LoLeido.tsx`.
 3. **Cifras que cuentan** hasta su valor (0,8 s, frenando al final) en las estadísticas; el lector de pantalla lee el
    valor final. `components/atoms/CifraViva.tsx`.
 4. **Sello «¡Tu mejor racha!»** con un destello cuando la racha de hoy (≥ 3 días) iguala o bate la mejor.
@@ -88,8 +95,8 @@ Cada punto tiene sus pruebas (en español, junto al código). Todo respeta «Red
 - **Ninguna ruta nueva ni migración.** Se usan:
   - `GET /v1/sesiones/resumen?desde=AAAA-01-01&hasta=hoy` (C4) para el año: depende del tope de **366 días** de
     `SesionServiceImpl.DIAS_MAXIMOS`. Si el servidor bajara ese tope, «Tu año» dejaría de verse (la pantalla sigue).
-  - `POST /v1/libros/all` con `pestana: LEIDOS`, `orden: TERMINADO` (0.5.2), `size: 200`, y su `fechaFin`: se para en
-    cuanto una página acaba antes del año (casi siempre basta una petición; como mucho 10).
+  - `POST /v1/libros/all` con `pestana: LEIDOS`, `orden: TERMINADO` (0.5.2), `size: 200`, todas las páginas (como
+    mucho 10), con `titulo`, `autores` y `fechaFin`: cuenta la meta y pinta «Lo que has leído».
     Un «Ya lo leí» con fecha a mano llega como las 00:00 UTC del día elegido (C11) y cuenta en ese día; un fin real se
     mira en la hora de la casa (America/Bogota).
 - **En el dispositivo** (AsyncStorage, como las preferencias): `@biblioteca_ah_meta_anual` (la meta, 1..365) y
