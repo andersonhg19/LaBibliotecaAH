@@ -1,10 +1,10 @@
 import React from 'react'
 
-import { fireEvent, render, waitFor } from '@testing-library/react-native'
+import { render, waitFor } from '@testing-library/react-native'
 
 import { PreferenciasProvider } from '@contextos/PreferenciasContext'
 import { ThemeProvider } from '@contextos/ThemeContext'
-import ReproductorScreen, { EXTENSION_MIN } from '@pantallas/reproductor/ReproductorScreen'
+import ReproductorScreen from '@pantallas/reproductor/ReproductorScreen'
 import { librosService, vocesService } from '@servicios/bibliotecaService'
 import { CAPITULOS_DEMO, VOCES_DEMO, librosIniciales } from '@servicios/mock/datos'
 import type { EjemplarDTO } from '@tipos'
@@ -12,8 +12,8 @@ import { celebrarFin } from '@utils/confeti'
 
 /*
  * MAGIA DE LA UI EN EL REPRODUCTOR (documentación/magia-ui.md): la silueta
- * mientras carga (no una rueda), «+5 min» en el temporizador y la celebración
- * al terminar el libro escuchándolo.
+ * mientras carga (no una rueda), el temporizador que no promete un fundido que
+ * no puede hacer y la celebración al terminar el libro escuchándolo.
  */
 
 jest.mock('@servicios/bibliotecaService')
@@ -29,7 +29,7 @@ jest.mock('@utils/confeti', () => ({
   },
 }))
 
-const mockMotor = { extenderTemporizador: jest.fn(), setTemporizador: jest.fn(), alternar: jest.fn() }
+const mockMotor = { setTemporizador: jest.fn(), alternar: jest.fn() }
 let mockEstadoVoz: Record<string, unknown> = { libro: null, fase: 'inactivo' }
 jest.mock('@contextos/VozContext', () => ({
   motor: new Proxy({}, { get: (_t, k: string) => (mockMotor as Record<string, unknown>)[k] ?? (() => undefined) }),
@@ -89,22 +89,12 @@ describe('mientras carga', () => {
   })
 })
 
-describe('«+5 min» en el temporizador', () => {
-  it('solo con un temporizador por minutos, y alarga sin empezar de nuevo', async () => {
+describe('el temporizador', () => {
+  it('sin <audio> que deje bajar el volumen (como el iPhone), no promete fundido', async () => {
     mockEstadoVoz = voz({ temporizador: { tipo: 'minutos', minutos: 15, finEn: Date.now() + 60_000 } })
     const r = render(pantalla(), { wrapper: Envoltura })
-    await waitFor(() => expect(r.getByTestId('extender-temporizador')).toBeTruthy())
-    expect(r.getByLabelText(`Alargar el temporizador ${EXTENSION_MIN} minutos`)).toBeTruthy()
-    fireEvent.press(r.getByTestId('extender-temporizador'))
-    expect(mockMotor.extenderTemporizador).toHaveBeenCalledWith(5)
-    // En las pruebas no hay <audio>: como en el iPhone, no se promete fundido.
-    expect(r.getByText(/^Se apaga en \d+:\d\d\.$/)).toBeTruthy()
-  })
-  it('al final del capítulo o sin temporizador, no aparece', async () => {
-    mockEstadoVoz = voz({ temporizador: { tipo: 'capitulo' } })
-    const r = render(pantalla(), { wrapper: Envoltura })
-    await waitFor(() => expect(r.getByTestId('barra-controles')).toBeTruthy())
-    expect(r.queryByTestId('extender-temporizador')).toBeNull()
+    await waitFor(() => expect(r.getByText(/^Se apaga en \d+:\d\d\.$/)).toBeTruthy())
+    expect(r.queryByText(/fundido/)).toBeNull()
   })
 })
 

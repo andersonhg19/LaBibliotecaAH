@@ -55,8 +55,6 @@ import { faltaTemporizador } from '@utils/motorAudio'
 type Props = NativeStackScreenProps<Rutas, 'Escuchar'>
 
 const TEMPORIZADORES = [5, 10, 15, 30, 45, 60]
-/** (Magia de la UI) Lo que alarga «+5 min» sin empezar de nuevo. */
-export const EXTENSION_MIN = 5
 
 /** Alto aproximado de la cabecera, de la barra de controles fija y de título + autor + pastillas. */
 const ALTO_CABECERA = 60
@@ -462,17 +460,6 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
                     motor.setTemporizador('capitulo')
                   })}
                 />
-                {v.temporizador?.tipo === 'minutos' ? (
-                  <Chip
-                    etiqueta={`+${EXTENSION_MIN} min`}
-                    onPress={siEste(() => {
-                      vibrar('toque')
-                      motor.extenderTemporizador(EXTENSION_MIN)
-                    })}
-                    accessibilityLabel={`Alargar el temporizador ${EXTENSION_MIN} minutos`}
-                    testID="extender-temporizador"
-                  />
-                ) : null}
                 {v.temporizador ? (
                   <Chip
                     etiqueta="Quitar"

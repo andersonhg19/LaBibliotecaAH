@@ -269,36 +269,6 @@ describe('Temporizador por minutos (RP-14, D13)', () => {
   })
 })
 
-describe('Magia de la UI · «+5 min» en el temporizador', () => {
-  it('alarga sin empezar de nuevo y deshace el fundido que ya había empezado', async () => {
-    const { motor, el, avanzarReloj } = montar()
-    motor.abrir(libro(), { capitulo: 0, vozId: 'v', velocidad: 1 })
-    await esperar()
-    motor.setTemporizador({ minutos: 10 })
-    const ahora = avanzarReloj(10 * 60_000 - 5_000) // quedan 5 s: a mitad del fundido
-    el.emitir('timeupdate')
-    expect(el.volume).toBeCloseTo(0.5)
-    motor.extenderTemporizador(5)
-    expect(el.volume).toBe(1)
-    const t = motor.obtener().temporizador
-    expect(t?.tipo === 'minutos' && t.minutos).toBe(15)
-    expect(faltaTemporizador(t, ahora)).toBe(305)
-  })
-  it('en pausa alarga lo que quedaba; sin temporizador, pone uno', async () => {
-    const { motor } = montar()
-    motor.abrir(libro(), { capitulo: 0, vozId: 'v', velocidad: 1, reproducir: false })
-    await esperar()
-    motor.setTemporizador({ minutos: 10 })
-    motor.extenderTemporizador(5)
-    const t = motor.obtener().temporizador
-    expect(t?.tipo === 'minutos' && t.pausadoCon).toBe(15 * 60_000)
-    motor.setTemporizador(null)
-    motor.extenderTemporizador(5)
-    const t2 = motor.obtener().temporizador
-    expect(t2?.tipo === 'minutos' && t2.minutos).toBe(5)
-  })
-})
-
 describe('Magia de la UI · retroceso al reanudar según la pausa', () => {
   it('hasta 1 min nada; hasta 5 min, la frase cortada; más, la anterior', () => {
     expect(retrocesoAlReanudar(0)).toBe('nada')

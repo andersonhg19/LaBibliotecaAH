@@ -41,7 +41,7 @@ Búsquedas hechas en `frontend/src` (español e inglés): `temporizador|sleep`, 
 | Esqueletos | **Ya existían** para ficha, portadas y baldas; el reproductor, el lector y las notas seguían con una rueda | `components/atoms/Esqueleto.tsx` |
 | Saludo según la hora | **Ya existía** («Buenos días / tardes / noches») | `screens/biblioteca/BibliotecaScreen.tsx` |
 | «Continuar donde ibas» | **Ya existía**: «Leyendo» manda en la entrada (atril) y el mini reproductor | `components/estanteria/Atril.tsx`, `MiniReproductor.tsx` |
-| Temporizador de sueño | **Ya existía**: 5–60 min, «al final del capítulo», no cuenta en pausa, fundido de 10 s. **Faltaba**: alargar sin empezar de nuevo, y la pantalla prometía el fundido también en el iPhone, donde no ocurre | `utils/motorAudio.ts`, `ReproductorScreen.tsx` |
+| Temporizador de sueño | **Ya existía**: 5–60 min, «al final del capítulo», no cuenta en pausa, fundido de 10 s. **Faltaba**: la pantalla prometía el fundido también en el iPhone, donde no ocurre | `utils/motorAudio.ts`, `ReproductorScreen.tsx` |
 | Retroceso al reanudar | **Ya existía** solo tras más de 5 min (una frase atrás); una pausa de 2 min retomaba a mitad de palabra | `utils/motorAudio.ts` |
 | Onda y halo de la voz | **Ya existían** (de la envolvente precalculada, sin Web Audio por iOS) | `components/reproductor/ControlesVoz.tsx` |
 | Rachas y minutos por día | **Ya existían** (30 días, racha actual y mejor) | `screens/estadisticas/EstadisticasScreen.tsx`, contrato C4 |
@@ -74,9 +74,8 @@ Cada punto tiene sus pruebas (en español, junto al código). Todo respeta «Red
    nunca va sobre ese color: el contraste no cambia. `utils/colorPortada.ts`.
 6. **Celebración al terminar el libro escuchándolo** (faltaba: solo se celebraba leyendo). Si el iPhone está bloqueado
    al acabar, el confeti espera a que se vuelva a ver la página (`cuandoSeVea`).
-7. **Temporizador: «+5 min»** alarga sin empezar de nuevo (y deshace el fundido si ya había empezado); y la pantalla
-   **ya no promete el fundido en el iPhone**, donde el volumen es de solo lectura (se detecta una vez). `motor.extenderTemporizador`,
-   `estadoVoz.hayFundido/textoTemporizador`.
+7. **El temporizador ya no promete el fundido en el iPhone**, donde el volumen es de solo lectura (se detecta una
+   vez): allí dice «Se apaga en 4:00.» en vez de «(con un fundido de 10 s)». `estadoVoz.hayFundido/textoTemporizador`.
 8. **Retroceso al reanudar por tramos** (idea de BookPlayer, por frases, que es la unidad de la voz): hasta 1 min, nada;
    hasta 5 min, al principio de la frase cortada; más, la frase anterior (lo de antes). `retrocesoAlReanudar`.
 9. **Esqueletos en el reproductor, el lector y las notas** en vez de la rueda (variantes `reproductor`, `pagina`, `lista`).
@@ -103,8 +102,9 @@ Cada punto tiene sus pruebas (en español, junto al código). Todo respeta «Red
 | Idea | Por qué no (ahora) |
 |---|---|
 | Fundido real del temporizador en el iPhone con Web Audio (`GainNode`) | Pasar la voz por Web Audio calla el audio en segundo plano en iOS (decisión del contrato C7 y de `ControlesVoz`). Se prefirió decir la verdad en pantalla |
-| «Agitar para alargar» el temporizador (Audible, BookPlayer) | `DeviceMotionEvent` en iOS pide permiso con un toque y no llega con la pantalla bloqueada, justo cuando importa. «+5 min» cubre el caso |
+| «Agitar para alargar» el temporizador (Audible, BookPlayer) | `DeviceMotionEvent` en iOS pide permiso con un toque y no llega con la pantalla bloqueada, justo cuando importa |
 | View Transitions entre pantallas (portada que se expande al abrir) | El vuelo FLIP de `utils/vuelo.ts` ya lo hace con más soporte; mezclar ambas con react-navigation daría dobles animaciones |
+| Botón «+5 min» en el temporizador (alargar sin empezar de nuevo) | El dueño no lo quiere (se hizo y se quitó en la misma rama) |
 | Pull-to-refresh en la biblioteca | La pantalla es de la rama paralela (filtros y subida), y el CSS global fija `overscroll-behavior-y: none`: el gesto chocaría con esa decisión |
 | Deslizar en la biblioteca y en los filtros | Misma razón: zona de la rama paralela |
 | Meta diaria de minutos (Apple Books) | La racha ya cubre el hábito diario; una segunda meta satura la pantalla (preferencia del dueño: vivo pero práctico) |
