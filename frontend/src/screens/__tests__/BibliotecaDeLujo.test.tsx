@@ -216,6 +216,21 @@ describe('La estantería', () => {
     await act(async () => fireEvent.press(r.getByText('Elegir un libro')))
     await waitFor(() => expect(r.getByTestId('pestana-POR_LEER').props.accessibilityState.selected).toBe(true))
   })
+
+  it('0.5.4: sin nada en «Por leer» (lo nuevo llega sin estado), «Elegir un libro» abre todo el catálogo', async () => {
+    mockLibros.todos.mockImplementation(async (f) =>
+      f.pestana === 'LEYENDO' || f.pestana === 'POR_LEER' ? pagina([]) : porPestana(f),
+    )
+    const { nav } = navegacion()
+    const r = render(<BibliotecaScreen navigation={nav} route={{ key: 'b', name: 'Biblioteca' }} />, {
+      wrapper: Envoltura,
+    })
+    await waitFor(() => expect(r.getByText('Nada en el atril todavía.')).toBeTruthy())
+    await waitFor(() => expect(r.getByTestId('estante-recientes')).toBeTruthy())
+    expect(r.queryByTestId('estante-por-leer')).toBeNull()
+    await act(async () => fireEvent.press(r.getByText('Elegir un libro')))
+    await waitFor(() => expect(r.getByTestId('pestana-TODO').props.accessibilityState.selected).toBe(true))
+  })
 })
 
 describe('Tus colecciones (BI-04)', () => {

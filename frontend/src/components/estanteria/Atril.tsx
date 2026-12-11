@@ -21,7 +21,7 @@ import type { EjemplarDTO } from '@tipos'
 interface Props {
   libros: EjemplarDTO[]
   onAbrir: (l: EjemplarDTO) => void
-  /** Vacío: "Elegir un libro" (abre el catálogo en Por leer). */
+  /** Vacío: "Elegir un libro" (abre el catálogo en Por leer, o en Todo si no hay nada por leer). */
   onElegir: () => void
   anchoPortada?: number
   /** En el PC: la tarjeta «Sigue donde lo dejaste» al lado del atril (llena la balda con algo útil). */

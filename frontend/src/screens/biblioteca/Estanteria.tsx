@@ -458,7 +458,8 @@ const Estanteria: React.FC<Props> = ({
           libros={datos.leyendo}
           onAbrir={onAbrir}
           onOpciones={quitar.abrir}
-          onElegir={() => onVerCatalogo?.('POR_LEER', 'RECIENTES')}
+          /* 0.5.4: lo que llega ya no es «Por leer» (llega sin estado): sin nada elegido, a todo el catálogo. */
+          onElegir={() => onVerCatalogo?.(datos.porLeer.length ? 'POR_LEER' : 'TODO', 'RECIENTES')}
           anchoPortada={apaisado ? 88 : columnas > 1 ? 140 : 104}
           onSeguir={columnas > 1 && !apaisado ? onSeguir : undefined}
           onVerTodos={() => onVerCatalogo?.('LEYENDO', 'ULTIMO_ABIERTO')}
