@@ -39,18 +39,25 @@ export const FILTROS_INICIALES: EstadoFiltros = {
 
 /*
  * 0.5.4 · LA BARRA DEL CATÁLOGO, ORDENADA. Dos grupos de pestañas, cada uno en su fila y con su rótulo:
- *  · «Tu lectura» (el estado de los libros): Todo, Leyendo, Por leer, Leídos;
+ *  · «Tu lectura» (el estado de los libros): Todo, Leyendo, Por leer, Para después, Leídos, Abandonados, Sin estado;
  *  · «Más» (otras listas, no estados): Favoritos, Deseos, Documentos.
  * Cada pestaña lleva su cuenta. Debajo, una sola fila de herramientas (Filtros, Orden, Seleccionar, vista).
  * "Todo" sigue PRIMERO (UX-01): es la pestaña por defecto.
+ *
+ * 0.5.5 · UNA PESTAÑA POR ESTADO, en la misma fila «Tu lectura» (no hay un segundo sistema de filtros: el estado es
+ * la pestaña). Las tres nuevas (Para después, Abandonados, Sin estado) son `ocasional`: solo salen si tienen algún
+ * libro (o si es la que está abierta), para que la fila no se llene de ceros.
  */
 export type GrupoPestana = 'lectura' | 'listas'
 
-export const PESTANAS: { clave: Pestana; nombre: string; grupo: GrupoPestana }[] = [
+export const PESTANAS: { clave: Pestana; nombre: string; grupo: GrupoPestana; ocasional?: boolean }[] = [
   { clave: 'TODO', nombre: 'Todo', grupo: 'lectura' },
   { clave: 'LEYENDO', nombre: 'Leyendo', grupo: 'lectura' },
   { clave: 'POR_LEER', nombre: 'Por leer', grupo: 'lectura' },
+  { clave: 'PARA_DESPUES', nombre: 'Para después', grupo: 'lectura', ocasional: true },
   { clave: 'LEIDOS', nombre: 'Leídos', grupo: 'lectura' },
+  { clave: 'ABANDONADOS', nombre: 'Abandonados', grupo: 'lectura', ocasional: true },
+  { clave: 'SIN_ESTADO', nombre: 'Sin estado', grupo: 'lectura', ocasional: true },
   { clave: 'FAVORITOS', nombre: 'Favoritos', grupo: 'listas' },
   { clave: 'DESEOS', nombre: 'Deseos', grupo: 'listas' },
   { clave: 'DOCUMENTOS', nombre: 'Documentos', grupo: 'listas' },
@@ -86,6 +93,14 @@ export const GRUPOS_ORDEN: { clave: GrupoOrden; nombre: string }[] = [
 export function cuentaDe(pestanas: readonly Faceta[] | null | undefined, clave: Pestana): number | null {
   const f = pestanas?.find((p) => p.nombre === clave)
   return f && Number.isFinite(f.n) ? f.n : null
+}
+
+/**
+ * 0.5.5 · Las pestañas que se pintan: las de siempre, y las ocasionales solo si tienen algo (cuenta > 0) o están
+ * abiertas. Sin cuentas todavía (cargando, o un servidor anterior a la 0.5.5), las ocasionales no salen.
+ */
+export function pestanasVisibles(pestanas: readonly Faceta[] | null | undefined, activa: Pestana): typeof PESTANAS {
+  return PESTANAS.filter((p) => !p.ocasional || p.clave === activa || (cuentaDe(pestanas, p.clave) ?? 0) > 0)
 }
 
 /**

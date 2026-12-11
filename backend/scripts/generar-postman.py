@@ -29,6 +29,16 @@ VARIANTES = {
     # v1.2: facetas de una pestana (QA BI-13).
     "/v1/libros/facetas": [
         ("Facetas de documentos", {"pestana": "DOCUMENTOS"}),
+        # 0.5.5: una pestana por cada estado de lectura.
+        ("Facetas de Para despues (0.5.5)", {"pestana": "PARA_DESPUES"}),
+    ],
+    # 0.5.5: filtrar el catalogo por estado (PARA_DESPUES, ABANDONADOS, SIN_ESTADO se suman a las de antes).
+    "/v1/libros/all": [
+        ("Catalogo: Para despues (0.5.5)", {"pestana": "PARA_DESPUES", "orden": "RECIENTES", "page": 0, "size": 30}),
+        ("Catalogo: sin estado (0.5.5)", {"pestana": "SIN_ESTADO", "orden": "RECIENTES", "page": 0, "size": 30}),
+    ],
+    "/v1/libros/lote": [
+        ("Lote a Para despues (0.5.5)", {"ids": ["00000000-0000-0000-0000-000000000000"], "estado": "PARA_DESPUES"}),
     ],
     # v1.2: un capitulo en ERROR solo se reintenta si se pide (QA DA-02).
     "/v1/audio/estado": [
@@ -69,6 +79,8 @@ VARIANTES = {
     ],
     "/v1/libros/registro": [
         ("Solo registro: por leer, sin fecha", {"titulo": "Rayuela", "autores": ["Julio Cortázar"], "estado": "POR_LEER"}),
+        ("Solo registro: para despues (0.5.5)",
+         {"titulo": "Misericordia", "autores": ["Benito Pérez Galdós"], "estado": "PARA_DESPUES"}),
     ],
 }
 
@@ -169,6 +181,8 @@ def main():
                     items.append(peticion(spec, "/" + prefijo, ruta, metodo, op))
                     for nombre, cuerpo in VARIANTES.get(ruta, []):
                         variante = peticion(spec, "/" + prefijo, ruta, metodo, op)
+                        if "body" not in variante["request"]:
+                            continue  # la variante es un cuerpo: no va en el GET de la misma ruta (preparar-libro)
                         variante["name"] = nombre
                         variante["request"]["body"]["raw"] = json.dumps(cuerpo, ensure_ascii=False, indent=2)
                         items.append(variante)

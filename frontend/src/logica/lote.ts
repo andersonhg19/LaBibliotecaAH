@@ -8,7 +8,7 @@ import type { EjemplarDTO, EstadoLectura, LoteLibrosDTO } from '@tipos'
 
 /** Lo que se puede elegir para TODO el lote al traer libros. `null` = ninguno (llegan sin estado). */
 export interface OpcionEstadoSubida {
-  estado: Extract<EstadoLectura, 'POR_LEER' | 'LEYENDO'> | null
+  estado: Extract<EstadoLectura, 'POR_LEER' | 'PARA_DESPUES' | 'LEYENDO'> | null
   titulo: string
   detalle: string
 }
@@ -19,6 +19,11 @@ export const ESTADOS_SUBIDA: readonly OpcionEstadoSubida[] = [
     estado: 'POR_LEER',
     titulo: 'Por leer',
     detalle: 'A mano en su propia balda, sin descargar nada en el dispositivo.',
+  },
+  {
+    estado: 'PARA_DESPUES',
+    titulo: 'Para después',
+    detalle: 'Apartados para más adelante: en su pestaña del catálogo, sin descargar nada.',
   },
   {
     estado: 'LEYENDO',
@@ -36,10 +41,11 @@ export interface OpcionEstadoLote {
 
 export const ESTADOS_LOTE: readonly OpcionEstadoLote[] = [
   { estado: 'POR_LEER', titulo: 'Por leer', icono: 'bookmark' },
+  { estado: 'PARA_DESPUES', titulo: 'Para después', icono: 'temporizador' },
   { estado: 'LEYENDO', titulo: 'Leyendo', icono: 'book' },
   { estado: 'LEIDO', titulo: 'Leído', icono: 'check' },
   { estado: 'ABANDONADO', titulo: 'Abandonado', icono: 'close' },
-  { estado: 'SIN_ESTADO', titulo: 'Sin estado (quitar de «Por leer»)', icono: 'minus' },
+  { estado: 'SIN_ESTADO', titulo: 'Sin estado (quitar el que tenga)', icono: 'minus' },
 ]
 
 /** Etiquetas escritas a mano, separadas por comas: sin vacíos, sin «#», sin repetir (sin distinguir mayúsculas). */

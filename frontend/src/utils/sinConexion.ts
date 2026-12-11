@@ -9,7 +9,7 @@ import { anotarDiario } from '@utils/diario'
  *
  * Regla de producto (Anderson, 2026-11-25): un libro en «Leyendo» tiene TODAS sus
  * pistas de voz preparadas en el servidor y descargadas en el dispositivo; al pasar
- * a Leído / Abandonado / Por leer (o al quitarlo de «Leyendo») se borra la copia del
+ * a Leído / Abandonado / Por leer / Para después (o al quitarlo de «Leyendo») se borra la copia del
  * DISPOSITIVO. El audio del servidor no se borra. Nunca se espera a la descarga para
  * empezar a escuchar: es en segundo plano.
  *

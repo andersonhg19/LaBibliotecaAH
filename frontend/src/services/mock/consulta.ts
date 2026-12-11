@@ -16,6 +16,13 @@ export function cumplePestana(l: EjemplarDTO, p: FiltroLibrosDTO['pestana']): bo
       return l.tipo === 'LIBRO' && l.estado === 'POR_LEER'
     case 'LEIDOS':
       return l.tipo === 'LIBRO' && l.estado === 'LEIDO'
+    // 0.5.5: una pestaña por estado, como el servidor (solo libros).
+    case 'PARA_DESPUES':
+      return l.tipo === 'LIBRO' && l.estado === 'PARA_DESPUES'
+    case 'ABANDONADOS':
+      return l.tipo === 'LIBRO' && l.estado === 'ABANDONADO'
+    case 'SIN_ESTADO':
+      return l.tipo === 'LIBRO' && l.estado === 'SIN_ESTADO'
     case 'FAVORITOS':
       return l.favorito
     case 'DESEOS':
@@ -119,5 +126,16 @@ export function facetas(libros: EjemplarDTO[]): FacetasDTO {
   }
 }
 
-/** 0.5.4: las pestañas que llevan cuenta en el catálogo (como el servidor). */
-const PESTANAS_CUENTA = ['TODO', 'LEYENDO', 'POR_LEER', 'LEIDOS', 'FAVORITOS', 'DESEOS', 'DOCUMENTOS'] as const
+/** 0.5.4: las pestañas que llevan cuenta en el catálogo (como el servidor; 0.5.5: una por estado). */
+const PESTANAS_CUENTA = [
+  'TODO',
+  'LEYENDO',
+  'POR_LEER',
+  'LEIDOS',
+  'FAVORITOS',
+  'DESEOS',
+  'DOCUMENTOS',
+  'PARA_DESPUES',
+  'ABANDONADOS',
+  'SIN_ESTADO',
+] as const

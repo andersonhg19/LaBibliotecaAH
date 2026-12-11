@@ -17,7 +17,13 @@ import java.util.List;
 @Builder
 public class FiltroLibrosDTO {
 
-    public enum Pestana { TODO, LEYENDO, POR_LEER, LEIDOS, FAVORITOS, DESEOS, DOCUMENTOS }
+    /**
+     * (0.5.5) PARA_DESPUES, ABANDONADOS y SIN_ESTADO: una pestana por cada estado de lectura, para poder filtrar por
+     * cualquiera (solo libros, como LEYENDO, POR_LEER y LEIDOS). Se anaden al final: no cambia el orden de las de antes.
+     */
+    public enum Pestana {
+        TODO, LEYENDO, POR_LEER, LEIDOS, FAVORITOS, DESEOS, DOCUMENTOS, PARA_DESPUES, ABANDONADOS, SIN_ESTADO
+    }
 
     /**
      * (0.5.2) TERMINADO: lo leido por la fecha en que se termino (fecha_fin, la que se pone al marcarlo leido o al

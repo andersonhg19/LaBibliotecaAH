@@ -19,7 +19,7 @@ public interface EjemplarCustomRepository {
     record Terminado(UUID id, Instant alcanzado) { }
 
     /**
-     * (0.5.4) Libros del usuario (sin retirar, tipo LIBRO) aun sin terminar (LEYENDO, POR_LEER o SIN_ESTADO) con
+     * (0.5.4) Libros del usuario (sin retirar, tipo LIBRO) aun sin terminar (LEYENDO, POR_LEER, PARA_DESPUES o SIN_ESTADO) con
      * el progreso en {@code umbral} % o mas, guardado DESPUES del ultimo cambio de estado (o sin cambio apuntado).
      */
     List<Terminado> terminadosSinMarcar(Long usuarioId, double umbral);

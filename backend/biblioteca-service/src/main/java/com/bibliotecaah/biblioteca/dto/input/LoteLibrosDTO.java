@@ -35,7 +35,7 @@ public class LoteLibrosDTO {
     @Schema(description = "Ejemplares propios (todos deben ser tuyos: si no, 102 y no cambia nada)")
     private List<@NotNull(message = "{validacion.obligatorio}") UUID> ids;
 
-    @Schema(description = "Estado para todos los libros del lote (POR_LEER, LEYENDO, LEIDO, ABANDONADO o SIN_ESTADO)",
+    @Schema(description = "Estado para todos los libros del lote (POR_LEER, PARA_DESPUES, LEYENDO, LEIDO, ABANDONADO o SIN_ESTADO)",
             example = "POR_LEER")
     private EstadoLectura estado;
 

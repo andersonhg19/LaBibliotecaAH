@@ -1,5 +1,6 @@
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 
+import { sinEmpezar } from '@logica/formato'
 import { consultar, facetas } from '@servicios/mock/consulta'
 import {
   CAPITULOS_DEMO,
@@ -513,7 +514,7 @@ const RUTAS: [RegExp, Manejador][] = [
         if (l) {
           l.porcentaje = Math.round(c.porcentaje ?? l.porcentaje)
           l.ultimaApertura = ahora()
-          if ((l.estado === 'POR_LEER' || l.estado === 'SIN_ESTADO') && l.tipo === 'LIBRO') l.estado = 'LEYENDO'
+          if (sinEmpezar(l.estado) && l.tipo === 'LIBRO') l.estado = 'LEYENDO'
         }
       }
       return ok(db.progreso[c.ejemplarId])

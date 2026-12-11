@@ -452,7 +452,10 @@
               "LEIDOS",
               "FAVORITOS",
               "DESEOS",
-              "DOCUMENTOS"
+              "DOCUMENTOS",
+              "PARA_DESPUES",
+              "ABANDONADOS",
+              "SIN_ESTADO"
             ],
             "type" : "string"
           },
@@ -544,6 +547,7 @@
           "estado" : {
             "enum" : [
               "POR_LEER",
+              "PARA_DESPUES",
               "LEYENDO",
               "LEIDO",
               "ABANDONADO",
@@ -605,9 +609,10 @@
       "LoteLibrosDTO" : {
         "properties" : {
           "estado" : {
-            "description" : "Estado para todos los libros del lote (POR_LEER, LEYENDO, LEIDO, ABANDONADO o SIN_ESTADO)",
+            "description" : "Estado para todos los libros del lote (POR_LEER, PARA_DESPUES, LEYENDO, LEIDO, ABANDONADO o SIN_ESTADO)",
             "enum" : [
               "POR_LEER",
+              "PARA_DESPUES",
               "LEYENDO",
               "LEIDO",
               "ABANDONADO",
@@ -811,6 +816,7 @@
           "estado" : {
             "enum" : [
               "POR_LEER",
+              "PARA_DESPUES",
               "LEYENDO",
               "LEIDO",
               "ABANDONADO",
@@ -2732,7 +2738,7 @@
     },
     "/v1/libros/terminados" : {
       "post" : {
-        "description" : "Red de seguridad al abrir la app: un libro (LEYENDO, POR_LEER o SIN_ESTADO) con el progreso en 98,5 % o mas, guardado despues de su ultimo cambio de estado, pasa a LEIDO con la fecha de ese progreso. Idempotente; lo que sacaste de Leido a mano no vuelve solo.",
+        "description" : "Red de seguridad al abrir la app: un libro (LEYENDO, POR_LEER, PARA_DESPUES o SIN_ESTADO) con el progreso en 98,5 % o mas, guardado despues de su ultimo cambio de estado, pasa a LEIDO con la fecha de ese progreso. Idempotente; lo que sacaste de Leido a mano no vuelve solo.",
         "operationId" : "terminados",
         "responses" : {
           "200" : {

@@ -40,6 +40,8 @@ export const MENSAJES = {
   favoritoQuitado: 'Fuera de favoritos',
   /* 0.5.4: «Por leer», el lote de la subida y la selección múltiple. */
   quitadoDePorLeer: 'Fuera de «Por leer»',
+  /* 0.5.5 */
+  quitadoDeParaDespues: 'Fuera de «Para después»',
   loteFallo: 'Los libros se subieron, pero no se pudo poner el estado ni las etiquetas. Cámbialo desde la biblioteca.',
   loteHecho: (n: number, que: string) => `${n === 1 ? '1 libro' : `${n} libros`}: ${que}`,
   terminadoSolo: (titulo: string | null) => (titulo ? `«${titulo}» pasó a «Leídos».` : 'Pasó a «Leídos».'),

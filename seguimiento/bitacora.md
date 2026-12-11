@@ -667,3 +667,25 @@ Revisión de la 0.5.4 + magia de la UI antes de desplegar, solo con la demo y pr
 | Exportaciones que solo usa su archivo (knip) | no se tocan | quitar `export` es un refactor sin ganancia |
 | `olvidarTodoSinConexion` (nadie la llama) | se deja | borrar las copias al cerrar sesión es decisión de producto |
 | `servo-core` en gateway | se deja | puede hacer falta al cliente Eureka en ejecución; no se prueba sin desplegar |
+
+## 2026-12-11 — 0.5.5: «Para después» y filtrar por cada estado (rama `para-despues`, sin desplegar; contrato v1.11)
+Pedido del dueño: un estado aparte para lo pendiente que interesa menos, y poder filtrar el catálogo por cada estado
+(Sin estado, Por leer, Para después, Leyendo, Leído, Abandonado), con su cuenta.
+- **Backend**: `EstadoLectura.PARA_DESPUES` (cuenta en `sinEmpezar()`, así que C10.1, BI-27 y `/terminados` lo tratan
+  como a `POR_LEER`); `FiltroLibrosDTO.Pestana` suma `PARA_DESPUES`, `ABANDONADOS` y `SIN_ESTADO` (solo libros) y
+  `cuentasDePestanas` las cuenta en la misma pasada. Sin migración: cabe en el `varchar(20)` sin CHECK. Pruebas:
+  `Mejoras055Test`; `Mejoras054Test` cuenta ahora las diez pestañas.
+- **Web**: «Para después» en la ficha (segmentado de cinco; tocarlo otra vez lo quita, como «Por leer»), en la
+  elección múltiple, en «para todo el lote» al subir y al apuntar un libro sin archivo. Barra del catálogo: el
+  mismo sistema de pestañas (no hay un segundo sistema de filtros); «Tu lectura» queda Todo · Leyendo · Por leer ·
+  Para después · Leídos · Abandonados · Sin estado, y las tres nuevas solo salen si tienen algo o están abiertas.
+  Demo: un libro de ejemplo pasa a «Para después». Pruebas: `ParaDespues055.test.tsx`.
+- **Pendiente del dueño** (aparte, en producción): pasar sus `POR_LEER` actuales a `PARA_DESPUES`.
+
+| Decisión | Elección | Motivo |
+|---|---|---|
+| Filtrar por estado | Pestañas nuevas en «Tu lectura», no un filtro aparte | Ya había pestañas por estado con cuenta; un segundo sistema chocaría con ellas |
+| Pestañas nuevas a cero | Ocultas (salvo la abierta) | La 0.5.4 ordenó la barra; siete chips con ceros la volverían a llenar |
+| Balda «Para después» en la entrada | No | El dueño lo describe como de menor interés; la entrada es para lo que se va a leer |
+| «Lo dejo para después» (salir de «Leyendo») | Sigue yendo a «Por leer» | Decisión de la 0.5.0 (C10.4): lo que se pausa se retoma pronto; se pregunta al dueño |
+| Nombre de la pestaña de abandonados | `ABANDONADOS` | Como `LEIDOS`: la pestaña es la lista, el estado es `ABANDONADO` |

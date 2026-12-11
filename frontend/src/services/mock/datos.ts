@@ -217,7 +217,7 @@ export function librosIniciales(): EjemplarDTO[] {
       anio: 1873,
       subtitulo: 'Episodios nacionales',
       generos: ['Novela histórica'],
-      estado: 'POR_LEER',
+      estado: 'PARA_DESPUES',
       minutosEstimados: 540,
       fechaLlegada: hace(12),
     }),

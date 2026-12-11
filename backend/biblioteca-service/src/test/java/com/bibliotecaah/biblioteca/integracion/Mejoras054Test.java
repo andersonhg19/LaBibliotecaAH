@@ -369,7 +369,7 @@ class Mejoras054Test extends PostgresDeVerdad {
     class Cuentas {
 
         @Test
-        @DisplayName("las siete pestanas con su cuenta exacta, sea cual sea la pestana pedida; sin retirados ni lo ajeno")
+        @DisplayName("cada pestana con su cuenta exacta, sea cual sea la pestana pedida; sin retirados ni lo ajeno")
         void cuentas() throws Exception {
             String leyendo = libro("l.epub");
             progreso(ANDERSON, leyendo, 10.0);
@@ -390,7 +390,9 @@ class Mejoras054Test extends PostgresDeVerdad {
                 Map<String, Integer> n = new HashMap<>();
                 p.forEach(x -> n.put(x.get("nombre").asText(), x.get("n").asInt()));
                 assertThat(n).as(pestana).containsExactlyInAnyOrderEntriesOf(Map.of("TODO", 4, "LEYENDO", 1,
-                        "POR_LEER", 1, "LEIDOS", 1, "FAVORITOS", 1, "DESEOS", 1, "DOCUMENTOS", 1));
+                        "POR_LEER", 1, "LEIDOS", 1, "FAVORITOS", 1, "DESEOS", 1, "DOCUMENTOS", 1,
+                        /* 0.5.5: una pestana por cada estado de lectura. */
+                        "PARA_DESPUES", 0, "ABANDONADOS", 0, "SIN_ESTADO", 1));
             }
         }
     }

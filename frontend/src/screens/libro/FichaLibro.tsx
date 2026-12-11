@@ -33,6 +33,7 @@ import {
   ESTADOS,
   autoresTexto,
   duracion,
+  esEleccionQuitable,
   fechaCorta,
   fechaRelativa,
   seAplico,
@@ -341,20 +342,24 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
             >
               {ESTADOS.map((e) => {
                 const activo = libro.estado === e.clave
-                /* 0.5.4: «Por leer» es una elección: tocarlo otra vez lo quita (el libro se queda sin estado). */
-                const quitaPorLeer = activo && e.clave === 'POR_LEER'
+                /* 0.5.4: «Por leer» (y, 0.5.5, «Para después») es una elección: tocarlo otra vez lo quita (el libro
+                   se queda sin estado). */
+                const quitaEleccion = activo && esEleccionQuitable(e.clave)
                 return (
                   <Pressable
                     key={e.clave}
                     onPress={() =>
-                      quitaPorLeer
-                        ? guardar({ estado: 'SIN_ESTADO' }, MENSAJES.quitadoDePorLeer)
+                      quitaEleccion
+                        ? guardar(
+                            { estado: 'SIN_ESTADO' },
+                            e.clave === 'PARA_DESPUES' ? MENSAJES.quitadoDeParaDespues : MENSAJES.quitadoDePorLeer,
+                          )
                         : !activo && guardar({ estado: e.clave as EstadoLectura })
                     }
                     disabled={guardando}
                     {...estadoElegible('radio', activo, guardando)}
                     accessibilityLabel={e.nombre}
-                    accessibilityHint={quitaPorLeer ? 'Tócalo otra vez para quitarlo de «Por leer»' : undefined}
+                    accessibilityHint={quitaEleccion ? `Tócalo otra vez para quitarlo de «${e.nombre}»` : undefined}
                     testID={`estado-${e.clave}`}
                     style={[
                       styles.segmento,

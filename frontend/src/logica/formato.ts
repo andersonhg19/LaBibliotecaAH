@@ -48,19 +48,25 @@ export const autoresTexto = (autores: string[] | null | undefined) =>
 
 export const ESTADOS: { clave: EstadoLectura; nombre: string }[] = [
   { clave: 'POR_LEER', nombre: 'Por leer' },
+  /* 0.5.5: pendientes de menor interés, aparte de lo que sí vas a leer pronto. */
+  { clave: 'PARA_DESPUES', nombre: 'Para después' },
   { clave: 'LEYENDO', nombre: 'Leyendo' },
   { clave: 'LEIDO', nombre: 'Leído' },
   { clave: 'ABANDONADO', nombre: 'Abandonado' },
 ]
 
-/** 0.5.4: lo recién llegado; no se elige en la ficha (se quita «Por leer» volviendo a tocarlo). */
+/** 0.5.4: lo recién llegado; no se elige en la ficha (se quita «Por leer» o «Para después» volviendo a tocarlo). */
 export const NOMBRE_SIN_ESTADO = 'Sin estado'
 
 export const nombreEstado = (e: EstadoLectura) =>
   e === 'SIN_ESTADO' ? NOMBRE_SIN_ESTADO : (ESTADOS.find((x) => x.clave === e)?.nombre ?? e)
 
-/** 0.5.4: aún sin empezar (sin estado o por leer): al empezar a leerlo o escucharlo pasa a «Leyendo». */
-export const sinEmpezar = (e: EstadoLectura | null | undefined) => e === 'SIN_ESTADO' || e === 'POR_LEER'
+/** 0.5.4: aún sin empezar (sin estado, por leer o para después): al empezar a leerlo o escucharlo pasa a «Leyendo». */
+export const sinEmpezar = (e: EstadoLectura | null | undefined) =>
+  e === 'SIN_ESTADO' || e === 'POR_LEER' || e === 'PARA_DESPUES'
+
+/** 0.5.5: «Por leer» y «Para después» son elecciones: tocarlas otra vez en la ficha deja el libro sin estado. */
+export const esEleccionQuitable = (e: EstadoLectura | null | undefined) => e === 'POR_LEER' || e === 'PARA_DESPUES'
 
 /* Las fechas se muestran SIEMPRE en la hora de la casa (estándar 12), aunque
    el navegador esté en otra zona: "llegó hoy" significa hoy en Bogotá. */

@@ -271,7 +271,7 @@ public class LibroServiceImpl implements LibroService {
 
     /**
      * (0.5.0, C11) Un libro "solo registro": ejemplar LIBRO sin archivo (el mismo modelo que un deseo, pero
-     * de tipo LIBRO). Sale en TODO, LEIDOS, POR_LEER, LEYENDO, favoritos, facetas (sin formato) y sesiones;
+     * de tipo LIBRO). Sale en TODO, LEIDOS, POR_LEER, PARA_DESPUES, LEYENDO, favoritos, facetas (sin formato) y sesiones;
      * lo que necesita el archivo (voz, preparar, capitulos, pronunciacion, traduccion) responde 120
      * libroSoloRegistro via ValidationUtils.archivoDe. Borrarlo lo borra de verdad (no hay archivo con el que
      * reencontrarlo). Estado por defecto LEIDO; con LEIDO cuenta una lectura y la fecha de fin es la dada

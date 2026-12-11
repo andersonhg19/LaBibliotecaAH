@@ -393,10 +393,10 @@ describe('La ficha', () => {
     await waitFor(() => expect(r.getByTestId('hoja-subir')).toBeTruthy())
   })
 
-  it('UX-28: el estado es un segmentado de cuatro, uno marcado', async () => {
+  it('UX-28: el estado es un segmentado de cinco (0.5.5: con «Para después»), uno marcado', async () => {
     const r = render(<FichaLibro ejemplarId="ej-guardian" />, { wrapper: Envoltura })
     await waitFor(() => expect(r.getByTestId('estado-LEIDO')).toBeTruthy())
-    const marcados = ['POR_LEER', 'LEYENDO', 'LEIDO', 'ABANDONADO'].filter(
+    const marcados = ['POR_LEER', 'PARA_DESPUES', 'LEYENDO', 'LEIDO', 'ABANDONADO'].filter(
       (e) => r.getByTestId(`estado-${e}`).props.accessibilityState.checked,
     )
     expect(marcados).toEqual([porId('ej-guardian').estado])

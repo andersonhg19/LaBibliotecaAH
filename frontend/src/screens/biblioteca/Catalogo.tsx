@@ -47,6 +47,7 @@ import {
   leerFiltrosGuardados,
   limpiarFiltros,
   paginasTrasRefresco,
+  pestanasVisibles,
   refrescoDePaginas,
 } from '@logica/filtros'
 import { autoresTexto, cuentaDePestana, duracion, fechaCorta, nombreEstado, plural } from '@logica/formato'
@@ -293,6 +294,8 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
   const chips = chipsActivos(filtros)
   const nFiltros = contarFiltros(filtros)
   const ordenActual = ORDENES.find((o) => o.clave === filtros.orden)?.nombre ?? ''
+  /* 0.5.5: las pestañas de estado ocasionales (Para después, Abandonados, Sin estado) solo si tienen algo. */
+  const visibles = pestanasVisibles(facetas?.pestanas, filtros.pestana)
 
   /* Una pestaña: su nombre y, aparte y más suave, cuántos hay (0.5.4). */
   const pestana = (p: (typeof PESTANAS)[number]) => {
@@ -354,7 +357,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
       style={[styles.flex, desvanecer && web(mascaraDerecha)]}
       testID="fila-pestanas"
     >
-      {PESTANAS.map(pestana)}
+      {visibles.map(pestana)}
     </ScrollView>
   )
   /* 0.5.4: de pie, dos grupos con su rótulo: el estado de tus libros y las otras listas. */
@@ -372,7 +375,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
             accessibilityRole="tablist"
             accessibilityLabel={g.nombre}
           >
-            {PESTANAS.filter((p) => p.grupo === g.clave).map(pestana)}
+            {visibles.filter((p) => p.grupo === g.clave).map(pestana)}
           </ScrollView>
         </View>
       ))}
@@ -739,7 +742,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
         testID="hoja-estado-lote"
       >
         <AppText variant="caption">
-          Se aplica a todos los elegidos. «Por leer» los deja a mano sin descargar nada; «Leyendo» prepara su voz y los
+          Se aplica a todos los elegidos. «Por leer» y «Para después» no descargan nada; «Leyendo» prepara su voz y los
           guarda para escuchar sin conexión.
         </AppText>
         <View style={styles.opcionesLote} accessibilityRole="radiogroup" accessibilityLabel="Nuevo estado">

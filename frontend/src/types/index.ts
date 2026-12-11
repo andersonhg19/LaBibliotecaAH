@@ -128,8 +128,11 @@ export interface LineaDeAuditoria {
 // Biblioteca (contratos.md §9)
 // ============================================================================
 export type TipoEjemplar = 'LIBRO' | 'DOCUMENTO' | 'DESEO'
-/** 0.5.4: SIN_ESTADO es lo que tiene un libro recién llegado; «Por leer» (POR_LEER) es una elección. */
-export type EstadoLectura = 'POR_LEER' | 'LEYENDO' | 'LEIDO' | 'ABANDONADO' | 'SIN_ESTADO'
+/**
+ * 0.5.4: SIN_ESTADO es lo que tiene un libro recién llegado; «Por leer» (POR_LEER) es una elección.
+ * 0.5.5: «Para después» (PARA_DESPUES), pendientes de menor interés; como «Por leer», sin copia en el dispositivo.
+ */
+export type EstadoLectura = 'POR_LEER' | 'PARA_DESPUES' | 'LEYENDO' | 'LEIDO' | 'ABANDONADO' | 'SIN_ESTADO'
 /** Formato del original (contrato v1.6: documentos de texto, ofimática y hojas de cálculo). */
 export type Formato =
   | 'EPUB'
@@ -196,7 +199,7 @@ export interface EjemplarDTO {
 export interface RegistroLibroDTO {
   titulo: string
   autores: string[]
-  /** Por defecto LEIDO; también POR_LEER, LEYENDO o ABANDONADO. */
+  /** Por defecto LEIDO; también POR_LEER, PARA_DESPUES, LEYENDO o ABANDONADO. */
   estado: EstadoLectura
   /** Cuándo lo terminaste (instante ISO, 00:00 UTC del día elegido); solo con LEIDO; null = no se sabe. */
   fechaFin: string | null
@@ -229,7 +232,18 @@ export interface EjemplarDetalleDTO extends EjemplarDTO {
   progreso: ProgresoDTO | null
 }
 
-export type Pestana = 'TODO' | 'LEYENDO' | 'POR_LEER' | 'LEIDOS' | 'FAVORITOS' | 'DESEOS' | 'DOCUMENTOS'
+/** 0.5.5: PARA_DESPUES, ABANDONADOS y SIN_ESTADO: una pestaña por cada estado de lectura. */
+export type Pestana =
+  | 'TODO'
+  | 'LEYENDO'
+  | 'POR_LEER'
+  | 'PARA_DESPUES'
+  | 'LEIDOS'
+  | 'ABANDONADOS'
+  | 'SIN_ESTADO'
+  | 'FAVORITOS'
+  | 'DESEOS'
+  | 'DOCUMENTOS'
 export type Orden =
   | 'RECIENTES'
   | 'ANTIGUOS'

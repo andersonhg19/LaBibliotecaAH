@@ -80,8 +80,8 @@ describe('El lote al traer libros', () => {
     expect(resumenEleccion({ estado: null, estantes: ['e1'], etiquetas: '' })).toBe('1 colección')
   })
 
-  it('se ofrecen Ninguno, Por leer y Leyendo, en ese orden', () => {
-    expect(ESTADOS_SUBIDA.map((o) => o.titulo)).toEqual(['Ninguno', 'Por leer', 'Leyendo'])
+  it('se ofrecen Ninguno, Por leer, Para después (0.5.5) y Leyendo, en ese orden', () => {
+    expect(ESTADOS_SUBIDA.map((o) => o.titulo)).toEqual(['Ninguno', 'Por leer', 'Para después', 'Leyendo'])
   })
 })
 
@@ -94,7 +94,14 @@ describe('Elegir varios en el catálogo', () => {
   })
 
   it('se ofrecen todos los estados, «Sin estado» el último', () => {
-    expect(ESTADOS_LOTE.map((o) => o.estado)).toEqual(['POR_LEER', 'LEYENDO', 'LEIDO', 'ABANDONADO', 'SIN_ESTADO'])
+    expect(ESTADOS_LOTE.map((o) => o.estado)).toEqual([
+      'POR_LEER',
+      'PARA_DESPUES',
+      'LEYENDO',
+      'LEIDO',
+      'ABANDONADO',
+      'SIN_ESTADO',
+    ])
   })
 
   it('el aviso cuenta los libros y nombra el estado', () => {
@@ -105,13 +112,16 @@ describe('Elegir varios en el catálogo', () => {
 })
 
 describe('La barra del catálogo, ordenada', () => {
-  it('las pestañas van en dos grupos: tu lectura (con «Por leer») y las otras listas', () => {
+  it('las pestañas van en dos grupos: tu lectura (un estado por pestaña) y las otras listas', () => {
     expect(GRUPOS_PESTANA.map((g) => g.nombre)).toEqual(['Tu lectura', 'Más'])
     expect(PESTANAS.filter((p) => p.grupo === 'lectura').map((p) => p.nombre)).toEqual([
       'Todo',
       'Leyendo',
       'Por leer',
+      'Para después',
       'Leídos',
+      'Abandonados',
+      'Sin estado',
     ])
     expect(PESTANAS.filter((p) => p.grupo === 'listas').map((p) => p.clave)).toEqual([
       'FAVORITOS',

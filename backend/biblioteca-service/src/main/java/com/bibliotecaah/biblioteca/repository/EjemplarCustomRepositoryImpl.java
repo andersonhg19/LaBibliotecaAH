@@ -95,6 +95,10 @@ public class EjemplarCustomRepositoryImpl implements EjemplarCustomRepository {
             case LEYENDO -> " AND e.tipo = 'LIBRO' AND e.estado = 'LEYENDO'";
             case POR_LEER -> " AND e.tipo = 'LIBRO' AND e.estado = 'POR_LEER'";
             case LEIDOS -> " AND e.tipo = 'LIBRO' AND e.estado = 'LEIDO'";
+            // 0.5.5: cada estado de lectura tiene su pestana (solo libros, como las de arriba).
+            case PARA_DESPUES -> " AND e.tipo = 'LIBRO' AND e.estado = 'PARA_DESPUES'";
+            case ABANDONADOS -> " AND e.tipo = 'LIBRO' AND e.estado = 'ABANDONADO'";
+            case SIN_ESTADO -> " AND e.tipo = 'LIBRO' AND e.estado = 'SIN_ESTADO'";
             case FAVORITOS -> " AND EXISTS (SELECT 1 FROM bah_lib_estante_item i JOIN bah_lib_estante s "
                     + "ON s.id = i.estante_id WHERE i.ejemplar_id = e.id AND s.usuario_id = :u AND s.tipo = 'FAVORITOS')";
             case DESEOS -> " AND e.tipo = 'DESEO'";
@@ -163,6 +167,9 @@ public class EjemplarCustomRepositoryImpl implements EjemplarCustomRepository {
                 + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'LEYENDO') AS leyendo,"
                 + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'POR_LEER') AS por_leer,"
                 + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'LEIDO') AS leidos,"
+                + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'PARA_DESPUES') AS para_despues,"
+                + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'ABANDONADO') AS abandonados,"
+                + " COUNT(*) FILTER (WHERE " + libro + " AND e.estado = 'SIN_ESTADO') AS sin_estado,"
                 + " COUNT(*) FILTER (WHERE " + favorito + ") AS favoritos,"
                 + " COUNT(*) FILTER (WHERE e.tipo = 'DESEO') AS deseos,"
                 + " COUNT(*) FILTER (WHERE e.tipo = 'DOCUMENTO') AS documentos"
@@ -179,7 +186,7 @@ public class EjemplarCustomRepositoryImpl implements EjemplarCustomRepository {
         return jdbc.query("SELECT e.id, pr.actualizado_en FROM bah_lib_ejemplar e"
                         + " JOIN bah_lib_progreso pr ON pr.ejemplar_id = e.id AND pr.usuario_id = e.usuario_id"
                         + " WHERE e.usuario_id = :u AND e.retirado_en IS NULL AND e.tipo = 'LIBRO'"
-                        + " AND e.estado IN ('LEYENDO', 'POR_LEER', 'SIN_ESTADO') AND pr.porcentaje >= :umbral"
+                        + " AND e.estado IN ('LEYENDO', 'POR_LEER', 'PARA_DESPUES', 'SIN_ESTADO') AND pr.porcentaje >= :umbral"
                         /* Las dos horas del servidor (last_update, no la del dispositivo): un reloj de movil
                            atrasado no puede colar un progreso viejo como posterior al cambio. */
                         + " AND (e.estado_cambiado_en IS NULL OR pr.last_update > e.estado_cambiado_en)"

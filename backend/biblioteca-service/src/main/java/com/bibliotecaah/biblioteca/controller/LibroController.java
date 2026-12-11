@@ -116,7 +116,7 @@ public class LibroController {
     }
 
     @Operation(summary = "(0.5.4) Marca leidos los libros terminados que se quedaron sin marcar; devuelve los marcados",
-            description = "Red de seguridad al abrir la app: un libro (LEYENDO, POR_LEER o SIN_ESTADO) con el progreso "
+            description = "Red de seguridad al abrir la app: un libro (LEYENDO, POR_LEER, PARA_DESPUES o SIN_ESTADO) con el progreso "
                     + "en 98,5 % o mas, guardado despues de su ultimo cambio de estado, pasa a LEIDO con la fecha de "
                     + "ese progreso. Idempotente; lo que sacaste de Leido a mano no vuelve solo.")
     @PostMapping(value = "/terminados", produces = "application/json")

@@ -17,7 +17,7 @@ interface Props {
 }
 
 /*
- * 0.5.4 · «PARA TODO EL LOTE» al traer libros: el estado (ninguno, Por leer o Leyendo), las colecciones y las
+ * 0.5.4 · «PARA TODO EL LOTE» al traer libros: el estado (ninguno, Por leer, Para después o Leyendo), las colecciones y las
  * etiquetas que se ponen a TODOS los que lleguen nuevos. Discreto: tres filas con su rótulo, sin abrir nada más.
  * Las colecciones salen de las que ya tienes (si no hay ninguna, esa fila no se pinta).
  */

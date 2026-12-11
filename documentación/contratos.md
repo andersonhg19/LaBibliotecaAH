@@ -1,9 +1,25 @@
 # Contratos entre componentes — La Biblioteca AH
 
 > Fuente de verdad técnica compartida por `backend/`, `taller/` y `frontend/`.
-> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.10 — 2026-12-11 (La Biblioteca AH 0.5.4).**
+> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.11 — 2026-12-11 (La Biblioteca AH 0.5.5).**
 
 ## Cambios
+
+### v1.11 — 2026-12-11 (0.5.5: «Para después» y una pestaña por cada estado; todo aditivo)
+Sin Flyway nuevo (sin DDL ni cambio de datos): el valor nuevo cabe en el `varchar(20)` de `estado`, que no tiene CHECK.
+- **`PARA_DESPUES`** (nuevo valor de `estado`): pendientes de menor interés, aparte de `POR_LEER` (lo que sí se va a
+  leer pronto). Se elige en `/save` (la ficha), `/lote` (elección múltiple y «para todo el lote» al subir) y
+  `/registro`. Cuenta como **sin empezar**, igual que `POR_LEER` y `SIN_ESTADO`: C10.1 (el primer avance de verdad
+  lo pasa a `LEYENDO`, sin mover `estado_cambiado_en`), BI-27 (de `LEIDO` a `PARA_DESPUES` limpia `fechaFin`) y la
+  red de seguridad de `/terminados`. Nunca se predescarga y **no** tiene balda en la entrada (solo `POR_LEER` la
+  tiene): se ve con su pestaña. La web, como con «Por leer», lo quita (vuelve a `SIN_ESTADO`) al tocarlo otra vez
+  en la ficha. Los `POR_LEER` existentes no se tocan: pasarlos a `PARA_DESPUES` es una tarea aparte del dueño.
+- **`FiltroLibrosDTO.pestana`** suma `PARA_DESPUES`, `ABANDONADOS` (estado `ABANDONADO`) y `SIN_ESTADO`: como
+  `LEYENDO`/`POR_LEER`/`LEIDOS`, **solo `tipo LIBRO`** (un documento o un deseo sin estado no sale en `SIN_ESTADO`).
+  Con ellas, cada estado de lectura tiene su pestaña. Se combinan con el resto de filtros y con `/facetas` igual que
+  las demás.
+- **`FacetasDTO.pestanas`** trae también la cuenta de las tres nuevas (10 entradas, en el orden del enum: las de
+  antes primero). En la web, las tres nuevas solo se pintan si tienen algún libro o están abiertas.
 
 ### v1.10 — 2026-12-11 (0.5.4: «Por leer» de verdad, cambios en lote y red de seguridad de los terminados; todo aditivo)
 Flyway **V10** (una columna nueva, nula): `bah_lib_ejemplar.estado_cambiado_en timestamptz` = cuándo se cambió el
@@ -693,7 +709,7 @@ El favorito es un estante de sistema `FAVORITOS` (uno por usuario, se crea solo)
 ```ts
 EjemplarDTO {
   id, archivoId|null, tipo: 'LIBRO'|'DOCUMENTO'|'DESEO',
-  estado: 'POR_LEER'|'LEYENDO'|'LEIDO'|'ABANDONADO'|'SIN_ESTADO' (v1.10),
+  estado: 'POR_LEER'|'PARA_DESPUES' (v1.11)|'LEYENDO'|'LEIDO'|'ABANDONADO'|'SIN_ESTADO' (v1.10),
   titulo, subtitulo|null, autores: string[], anio|null, editorial|null, idioma|null, isbn|null,
   sinopsis|null, generos: string[], etiquetas: string[], calificacion|null (0.5..5), favorito: boolean,
   formatoOriginal|null ('EPUB'|'PDF'|'DOCX'|'DOC'|'TXT'; v1.6 'MD'|'HTML'|'RTF'|'ODT'|'PPTX'|'JSON'|'YAML'|'LOG'|
@@ -706,7 +722,8 @@ EjemplarDTO {
 EjemplarDetalleDTO extends EjemplarDTO { capitulos: CapituloDTO[], progreso: ProgresoDTO|null }
 CapituloDTO { indice, titulo, minutos, tipo?, region?, numero?, enVoz, enVozPorDefecto, minutosVoz? }  // v1.7: en v1 sin tipo/region/numero/minutosVoz; en v2 numero siempre (int|null)
 FiltroLibrosDTO {
-  pestana?: 'TODO'|'LEYENDO'|'POR_LEER'|'LEIDOS'|'FAVORITOS'|'DESEOS'|'DOCUMENTOS',
+  pestana?: 'TODO'|'LEYENDO'|'POR_LEER'|'LEIDOS'|'FAVORITOS'|'DESEOS'|'DOCUMENTOS'|
+            'PARA_DESPUES'|'ABANDONADOS'|'SIN_ESTADO' (v1.11),
   texto?, autores?: string[], generos?: string[], formatos?: string[], etiquetas?: string[],
   anioDesde?, anioHasta?, calificacionMin?, conNotas?: boolean,
   orden?: 'RECIENTES'|'ANTIGUOS'|'ULTIMO_ABIERTO'|'TITULO'|'AUTOR'|'ANIO'|'PROGRESO'|'CALIFICACION'|'TERMINADO', // TERMINADO (0.5.2): fecha_fin desc, sin fecha al final
@@ -729,7 +746,7 @@ CarpetaContenidoDTO {                                                // v1.6
 CarpetaBorradaDTO { documentosMovidos, carpetasMovidas, documentosRetirados, carpetasBorradas }  // v1.6
 VozDTO { id, nombre, pais, genero, motor, porDefecto }
 PrepararLibroDTO { ejemplarId, vozId, desdeCapitulo?: number (v1.9, >= 0) }
-RegistroDTO { titulo, autores?: string[], estado?: 'LEIDO'|'POR_LEER'|'LEYENDO'|'ABANDONADO' (LEIDO),   // v1.9
+RegistroDTO { titulo, autores?: string[], estado?: 'LEIDO'|'POR_LEER'|'PARA_DESPUES'|'LEYENDO'|'ABANDONADO' (LEIDO), // v1.9; v1.11
               fechaFin?: ISO (solo con LEIDO, no futura), calificacion?: 0.5..5, nota? }
 DiarioDTO { eventos: EventoDiarioDTO[] (1..50) }                                                         // v1.9
 EventoDiarioDTO { cuando: ISO, tipo: string ([a-z0-9-], <= 40), ejemplarId?: uuid|null, capitulo?: int|null,

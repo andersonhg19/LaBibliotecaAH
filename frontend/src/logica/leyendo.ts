@@ -190,7 +190,7 @@ export const REGISTRO_INICIAL: CamposRegistro = {
 }
 
 /** Los estados con los que se puede apuntar (C11): por defecto Leído. */
-export const ESTADOS_REGISTRO: readonly EstadoLectura[] = ['LEIDO', 'POR_LEER', 'ABANDONADO']
+export const ESTADOS_REGISTRO: readonly EstadoLectura[] = ['LEIDO', 'POR_LEER', 'PARA_DESPUES', 'ABANDONADO']
 
 /**
  * Lee una fecha escrita a mano. Devuelve el instante ISO (el día a las 00:00 UTC, como lo pide el

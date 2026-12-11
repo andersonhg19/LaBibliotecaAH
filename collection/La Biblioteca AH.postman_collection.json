@@ -3794,6 +3794,42 @@
           "response": []
         },
         {
+          "name": "(0.5.5) Catalogo: pestana Para despues",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/BIBLIOTECA-SERVICE/biblioteca/v1/libros/all",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "BIBLIOTECA-SERVICE",
+                "biblioteca",
+                "v1",
+                "libros",
+                "all"
+              ]
+            },
+            "description": "0.5.5: una pestana por cada estado de lectura (PARA_DESPUES, ABANDONADOS y SIN_ESTADO se suman a LEYENDO, POR_LEER y LEIDOS); solo libros.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pestana\": \"PARA_DESPUES\",\n  \"orden\": \"RECIENTES\",\n  \"page\": 0,\n  \"size\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Borra el libro de tu biblioteca (el archivo solo si nadie mas lo usa)",
           "request": {
             "method": "POST",
@@ -4087,6 +4123,88 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"pestana\": \"DOCUMENTOS\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"correct\": true,\n  \"message\": \"OK\",\n  \"errorCode\": 0,\n  \"object\": {}\n}"
+            }
+          ]
+        },
+        {
+          "name": "(0.5.5) Facetas de Para despues",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/BIBLIOTECA-SERVICE/biblioteca/v1/libros/facetas",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "BIBLIOTECA-SERVICE",
+                "biblioteca",
+                "v1",
+                "libros",
+                "facetas"
+              ]
+            },
+            "description": "Cuerpo opcional {pestana}: las cuentas son las de ESA pestana (por defecto TODO = solo libros, sin deseos ni documentos). Generos y etiquetas sin distinguir mayusculas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pestana\": \"PARA_DESPUES\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{gateway}}/BIBLIOTECA-SERVICE/biblioteca/v1/libros/facetas",
+                  "host": [
+                    "{{gateway}}"
+                  ],
+                  "path": [
+                    "BIBLIOTECA-SERVICE",
+                    "biblioteca",
+                    "v1",
+                    "libros",
+                    "facetas"
+                  ]
+                },
+                "description": "Cuerpo opcional {pestana}: las cuentas son las de ESA pestana (por defecto TODO = solo libros, sin deseos ni documentos). Generos y etiquetas sin distinguir mayusculas.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pestana\": \"PARA_DESPUES\"\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -7420,6 +7538,88 @@
           ]
         },
         {
+          "name": "(0.5.5) Solo registro: para despues",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/BIBLIOTECA-SERVICE/biblioteca/v1/libros/registro",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "BIBLIOTECA-SERVICE",
+                "biblioteca",
+                "v1",
+                "libros",
+                "registro"
+              ]
+            },
+            "description": "Ejemplar tipo LIBRO con sinArchivo=true: sale en las pestanas de libros, facetas y estadisticas; voz, preparar, capitulos, pronunciacion y traduccion responden 120 (\"es solo registro\"). fechaFin solo con LEIDO y no futura (120 si no).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"titulo\": \"Misericordia\",\n  \"autores\": [\n    \"Benito Pérez Galdós\"\n  ],\n  \"estado\": \"PARA_DESPUES\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{gateway}}/BIBLIOTECA-SERVICE/biblioteca/v1/libros/registro",
+                  "host": [
+                    "{{gateway}}"
+                  ],
+                  "path": [
+                    "BIBLIOTECA-SERVICE",
+                    "biblioteca",
+                    "v1",
+                    "libros",
+                    "registro"
+                  ]
+                },
+                "description": "Ejemplar tipo LIBRO con sinArchivo=true: sale en las pestanas de libros, facetas y estadisticas; voz, preparar, capitulos, pronunciacion y traduccion responden 120 (\"es solo registro\"). fechaFin solo con LEIDO y no futura (120 si no).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"titulo\": \"Misericordia\",\n  \"autores\": [\n    \"Benito Pérez Galdós\"\n  ],\n  \"estado\": \"PARA_DESPUES\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"correct\": true,\n  \"message\": \"OK\",\n  \"errorCode\": 0,\n  \"object\": {}\n}"
+            }
+          ]
+        },
+        {
           "name": "Prepara el libro entero en una voz (0.4.0, C5)",
           "request": {
             "method": "POST",
@@ -7620,6 +7820,42 @@
           "response": []
         },
         {
+          "name": "(0.5.5) Lote a Para despues",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/BIBLIOTECA-SERVICE/biblioteca/v1/libros/lote",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "BIBLIOTECA-SERVICE",
+                "biblioteca",
+                "v1",
+                "libros",
+                "lote"
+              ]
+            },
+            "description": "ids 1..200 (propios; uno ajeno o inexistente -> 102 y no se cambia nada). Al menos uno de estado, etiquetas (se anaden, tope 50) o estantes (colecciones propias). El estado solo se aplica a LIBRO. Devuelve los EjemplarDTO cambiados.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    \"{{ejemplarId}}\"\n  ],\n  \"estado\": \"PARA_DESPUES\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
           "name": "(0.5.4) Red de seguridad: marca leidos los libros terminados (progreso >= 98,5 %) que no lo estan",
           "request": {
             "method": "POST",
@@ -7642,7 +7878,7 @@
                 "terminados"
               ]
             },
-            "description": "Idempotente. Solo libros en LEYENDO, POR_LEER o SIN_ESTADO cuyo progreso llego al umbral despues del ultimo cambio de estado a mano. fechaFin = la hora de ese progreso. Devuelve los marcados (lista vacia si no habia ninguno)."
+            "description": "Idempotente. Solo libros en LEYENDO, POR_LEER, PARA_DESPUES o SIN_ESTADO cuyo progreso llego al umbral despues del ultimo cambio de estado a mano. fechaFin = la hora de ese progreso. Devuelve los marcados (lista vacia si no habia ninguno)."
           },
           "response": []
         }

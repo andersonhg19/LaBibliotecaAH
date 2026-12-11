@@ -102,7 +102,7 @@ public class ProgresoServiceImpl implements ProgresoService {
         progresos.save(p);
 
         ejemplar.setUltimaApertura(ahora);
-        /* (0.5.4) Sin estado o por leer: el primer avance de verdad lo mete en LEYENDO. LEIDO y ABANDONADO no
+        /* (0.5.4) Sin estado, por leer o (0.5.5) para despues: el primer avance de verdad lo mete en LEYENDO. LEIDO y ABANDONADO no
            cambian nunca por un progreso (solo con una accion explicita): asi un guardado tardio del reproductor
            no devuelve a "Leyendo" un libro que acaba de terminarse. */
         if (ejemplar.getEstado().sinEmpezar()
