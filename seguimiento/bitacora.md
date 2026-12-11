@@ -648,3 +648,22 @@ filtros, la subida ni los estados de lectura (rama paralela `leidos-por-leer-y-s
 | Botón «+5 min» en el temporizador | Descartado (se quitó) | El dueño no lo quiere |
 | Animaciones | CSS + Web Animations API + View Transitions | Sin librerías; todo apagado con «Reducir movimiento» |
 | Dónde va el resumen | Solo en «Tus lecturas», no en la entrada | El dueño lo quiere como sala aparte a la que se entra a propósito |
+## 2026-12-11 — QA y limpieza de la 0.5.4 (rama `limpieza-qa-054`, encima de `magia-ui-054`, sin desplegar)
+Revisión de la 0.5.4 + magia de la UI antes de desplegar, solo con la demo y pruebas (nada de producción).
+- **Código muerto** (con herramientas y comprobado con `git grep` en todo el repo): taller (`vulture`):
+  `variante_2x`, `duracion_pcm`, `metadatos_vacios`, `Msj.CAPITULO_SIN_TEXTO`. Backend: 10 métodos de
+  repositorio de auth sin llamadas, 8 claves de `Message.Msj` sin uso (y 2 textos), `spring-security-test` en
+  biblioteca (`mvn dependency:analyze`). Web (`knip`): nada muerto de verdad; lo marcado son exportaciones usadas
+  en su propio archivo, archivos `.web.tsx` y `public/`.
+- **Arreglos**: «Elegir un libro» con el atril vacío llevaba a «Por leer» vacío (lo nuevo llega sin estado): va a
+  «Todo» si no hay nada por leer · cerrar sesión olvida los terminados pendientes de marcar (C12, como la cola
+  sin red) · la API simulada contaba «Todo» con deseos y documentos (la cuenta no cuadraba con la lista).
+- **Navegador** (demo exportada, Chrome sin cabeza a 390×844, con y sin «Reducir movimiento»): entrada con su
+  balda «Por leer», pestañas con cuenta, «Elegir» → «Cambiar estado» en lote, «Por leer» que se quita al tocarlo
+  otra vez, «Tus lecturas» (meta, Tu año, Lo que has leído) y el resplandor de la portada en el reproductor.
+
+| Decisión | Elección | Motivo |
+|---|---|---|
+| Exportaciones que solo usa su archivo (knip) | no se tocan | quitar `export` es un refactor sin ganancia |
+| `olvidarTodoSinConexion` (nadie la llama) | se deja | borrar las copias al cerrar sesión es decisión de producto |
+| `servo-core` en gateway | se deja | puede hacer falta al cliente Eureka en ejecución; no se prueba sin desplegar |
