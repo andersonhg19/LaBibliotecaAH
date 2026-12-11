@@ -2,9 +2,6 @@ import React from 'react'
 
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 
-import * as Auth from '@contextos/AuthContext'
-import { PreferenciasProvider } from '@contextos/PreferenciasContext'
-import { ThemeProvider } from '@contextos/ThemeContext'
 import { PESTANAS, pestanasVisibles } from '@logica/filtros'
 import { ESTADOS, esEleccionQuitable, nombreEstado, sinEmpezar } from '@logica/formato'
 import { ESTADOS_REGISTRO } from '@logica/leyendo'
@@ -18,6 +15,8 @@ import { CAPITULOS_DEMO, estantesIniciales, librosIniciales } from '@servicios/m
 import type { EjemplarDTO, Faceta, FiltroLibrosDTO } from '@tipos'
 import { elegirArchivos } from '@utils/elegirArchivos'
 import { MENSAJES } from '@utils/mensajes'
+
+import { Envoltura, conSesionAbierta, navDePrueba, ok } from '../../pruebas/entornoDePantallas'
 
 /**
  * ============================================================================
@@ -38,7 +37,6 @@ jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn(), canGoBack: () => true, replace: jest.fn() }),
 }))
 
-const ok = <T,>(object: T) => ({ correct: true, message: 'OK', errorCode: 0, object })
 const LIBROS = librosIniciales()
 const { estantes } = estantesIniciales()
 const soloLibros = LIBROS.filter((l) => l.tipo === 'LIBRO')
@@ -50,19 +48,7 @@ const mockLibros = librosService as jest.Mocked<typeof librosService>
 const mockEstantes = estantesService as jest.Mocked<typeof estantesService>
 const aviso = (globalThis as unknown as { __mockShowToast: jest.Mock }).__mockShowToast
 
-const Envoltura: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <ThemeProvider>
-    <PreferenciasProvider>{children}</PreferenciasProvider>
-  </ThemeProvider>
-)
-
-const nav = {
-  navigate: jest.fn(),
-  goBack: jest.fn(),
-  canGoBack: () => true,
-  addListener: () => () => undefined,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- las pantallas reciben las props de react-navigation
-} as any
+const nav = navDePrueba()
 
 const porPestana = (f: FiltroLibrosDTO) => pagina(LIBROS.filter((l) => cumplePestana(l, f.pestana)))
 
@@ -73,17 +59,7 @@ const conCuentas = (pestanas: Faceta[]) =>
 
 beforeEach(() => {
   jest.clearAllMocks()
-  jest.spyOn(Auth, 'useAuth').mockReturnValue({
-    user: { userId: '1', name: 'Lectora', email: 'l@casa', roles: ['USER'] },
-    token: 't',
-    loading: false,
-    isAuthenticated: true,
-    esAdmin: false,
-    login: jest.fn(),
-    register: jest.fn(),
-    logout: jest.fn(),
-    updateUser: jest.fn(),
-  })
+  conSesionAbierta()
   mockLibros.todos.mockImplementation(async (f) => porPestana(f))
   conCuentas(facetas(LIBROS).pestanas ?? [])
   mockLibros.detalle.mockImplementation(async (id) => ok({ ...porId(id), capitulos: CAPITULOS_DEMO, progreso: null }))
