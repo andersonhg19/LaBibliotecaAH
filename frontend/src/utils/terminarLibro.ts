@@ -127,6 +127,15 @@ export function olvidarTerminados() {
   ultimaRevision = 0
 }
 
+/**
+ * Al cerrar sesión (C12): los pendientes son de ESTA cuenta y no deben reintentarse con el token de otra. Lo que
+ * se pierda aquí lo recoge la red de seguridad del servidor la próxima vez que esa cuenta entre.
+ */
+export function olvidarTerminadosDeLaCuenta(deps: DepsTerminar = porDefecto()) {
+  olvidarTerminados()
+  fijarPendientes(deps, {})
+}
+
 export type ResultadoTerminar = 'marcado' | 'ya-leido' | 'no-es-libro' | 'repetido' | 'fallo'
 
 /** Marca el libro como leído si hace falta. Nunca lanza. Si falla, queda apuntado para reintentarlo. */

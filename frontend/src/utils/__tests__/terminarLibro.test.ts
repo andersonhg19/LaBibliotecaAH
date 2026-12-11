@@ -13,6 +13,7 @@ import {
   alMarcarLeido,
   marcarLeidoAlTerminar,
   olvidarTerminados,
+  olvidarTerminadosDeLaCuenta,
   ponerAlDia,
   reintentarPendientes,
   revisarTerminados,
@@ -169,6 +170,17 @@ describe('0.5.4 · Lo que falla con la página oculta no se pierde', () => {
     const { d, disco } = deps({ tipo: 'LIBRO', estado: 'LEYENDO' })
     disco.setItem(CLAVE_PENDIENTES, '[1,2')
     expect(await reintentarPendientes(d)).toBe(0)
+  })
+
+  it('al cerrar sesión se olvidan (C12): no se reintentan con el token de otra cuenta', async () => {
+    const { d, disco } = deps({ tipo: 'LIBRO', estado: 'LEYENDO' }, { guardarFalla: true })
+    await marcarLeidoAlTerminar('e1', d)
+    expect(terminadosPendientes(d)).toEqual(['e1'])
+    olvidarTerminadosDeLaCuenta(d)
+    expect(disco.m.get(CLAVE_PENDIENTES)).toBe('{}')
+    d.guardar.mockImplementation(async () => ok({}))
+    expect(await reintentarPendientes(d)).toBe(0)
+    expect(d.detalle).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -6,6 +6,7 @@ import { motor } from '@contextos/VozContext'
 import { olvidarSincronizacionDeSesion } from '@logica/leyendo'
 import { TOKEN_KEY, fijarTokenEnMemoria, olvidarColaSinRed, registrarCierreDeSesion } from '@servicios/api'
 import { authService } from '@servicios/authService'
+import { olvidarTerminadosDeLaCuenta } from '@utils/terminarLibro'
 
 const USER_KEY = '@biblioteca_ah_usuario'
 
@@ -225,6 +226,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     // C12: lo que esperaba a la red (progreso, latidos) era de esta cuenta: no debe salir con el token de otra.
     olvidarColaSinRed()
     olvidarSincronizacionDeSesion()
+    // 0.5.4: los libros terminados por marcar también son de esta cuenta.
+    olvidarTerminadosDeLaCuenta()
     await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(USER_KEY)])
     fijarToken(null)
     setUser(null)
