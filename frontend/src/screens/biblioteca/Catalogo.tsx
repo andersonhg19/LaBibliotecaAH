@@ -271,7 +271,11 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
   const reemplazar = useCallback((l: EjemplarDTO) => setLibros((prev) => prev.map((x) => (x.id === l.id ? l : x))), [])
   usePreparacion(libros, reemplazar)
   /* C10.4: en la pestaña Leyendo, cada libro lleva un «⋯» para quitarlo de ahí sin entrar en la ficha. */
-  const recargarLista = useCallback(() => pedir(0), [pedir])
+  /* 0.5.5: y las cuentas de las pestañas, que si no seguían diciendo «Leyendo 3» con dos libros. */
+  const recargarLista = useCallback(() => {
+    setTurnoCuentas((n) => n + 1)
+    pedir(0)
+  }, [pedir])
   const quitar = useQuitarDeLeyendo(recargarLista)
   const enLeyendo = (l: EjemplarDTO) => l.tipo === 'LIBRO' && l.estado === 'LEYENDO'
   /* Lo de «Leyendo» de cada libro: la marca sin conexión y el «⋯» (fuera del botón de la ficha: nada anidado). */

@@ -247,7 +247,7 @@ describe('C10.4 · «Quitar de En proceso» desde la pestaña Leyendo del catál
     expect(r.getByTestId('catalogo-opciones-ej-quijote')).toBeTruthy()
   })
 
-  it('«Lo dejo para después» lo pasa a Por leer y la lista se vuelve a pedir', async () => {
+  it('«Lo retomo pronto» lo pasa a Por leer y la lista se vuelve a pedir', async () => {
     const r = montarBiblioteca()
     fireEvent.press(r.getByTestId('vista-catalogo'))
     await waitFor(() => expect(r.getByTestId('pestana-LEYENDO')).toBeTruthy())
@@ -259,6 +259,24 @@ describe('C10.4 · «Quitar de En proceso» desde la pestaña Leyendo del catál
     expect(mLibros.guardar).toHaveBeenCalledWith({ id: 'ej-quijote', estado: 'POR_LEER' })
     await waitFor(() => expect(r.queryByTestId('catalogo-ej-quijote')).toBeNull())
     expect(mLibros.todos.mock.calls.length).toBeGreaterThan(antes)
+    expect(r.getByTestId('aviso-deshacer')).toBeTruthy()
+  })
+
+  it('0.5.5: «Lo dejo para después» lo pasa a Para después y la lista se vuelve a pedir', async () => {
+    const r = montarBiblioteca()
+    fireEvent.press(r.getByTestId('vista-catalogo'))
+    await waitFor(() => expect(r.getByTestId('pestana-LEYENDO')).toBeTruthy())
+    await act(async () => fireEvent.press(r.getByTestId('pestana-LEYENDO')))
+    await waitFor(() => expect(r.getByTestId('catalogo-opciones-ej-quijote')).toBeTruthy())
+    const antes = mLibros.todos.mock.calls.length
+    const cuentasAntes = mLibros.facetas.mock.calls.length
+    await act(async () => fireEvent.press(r.getByTestId('catalogo-opciones-ej-quijote')))
+    await act(async () => fireEvent.press(r.getByTestId('quitar-PARA_DESPUES')))
+    expect(mLibros.guardar).toHaveBeenCalledWith({ id: 'ej-quijote', estado: 'PARA_DESPUES' })
+    await waitFor(() => expect(r.queryByTestId('catalogo-ej-quijote')).toBeNull())
+    expect(mLibros.todos.mock.calls.length).toBeGreaterThan(antes)
+    /* Y las cuentas de las pestañas se vuelven a pedir (antes seguían diciendo «Leyendo 3»). */
+    await waitFor(() => expect(mLibros.facetas.mock.calls.length).toBeGreaterThan(cuentasAntes))
     expect(r.getByTestId('aviso-deshacer')).toBeTruthy()
   })
 })

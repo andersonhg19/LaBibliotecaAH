@@ -24,7 +24,7 @@ export { esSoloRegistro }
 export const tieneVoz = (l: Pick<EjemplarDTO, 'sinArchivo' | 'tipo'>): boolean =>
   l.tipo === 'LIBRO' && !esSoloRegistro(l)
 
-/** Las tres salidas de «Leyendo» (C10.4), en el orden de la hoja. */
+/** Las salidas de «Leyendo» (C10.4; 0.5.5 suma «Para después»), en el orden de la hoja. */
 export interface OpcionQuitar {
   estado: Exclude<EstadoLectura, 'LEYENDO'>
   titulo: string
@@ -34,9 +34,16 @@ export interface OpcionQuitar {
 export const OPCIONES_QUITAR: readonly OpcionQuitar[] = [
   {
     estado: 'POR_LEER',
-    titulo: 'Lo dejo para después',
+    titulo: 'Lo retomo pronto',
     detalle: 'Vuelve a «Por leer»; cuando lo retomes, sigue donde ibas.',
     icono: 'bookmark',
+  },
+  /* 0.5.5: «para después» es ya su propio estado (lo que no corre prisa). */
+  {
+    estado: 'PARA_DESPUES',
+    titulo: 'Lo dejo para después',
+    detalle: 'Pasa a «Para después», lejos de la entrada; cuando lo retomes, sigue donde ibas.',
+    icono: 'history',
   },
   {
     estado: 'ABANDONADO',

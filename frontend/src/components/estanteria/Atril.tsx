@@ -145,34 +145,20 @@ const Atril: React.FC<Props> = ({
                   />
                 </View>
                 <View style={styles.pie}>
-                  <View style={styles.pieTextos}>
+                  {/* 0.5.5: «34 % ⋯» en una línea y lo que queda debajo, a lo ancho del puesto (en el móvil se
+                      partía en tres líneas y el «⋯» se comía media columna). */}
+                  <View style={[styles.pieFila, !isDark && styles.sobrePapel]}>
                     <Text
-                      style={[styles.cifra, { color: tinta }, !isDark && styles.sobrePapel]}
+                      style={[styles.cifra, { color: tinta }]}
                       accessibilityLabel={
                         esSoloRegistro(l)
                           ? `${l.titulo}: solo registro`
                           : `${l.titulo}: vas por el ${Math.round(p)} %${queda ? `, ${queda}` : ''}`
                       }
                     >
-                      {esSoloRegistro(l) ? (
-                        'Solo registro'
-                      ) : (
-                        <>
-                          <Text style={styles.cifraFuerte}>{Math.round(p)} %</Text>
-                          {queda ? `\n${queda}` : ''}
-                        </>
-                      )}
+                      {esSoloRegistro(l) ? 'Solo registro' : <Text style={styles.cifraFuerte}>{Math.round(p)} %</Text>}
                     </Text>
-                    {tieneVoz(l) ? (
-                      <MarcaSinConexion
-                        ejemplarId={l.id}
-                        color={tinta}
-                        style={[styles.marca, !isDark && styles.sobrePapel]}
-                      />
-                    ) : null}
-                  </View>
-                  {onOpciones ? (
-                    <View style={[styles.opciones, !isDark && styles.sobrePapel]}>
+                    {onOpciones ? (
                       <BotonIcono
                         icono="more"
                         etiqueta={`Quitar «${l.titulo}» de Leyendo`}
@@ -181,7 +167,23 @@ const Atril: React.FC<Props> = ({
                         tamano={20}
                         testID={`atril-opciones-${l.id}`}
                       />
-                    </View>
+                    ) : null}
+                  </View>
+                  {queda && !esSoloRegistro(l) ? (
+                    <Text
+                      accessible={false}
+                      style={[styles.cifra, { color: tinta }, !isDark && styles.sobrePapel]}
+                      numberOfLines={2}
+                    >
+                      {queda}
+                    </Text>
+                  ) : null}
+                  {tieneVoz(l) ? (
+                    <MarcaSinConexion
+                      ejemplarId={l.id}
+                      color={tinta}
+                      style={[styles.marca, !isDark && styles.sobrePapel]}
+                    />
                   ) : null}
                 </View>
               </View>
@@ -256,7 +258,7 @@ const SigueLeyendo: React.FC<{
         {libro.titulo}
       </Text>
       {libro.autores?.length ? (
-        <Text style={styles.tarjetaAutor} numberOfLines={1}>
+        <Text style={styles.tarjetaAutor} numberOfLines={2}>
           {libro.autores.join(', ')}
         </Text>
       ) : null}
@@ -315,10 +317,10 @@ const styles = StyleSheet.create({
   inclinado: { alignItems: 'center' },
   cinta: { position: 'absolute', bottom: -12, right: '28%', width: 11 },
   /* El pie de cada libro: la cifra (y la marca sin conexión) y, al lado, el «⋯», que no tapa la portada. */
-  pie: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', marginTop: 22, gap: 2 },
-  pieTextos: { alignItems: 'center', flexShrink: 1, gap: 4 },
+  /* El pie de cada libro (0.5.5): «34 % ⋯» y debajo lo que queda y la marca sin conexión, sin pasar del puesto. */
+  pie: { alignItems: 'center', alignSelf: 'stretch', marginTop: 18, gap: 4 },
+  pieFila: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   marca: { textAlign: 'center' },
-  opciones: { borderRadius: 22, marginTop: -10 },
   cifra: {
     fontFamily: fuentes.uiMedia,
     fontSize: fontSize.xs,

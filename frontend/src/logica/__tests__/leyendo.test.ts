@@ -64,10 +64,11 @@ describe('C11 · qué es un libro «solo registro»', () => {
   })
 })
 
-describe('C10.4 · las tres salidas de «Leyendo»', () => {
-  it('Lo dejo para después → Por leer; Lo abandoné → Abandonado; Ya lo terminé → Leído', () => {
+describe('C10.4 · las salidas de «Leyendo» (0.5.5: con «Para después»)', () => {
+  it('Lo retomo pronto → Por leer; Lo dejo para después → Para después; Lo abandoné → Abandonado; Ya lo terminé → Leído', () => {
     expect(OPCIONES_QUITAR.map((o) => [o.titulo, o.estado])).toEqual([
-      ['Lo dejo para después', 'POR_LEER'],
+      ['Lo retomo pronto', 'POR_LEER'],
+      ['Lo dejo para después', 'PARA_DESPUES'],
       ['Lo abandoné', 'ABANDONADO'],
       ['Ya lo terminé', 'LEIDO'],
     ])
