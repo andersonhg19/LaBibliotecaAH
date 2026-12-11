@@ -1655,6 +1655,21 @@ export class MotorAudio {
     if (!this.visible) this.armarGuardia('pausa con la página oculta')
   }
 
+  /**
+   * (0.5.3) El ⏸ de la pantalla de bloqueo, el centro de control o los auriculares. Con la guardia sonando, iOS cree
+   * que el libro suena (su silencio cuenta como audio) y enseña ⏸ en vez de ▶: el primer toque llegaba como «pausa»,
+   * no hacía nada y había que tocar dos veces. Si el libro ya está en pausa del usuario y la guardia lo sostiene, ese
+   * toque es un ▶.
+   */
+  private pausaDeLaSesion() {
+    if (!this.quiereSonar && this.guardia?.activa) {
+      this.anotar('guardia', '⏸ con la guardia: se toma como ▶')
+      this.reproducir()
+      return
+    }
+    this.pausar()
+  }
+
   // ------------------------------------------------------------ guardia de la pausa (iPhone, 0.5.2)
   /** Arma la guardia si hace falta: en pausa del usuario, con la página oculta y un libro cargado. */
   private armarGuardia(motivo: string) {
@@ -2560,7 +2575,7 @@ export class MotorAudio {
         }
       }
       h('play', () => this.reproducir())
-      h('pause', () => this.pausar())
+      h('pause', () => this.pausaDeLaSesion())
       h('seekbackward', (d) => this.saltar(-(d?.seekOffset || SALTO_SEG)))
       h('seekforward', (d) => this.saltar(d?.seekOffset || SALTO_SEG))
       h('previoustrack', () => this.capituloAnterior('media-session'))

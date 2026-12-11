@@ -788,6 +788,35 @@ describe('0.5.2 · la pausa con la pantalla bloqueada del iPhone (guardia)', () 
     }
   })
 
+  it('0.5.3: con la guardia sonando, el ⏸ de la pantalla de bloqueo reanuda el libro en UN toque', async () => {
+    const ms = conMediaSession()
+    try {
+      const g = guardiaFalsa()
+      const m = montar(conGuardia(g))
+      await sonando(m, 30)
+      m.verse(false)
+      ms.acciones.pause?.()
+      expect(g.activa).toBe(true)
+      m.avanzarReloj(60_000)
+      // iOS ve sonar la guardia y manda «pause», no «play».
+      ms.acciones.pause?.()
+      expect(g.activa).toBe(false)
+      expect(m.el.paused).toBe(false)
+      expect(m.el.currentTime).toBe(30)
+      expect(m.motor.obtener().fase).toBe('reproduciendo')
+      expect(m.diario.filter((x) => x.tipo === 'guardia').map((x) => x.detalle)).toEqual([
+        'arma (pausa con la página oculta)',
+        '⏸ con la guardia: se toma como ▶',
+        'suelta: reanuda',
+      ])
+      // Y el siguiente ⏸, con el libro sonando, vuelve a pausar.
+      ms.acciones.pause?.()
+      expect(m.motor.obtener().fase).toBe('pausado')
+    } finally {
+      ms.restaurar()
+    }
+  })
+
   it('con la app delante, pausar no la arma; si se bloquea el teléfono al poco, sí; si la pausa es vieja, no', async () => {
     const g = guardiaFalsa()
     const m = montar(conGuardia(g))
