@@ -68,7 +68,7 @@ public class User {
      * usuario intente borrar los roles, que son de todos.
      *
      * Como es perezoso, quien necesite los roles fuera de una transaccion los
-     * pide explicitamente con findByEmailAndActiveTrueWithRoles.
+     * pide explicitamente con findByIdWithRoles.
      */
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(

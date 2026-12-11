@@ -82,11 +82,6 @@
             <artifactId>spring-boot-starter-test</artifactId>
             <scope>test</scope>
         </dependency>
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-test</artifactId>
-            <scope>test</scope>
-        </dependency>
         <!--
             Las pruebas de integracion corren contra un PostgreSQL de verdad
             (Testcontainers): el esquema usa JSONB, text[] y SQL propio de

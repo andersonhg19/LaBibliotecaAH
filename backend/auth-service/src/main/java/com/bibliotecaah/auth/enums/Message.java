@@ -7,13 +7,7 @@ public class Message {
     public enum Msj {
         emailAlreadyInUse,
         userNotFound,
-        invalidCredentials,
-        userInactive,
         passwordRequired,
-        userSavedSuccessfully,
-        userUpdatedSuccessfully,
-        userDeletedSuccessfully,
-        userListRetrieved,
         roleNotFound,
         roleAlreadyExists,
         roleInUse,

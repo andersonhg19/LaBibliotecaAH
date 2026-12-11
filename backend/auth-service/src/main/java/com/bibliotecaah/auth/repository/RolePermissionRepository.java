@@ -34,6 +34,4 @@ public interface RolePermissionRepository extends JpaRepository<RolePermission, 
     List<RolePermission> findTodosDelRol(@Param("rol") String rol);
 
     Optional<RolePermission> findByRoleIdAndPageId(Long roleId, Long pageId);
-
-    long countByPageId(Long pageId);
 }

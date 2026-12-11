@@ -10,8 +10,6 @@ public final class Message {
 
     public enum Msj {
         sesionSinUsuario,
-        sesionInvalida,
-        noAutenticado,
         sinPermiso,
         libroNoEncontrado,
         estanteNoEncontrado,

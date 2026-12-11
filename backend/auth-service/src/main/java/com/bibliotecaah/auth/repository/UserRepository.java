@@ -38,19 +38,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByAliasAndIdNot(String alias, Long id);
 
-    /**
-     * El usuario con sus roles ya cargados. La relacion es perezosa a
-     * proposito, asi que quien necesita los roles fuera de la transaccion
-     * —firmar el token, sin ir mas lejos— los pide aqui y no se lleva un
-     * LazyInitializationException a las manos.
-     */
-    @Query("SELECT u FROM User u LEFT JOIN FETCH u.roles WHERE u.email = :email AND u.active = true")
-    Optional<User> findByEmailAndActiveTrueWithRoles(@Param("email") String email);
-
     @Query("SELECT u FROM User u LEFT JOIN FETCH u.roles WHERE u.id = :id")
     Optional<User> findByIdWithRoles(@Param("id") Long id);
-
-    boolean existsByEmailAndActiveTrue(String email);
 
     /**
      * ¿Hay ya una cuenta (ACTIVA O NO) con ese correo, sin distinguir
@@ -67,8 +56,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT new com.bibliotecaah.auth.repository.EstadoDeSesion(u.active, u.versionSesion) "
             + "FROM User u WHERE u.id = :id")
     Optional<EstadoDeSesion> estadoDeSesion(@Param("id") Long id);
-
-    boolean existsByEmailAndActiveTrueAndIdNot(String email, Long id);
 
     @Query("SELECT u FROM User u WHERE u.active = true " +
             "AND (:name IS NULL OR LOWER(CAST(u.name AS string)) LIKE LOWER(CONCAT('%', CAST(:name AS string), '%'))) " +
