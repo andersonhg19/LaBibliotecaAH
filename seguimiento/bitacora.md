@@ -743,3 +743,24 @@ Del QA en el móvil (320–430 px) y en el PC (768–1920 px), solo defectos; el
 | Una selección viva fuera de la vista dejaba la página sin seguir a la voz ni deslizarse | Pasar página suelta lo elegido (no al desplazarse en «Hojas»); solo retiene lo elegido que se ve (`seVe`); «Volver a la voz» lo suelta |
 | Esc en otra pantalla cerraba el panel de debajo (y dejaba una entrada huérfana en el historial); un Esc cerraba panel y «Elegir» a la vez | `useEscape` con pila (un Esc, lo de más arriba) y solo con la biblioteca enfocada |
 | «Siguiente» por partes, con la duración estimada, marcaba leído antes de tiempo | Solo con la duración de verdad, y «casi al final» es como mucho el último décimo del capítulo |
+
+## 2026-12-12 — 0.6.0 (parte F): la entrada y el reproductor, más limpios (rama `feat/060-f`)
+
+Pedido del dueño: «limpiar… como hicimos en Oh Churus», sin quitar funciones; su modo más usado es escuchar. Base:
+la auditoría de UX (entrada y reproductor) y los informes de QA móvil (M6–M8) y de PC (M4).
+
+| Antes | Ahora |
+| --- | --- |
+| «Baldas por · Colecciones · Géneros · Autores» + embudo encima del atril (~70 px antes del primer libro) | Una pastilla pequeña («Colecciones ▾», o «Géneros · 2 filtros ▾») justo antes de las baldas, que es lo que gobierna; agrupar, ordenar y filtrar, en su hoja |
+| Lámpara del teléfono de 132 px | 112 px (de día, 100): la misma lámpara, un poco más baja |
+| Bajo cada libro del atril: «34 % ⋯», «quedan…» y «Descargando 0 %» en tres líneas a alturas distintas (de día, tres cajitas blancas) | Una línea «34 % · quedan 3 min» + «⋯», pie de alto fijo (pies y bases a la par), una sola placa de papel de día; la copia sin conexión, una marca «✓ / ↓ 30 %» en la esquina de la portada |
+| Tocar un libro del atril abría la ficha (y de ahí, «Seguir») | Lo retoma: al reproductor si lo último fue la voz (o si es el que suena), al lector si fue leer; la ficha, en el «⋯» («Ver la ficha») |
+| En el PC el atril quedaba a la izquierda con dos tercios vacíos | Centrado bajo la lámpara. Se borra la tarjeta «Sigue donde lo dejaste» y su reparto, sin uso desde que el dueño la quitó (6d7807c) |
+| «Recién llegados» repetía los libros del atril y de «Por leer», dos baldas seguidas | `sinRepetir`: quita los que ya se ven arriba (si no quedara ninguno, la deja como estaba) |
+| Reproductor: 7 botones de transporte, tres tarjetas fijas (velocidad con 7 muescas, temporizador con 7 chips, voces) y la ayuda «Se resalta la frase y la palabra» | 5 botones (capítulo, −15, ▶, +15, capítulo; la frase anterior/siguiente sigue en «Ver texto» y el modo cine) y una fila «1x · Temporizador · Voz» que abre su hoja (`HojasDeVoz`); solo se avisa si a esa velocidad deja de resaltarse la palabra |
+| «Escuchar este libro» + el ▶ de la barra; cabecera «Escuchando» + título truncado; «—:—» antes de empezar | Un solo ▶; la cabecera es el título; sin audio no se pintan tiempos (el hueco se guarda) |
+| Velocidad y temporizador quedaban bajo la barra fija (1366×768, apaisado) | En hojas: siempre a la vista al abrirlas; en un teléfono bajo, la portada cede ~40 px para que la fila de ajustes no quede bajo la barra |
+
+Pruebas: `logica/__tests__/entrada060.test.ts` (retomar, pie del atril, sin repetir), «0.6.0» en `Leyendo050`
+(retomar por modo, la ficha en el «⋯», la marca en la esquina) y en `Pantallas` (reproductor limpio); ajustadas las
+que abrían la agrupación o la velocidad sin hoja. Se quitan las del reparto de la tarjeta retirada.

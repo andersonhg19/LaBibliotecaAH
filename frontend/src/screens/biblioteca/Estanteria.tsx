@@ -44,8 +44,8 @@ interface Props {
   onVerCatalogo?: (pestana: Pestana, orden: Orden) => void
   /** "Traer libros" desde una balda vacía. */
   onTraer?: () => void
-  /** "Seguir leyendo" desde la tarjeta del atril (PC). */
-  onSeguir?: (l: EjemplarDTO) => void
+  /** 0.6.0: tocar un libro del atril lo retoma (leer o escuchar); sin esto, abre la ficha. */
+  onRetomar?: (l: EjemplarDTO) => void
   /** Pantalla baja (horizontal): el mueble sin lámpara, solo el haz (UX-12). */
   apaisado?: boolean
 }
@@ -137,6 +137,17 @@ export async function pedirPorLeer(): Promise<{ libros: EjemplarDTO[]; total: nu
   }
 }
 
+/**
+ * 0.6.0 · SIN REPETIR LO DE AL LADO: «Recién llegados» va justo bajo el atril y «Por leer»; enseñar otra vez los
+ * mismos libros dos baldas seguidas parecía un fallo. Quita los que ya se ven arriba; si no quedara ninguno (una
+ * biblioteca pequeña), deja la balda como estaba antes que enseñarla vacía.
+ */
+export function sinRepetir(recientes: EjemplarDTO[], ...yaVistos: EjemplarDTO[][]): EjemplarDTO[] {
+  const vistos = new Set(yaVistos.flat().map((l) => l.id))
+  const quedan = recientes.filter((l) => !vistos.has(l.id))
+  return quedan.length ? quedan : recientes
+}
+
 /** Cuántas columnas de mueble caben (módulos de ~420 px en el PC; una en el teléfono). */
 export const columnasDeMueble = (ancho: number) => (ancho >= 1240 ? 3 : ancho >= 820 ? 2 : 1)
 
@@ -166,7 +177,7 @@ const Estanteria: React.FC<Props> = ({
   ancho,
   onVerCatalogo,
   onTraer,
-  onSeguir,
+  onRetomar,
   apaisado = false,
 }) => {
   const { showToast } = useToast()
@@ -253,7 +264,7 @@ const Estanteria: React.FC<Props> = ({
   }, [])
   usePreparacion(datos?.recientes ?? [], reemplazar)
   /* C10.4: «⋯» en cada libro del atril → hoja para quitarlo de «Leyendo» (con «Deshacer»). */
-  const quitar = useQuitarDeLeyendo(cargar)
+  const quitar = useQuitarDeLeyendo(cargar, onRetomar ? onAbrir : undefined)
 
   const reordenar = async (estanteId: string, desde: number, hasta: number) => {
     /* Un movimiento a la vez (BI-28): dos toques seguidos no mandan dos órdenes cruzadas. */
@@ -407,7 +418,7 @@ const Estanteria: React.FC<Props> = ({
           id="recientes"
           indiceBalda={desplazar}
           titulo={filtrando ? 'Lo que coincide' : 'Recién llegados'}
-          libros={datos.recientes}
+          libros={filtrando ? datos.recientes : sinRepetir(datos.recientes, datos.leyendo, datos.porLeer)}
           total={datos.totalRecientes}
           onVerTodos={onVerCatalogo && !filtrando ? () => onVerCatalogo('TODO', 'RECIENTES') : undefined}
           modo={modo}
@@ -450,20 +461,19 @@ const Estanteria: React.FC<Props> = ({
 
   return (
     <View testID="estanteria">
-      {barra}
       {quitar.aviso}
       {quitar.hoja}
       <Mueble testID="mueble" grande={columnas > 1} apaisado={apaisado}>
         <Atril
           libros={datos.leyendo}
-          onAbrir={onAbrir}
+          onAbrir={onRetomar ?? onAbrir}
           onOpciones={quitar.abrir}
           /* 0.5.4: lo que llega ya no es «Por leer» (llega sin estado): sin nada elegido, a todo el catálogo. */
           onElegir={() => onVerCatalogo?.(datos.porLeer.length ? 'POR_LEER' : 'TODO', 'RECIENTES')}
           anchoPortada={apaisado ? 88 : columnas > 1 ? 140 : 104}
-          onSeguir={columnas > 1 && !apaisado ? onSeguir : undefined}
-          onVerTodos={() => onVerCatalogo?.('LEYENDO', 'ULTIMO_ABIERTO')}
         />
+        {/* 0.6.0: el control de las baldas, justo encima de lo que gobierna (no antes del atril). */}
+        {barra}
         {esperando ? (
           <Spinner />
         ) : columnas > 1 ? (

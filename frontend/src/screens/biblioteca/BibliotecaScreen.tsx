@@ -16,7 +16,10 @@ import Segmentos from '@componentes/molecules/Segmentos'
 import { ZONA_HORARIA } from '@config'
 import { useAuth } from '@contextos/AuthContext'
 import { useTheme } from '@contextos/ThemeContext'
+import { motor } from '@contextos/VozContext'
+import { exigir } from '@hooks/useCarga'
 import { useAtrasCierra, useEscape } from '@hooks/useCerrarConTeclado'
+import { dondeRetomar } from '@logica/retomar'
 import type { Rutas } from '@navegacion/linking'
 import { Escudo } from '@pantallas/auth/LoginScreen'
 import ApuntarLeido from '@pantallas/biblioteca/ApuntarLeido'
@@ -27,11 +30,12 @@ import NuevoDeseo from '@pantallas/biblioteca/NuevoDeseo'
 import SubirLibros from '@pantallas/biblioteca/SubirLibros'
 import { FLOTANTE, HUECO_FLOTANTE, esApaisado } from '@pantallas/biblioteca/flotante'
 import FichaLibro from '@pantallas/libro/FichaLibro'
+import { librosService } from '@servicios/bibliotecaService'
 import { fontSize, fuentes } from '@tema'
 import { textoLegibleSobre } from '@tema/contraste'
 import { laton } from '@tema/madera'
 import { web } from '@tema/web'
-import type { EjemplarDTO, Orden, Pestana } from '@tipos'
+import type { EjemplarDTO, ModoProgreso, Orden, Pestana } from '@tipos'
 import { alMarcarLeido } from '@utils/terminarLibro'
 
 type Props = NativeStackScreenProps<Rutas, 'Biblioteca'>
@@ -185,6 +189,27 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
       else navigation.navigate('Libro', { id: l.id })
     },
     [escritorio, navigation],
+  )
+
+  /* 0.6.0: tocar un libro del atril lo retoma (lector o reproductor, según lo último que usaste); la ficha va en
+     su «⋯». Si el modo no llega a tiempo (red lenta), se decide sin él antes que dejar el toque sin respuesta. */
+  const retomar = useCallback(
+    async (l: EjemplarDTO) => {
+      const enElReproductor = motor.obtener().libro?.ejemplarId ?? null
+      let modo: ModoProgreso | null = null
+      if (dondeRetomar(l, { enElReproductor }) === 'Leer') {
+        const espera = new Promise<null>((r) => setTimeout(() => r(null), 1500))
+        const detalle = librosService
+          .detalle(l.id)
+          .then((d) => exigir(d)?.progreso?.modo ?? null)
+          .catch(() => null)
+        modo = await Promise.race([detalle, espera])
+      }
+      const donde = dondeRetomar(l, { enElReproductor, modo })
+      if (donde === 'Libro') abrir(l)
+      else navigation.navigate(donde, { id: l.id })
+    },
+    [abrir, navigation],
   )
 
   const verCatalogo = useCallback((pestana: Pestana, orden: Orden) => {
@@ -362,6 +387,7 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
             apaisado={horizontal}
             onVerCatalogo={verCatalogo}
             onTraer={() => setSubir(true)}
+            onRetomar={retomar}
           />
         </View>
       </ScrollView>

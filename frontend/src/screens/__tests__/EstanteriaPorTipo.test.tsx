@@ -101,6 +101,9 @@ describe('Agrupar las baldas', () => {
   it('por defecto, las colecciones de siempre y el control con «Colecciones» elegido', async () => {
     const r = montar()
     await waitFor(() => expect(r.getByTestId('estante-recientes')).toBeTruthy())
+    // 0.6.0: una pastilla pequeña («Colecciones ▾») y la agrupación dentro de su hoja.
+    expect(r.getByTestId('filtrar-estanteria').props.accessibilityLabel).toBe('Baldas por colecciones. Cambiar')
+    await act(async () => fireEvent.press(r.getByTestId('filtrar-estanteria')))
     expect(r.getByTestId('agrupar-COLECCIONES').props.accessibilityState.checked).toBe(true)
     expect(r.queryByTestId('chips-estanteria')).toBeNull()
   })
@@ -108,6 +111,7 @@ describe('Agrupar las baldas', () => {
   it('por género: una balda por género con su placa y su cuenta; se pide toda la biblioteca y se recuerda', async () => {
     const r = montar()
     await waitFor(() => expect(r.getByTestId('estante-recientes')).toBeTruthy())
+    await act(async () => fireEvent.press(r.getByTestId('filtrar-estanteria')))
     await act(async () => fireEvent.press(r.getByTestId('agrupar-GENERO')))
     await waitFor(() => expect(r.getByLabelText(`Novela, ${libros(nNovelas)}`)).toBeTruthy())
     expect(r.queryByTestId('estante-recientes')).toBeNull()
@@ -124,6 +128,8 @@ describe('Agrupar las baldas', () => {
     )
     const r = montar()
     await waitFor(() => expect(r.getByLabelText(`Benito Pérez Galdós, ${libros(conGaldos)}`)).toBeTruthy())
+    expect(r.getByTestId('filtrar-estanteria').props.accessibilityLabel).toBe('Baldas por autores. Cambiar')
+    await act(async () => fireEvent.press(r.getByTestId('filtrar-estanteria')))
     expect(r.getByTestId('agrupar-AUTOR').props.accessibilityState.checked).toBe(true)
   })
 })
@@ -140,7 +146,9 @@ describe('Filtrar la estantería', () => {
       expect(mockLibros.todos).toHaveBeenCalledWith(expect.objectContaining({ generos: ['Novela'], size: 200 })),
     )
     await waitFor(() => expect(r.getByLabelText(`Lo que coincide, ${libros(nNovelas)}`)).toBeTruthy())
-    expect(r.getByTestId('filtrar-estanteria').props.accessibilityLabel).toBe('Filtrar la estantería, 1 activos')
+    expect(r.getByTestId('filtrar-estanteria').props.accessibilityLabel).toBe(
+      'Baldas por colecciones, 1 filtro. Cambiar',
+    )
     await act(async () => fireEvent.press(r.getByLabelText('Quitar filtro Novela')))
     await waitFor(() => expect(r.queryByLabelText('Quitar filtro Novela')).toBeNull())
     await waitFor(() => expect(r.getByTestId('estante-recientes')).toBeTruthy())

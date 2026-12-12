@@ -2,7 +2,7 @@ import React from 'react'
 
 import { Dimensions } from 'react-native'
 
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native'
 
 import { etiquetaLibro } from '@componentes/estanteria/tiposLibro'
 import MarcaSinConexion from '@componentes/molecules/MarcaSinConexion'
@@ -169,11 +169,13 @@ describe('C10.4 · «Quitar de En proceso» desde el atril de la estantería', (
     return r
   }
 
-  it('cada libro del atril lleva un «⋯» con nombre que abre la hoja con las tres salidas', async () => {
+  it('cada libro del atril lleva un «⋯» con nombre que abre la hoja con la ficha y las salidas', async () => {
     const r = await alAtril()
-    expect(r.getByLabelText(`Quitar «${porId('ej-guardian').titulo}» de Leyendo`)).toBeTruthy()
+    expect(r.getByLabelText(`Opciones de «${porId('ej-guardian').titulo}»`)).toBeTruthy()
     await act(async () => fireEvent.press(r.getByTestId('atril-opciones-ej-guardian')))
     expect(r.getByTestId('hoja-quitar-leyendo')).toBeTruthy()
+    // 0.6.0: tocar el libro lo retoma; la ficha queda aquí.
+    expect(r.getByTestId('quitar-ver-ficha')).toBeTruthy()
     expect(r.getByText('Lo dejo para después')).toBeTruthy()
     expect(r.getByText('Lo abandoné')).toBeTruthy()
     expect(r.getByText('Ya lo terminé')).toBeTruthy()
@@ -221,15 +223,15 @@ describe('C10.4 · «Quitar de En proceso» desde el atril de la estantería', (
     expect(r.queryByTestId('aviso-deshacer')).toBeNull()
   })
 
-  it('C12: bajo el libro, la marca discreta «Descargando 30 %» o «Sin conexión ✓»', async () => {
+  it('C12 (0.6.0): en la esquina de la portada, la marca discreta «↓ 30 %» o «✓», dicha entera', async () => {
     mProgresoCopia.mockImplementation(async (id) =>
       id === 'ej-guardian'
         ? copia({ ejemplarId: id, estado: 'descargando', total: 40, guardados: 12 })
         : copia({ ejemplarId: id, estado: 'completo', total: 9, guardados: 9 }),
     )
     const r = await alAtril()
-    await waitFor(() => expect(r.getByText('Descargando 30 %')).toBeTruthy())
-    expect(r.getAllByText('Sin conexión ✓').length).toBeGreaterThan(0)
+    await waitFor(() => expect(r.getByText('↓ 30 %')).toBeTruthy())
+    expect(r.getAllByLabelText('Disponible para escuchar sin conexión').length).toBeGreaterThan(0)
     expect(r.getByLabelText('Guardando para escuchar sin conexión: 12 de 40 capítulos')).toBeTruthy()
   })
 })
@@ -512,5 +514,41 @@ describe('C12 · Ajustes › Sin conexión', () => {
     expect(r.getByText('Descargando 40 %')).toBeTruthy()
     await act(async () => avisar(copia({ estado: 'completo', total: 5, guardados: 5 })))
     expect(r.getByText('Sin conexión ✓')).toBeTruthy()
+  })
+})
+
+describe('0.6.0 · tocar un libro del atril lo retoma', () => {
+  const tocarEnAtril = async (id: string) => {
+    const r = montarBiblioteca()
+    await waitFor(() => expect(r.getByTestId('estante-leyendo')).toBeTruthy())
+    await act(async () => fireEvent.press(within(r.getByTestId('estante-leyendo')).getByTestId(`libro-${id}`)))
+    await vaciar()
+    return r
+  }
+
+  it('si lo último fue la voz, va directo al reproductor (no a la ficha)', async () => {
+    const progreso = { capitulo: 2, modo: 'VOZ', posicionAudioSeg: 30, vozId: null, fraseId: null } as ProgresoDTO
+    mLibros.detalle.mockImplementation(async (id) => ok({ ...porId(id), capitulos: CAPITULOS_DEMO, progreso }))
+    await tocarEnAtril('ej-guardian')
+    expect(mockNavegar).toHaveBeenCalledWith('Escuchar', { id: 'ej-guardian' })
+    expect(mockNavegar).not.toHaveBeenCalledWith('Libro', expect.anything())
+  })
+
+  it('si lo último fue leer, al lector', async () => {
+    const progreso = { capitulo: 2, modo: 'VISTA', posicionAudioSeg: null, vozId: null, fraseId: 'c002-s00003' }
+    mLibros.detalle.mockImplementation(async (id) =>
+      ok({ ...porId(id), capitulos: CAPITULOS_DEMO, progreso: progreso as ProgresoDTO }),
+    )
+    await tocarEnAtril('ej-guardian')
+    expect(mockNavegar).toHaveBeenCalledWith('Leer', { id: 'ej-guardian' })
+  })
+
+  it('la ficha sigue a mano en el «⋯»', async () => {
+    const r = montarBiblioteca()
+    await waitFor(() => expect(r.getByTestId('atril-opciones-ej-guardian')).toBeTruthy())
+    await act(async () => fireEvent.press(r.getByTestId('atril-opciones-ej-guardian')))
+    await act(async () => fireEvent.press(r.getByTestId('quitar-ver-ficha')))
+    expect(mockNavegar).toHaveBeenCalledWith('Libro', { id: 'ej-guardian' })
+    expect(mLibros.guardar).not.toHaveBeenCalled()
   })
 })

@@ -20,8 +20,10 @@ const Pastilla: React.FC<{
   onPress: () => void
   desplegable?: boolean
   abierta?: boolean
+  /** 0.6.0: más justa y sin la flecha (la fila «1x · Temporizador · Voz» cabe así en un teléfono). */
+  compacta?: boolean
   testID?: string
-}> = ({ icono, texto, etiqueta, onPress, desplegable, abierta, testID }) => {
+}> = ({ icono, texto, etiqueta, onPress, desplegable, abierta, compacta, testID }) => {
   const { colors } = useTheme()
   return (
     <Pressable
@@ -33,6 +35,7 @@ const Pastilla: React.FC<{
       testID={testID}
       style={({ pressed }) => [
         styles.pastilla,
+        compacta && styles.compacta,
         { borderColor: 'rgba(201,162,39,0.55)', opacity: pressed ? 0.75 : 1 },
         web({ cursor: 'pointer', transition: 'background-color 160ms ease' }),
       ]}
@@ -41,7 +44,7 @@ const Pastilla: React.FC<{
       <Text style={[styles.texto, { color: colors.textSecondary }]} numberOfLines={1}>
         {texto}
       </Text>
-      {desplegable ? <Icono nombre="down" color={colors.textMuted} tamano={16} /> : null}
+      {desplegable && !compacta ? <Icono nombre="down" color={colors.textMuted} tamano={16} /> : null}
     </Pressable>
   )
 }
@@ -57,6 +60,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     flexShrink: 1,
   },
+  compacta: { gap: 6, paddingHorizontal: 12 },
   texto: { fontFamily: fuentes.uiMedia, fontSize: fontSize.xs, flexShrink: 1, fontVariant: ['lining-nums'] },
 })
 

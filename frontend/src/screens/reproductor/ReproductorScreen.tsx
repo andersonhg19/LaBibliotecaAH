@@ -1,22 +1,21 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 
 import Button from '@componentes/atoms/Button'
-import Chip from '@componentes/atoms/Chip'
 import Deslizador from '@componentes/atoms/Deslizador'
 import Esqueleto from '@componentes/atoms/Esqueleto'
-import Icono from '@componentes/atoms/Icono'
 import AppText from '@componentes/atoms/Text'
 import Portada from '@componentes/estanteria/Portada'
 import { SALA_ESCUCHA } from '@componentes/lector/disenoLector'
 import Encabezado, { BotonIcono } from '@componentes/molecules/Encabezado'
 import EstadoError from '@componentes/molecules/EstadoError'
 import Sala from '@componentes/molecules/Sala'
-import { BotonLaton, OndaVoz, SelectorVelocidad } from '@componentes/reproductor/ControlesVoz'
+import { BotonLaton, OndaVoz } from '@componentes/reproductor/ControlesVoz'
 import HojaCapitulos, { textoPosicion } from '@componentes/reproductor/HojaCapitulos'
+import { HojaTemporizador, HojaVelocidad, HojaVoz } from '@componentes/reproductor/HojasDeVoz'
 import ModoCine, { TEXTOS_CINE } from '@componentes/reproductor/ModoCine'
 import PanelTexto from '@componentes/reproductor/PanelTexto'
 import Pastilla from '@componentes/reproductor/Pastilla'
@@ -37,7 +36,7 @@ import { motor, useVoz } from '@contextos/VozContext'
 import { exigir, useCarga } from '@hooks/useCarga'
 import { autoresTexto, reloj } from '@logica/formato'
 import { idDeFrase } from '@logica/tiempos'
-import { resaltaPalabra, textoVelocidad } from '@logica/velocidad'
+import { textoVelocidad } from '@logica/velocidad'
 import type { Rutas } from '@navegacion/linking'
 import { urlMuestraVoz } from '@servicios/archivos'
 import { librosService, vocesService } from '@servicios/bibliotecaService'
@@ -45,7 +44,6 @@ import { fontSize, fuentes } from '@tema'
 import { luzLampara } from '@tema/madera'
 import { web } from '@tema/web'
 import type { EjemplarDetalleDTO, VozDTO } from '@tipos'
-import { estadoElegible } from '@utils/aria'
 import { resplandor, useColorPortada } from '@utils/colorPortada'
 import { celebrarFin, cuandoSeVea } from '@utils/confeti'
 import { escucharLibro, inicioDeEscucha } from '@utils/escuchar'
@@ -54,12 +52,14 @@ import { faltaTemporizador } from '@utils/motorAudio'
 
 type Props = NativeStackScreenProps<Rutas, 'Escuchar'>
 
-const TEMPORIZADORES = [5, 10, 15, 30, 45, 60]
-
-/** Alto aproximado de la cabecera, de la barra de controles fija y de título + autor + pastillas. */
+/**
+ * Alto aproximado de la cabecera, de la barra de controles fija y de título + autor + pastillas. 0.6.0: con la
+ * segunda fila de pastillas («1x · Temporizador · Voz») en un teléfono bajo la portada cede un poco antes que
+ * dejar la velocidad o el temporizador bajo la barra fija.
+ */
 const ALTO_CABECERA = 60
 const ALTO_BARRA = 200
-const ALTO_TITULOS = 150
+const ALTO_TITULOS = 210
 
 /**
  * El tamaño de la portada según el sitio que hay (UX5-01): de pie, lo que deja
@@ -99,8 +99,9 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
   const [textoAbierto, setTextoAbierto] = useState(false)
   const [cineAbierto, setCineAbierto] = useState(false)
   const [capitulosAbiertos, setCapitulosAbiertos] = useState(false)
-  /* La lista de voces, plegada: se ve la elegida y se abre solo para cambiarla (acordado 2026-11-12). */
-  const [vocesAbiertas, setVocesAbiertas] = useState(false)
+  /* 0.6.0: velocidad, temporizador y voz, cada una en su hoja (se abren desde su pastilla). */
+  const [ajuste, setAjuste] = useState<'velocidad' | 'temporizador' | 'voz' | null>(null)
+  const cerrarAjuste = useCallback(() => setAjuste(null), [])
   /* Lo que hace tocar una frase del panel; en una ref para que el panel (memo) no se repinte en cada avance. */
   const tocarFraseActual = useRef<(fraseId: string) => void>(() => {})
   const tocarFrase = useCallback((fraseId: string) => tocarFraseActual.current(fraseId), [])
@@ -194,6 +195,31 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
         ? Math.min(0.95, (ahora - v.preparacion.desde) / 1000 / Math.max(1, v.preparacion.estimadoSeg))
         : null
   const nivel = esteLibro ? motor.nivelVoz : undefined
+  const velocidad = esteLibro ? v.velocidad : prefs.velocidad
+  const avisoTemporizador =
+    restante != null
+      ? textoTemporizador(
+          restante,
+          v.temporizador?.tipo === 'minutos' && v.temporizador.pausadoCon != null,
+          hayFundido(),
+        )
+      : null
+  const textoPastillaTemporizador =
+    restante != null ? reloj(restante) : v.temporizador?.tipo === 'capitulo' ? 'Fin del capítulo' : 'Temporizador'
+  const ponerTemporizador = (t: { minutos: number } | 'capitulo' | null) => {
+    if (t === null) motor.setTemporizador(null)
+    else if (esteLibro) {
+      vibrar('toque')
+      motor.setTemporizador(t)
+    }
+  }
+  const oirMuestra = (vz: VozDTO) => {
+    if (typeof Audio === 'undefined') return
+    motor.pausar()
+    muestra.current?.pause()
+    muestra.current = new Audio(urlMuestraVoz(vz.id))
+    muestra.current.play().catch(() => {})
+  }
 
   const portada = (
     <View style={[styles.portada, web({ backgroundImage: luzLampara(isDark) })]}>
@@ -300,23 +326,25 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
               <View style={[styles.riel, { backgroundColor: 'rgba(201,162,39,0.25)' }]} />
             </View>
           )}
+          {/* 0.6.0: sin audio no se pintan tiempos («—:—» parecía un fallo); el hueco se guarda para no saltar. */}
           <View style={styles.tiempos}>
-            <Text style={[styles.tiempo, { color: colors.textSecondary }]}>{conAudio ? reloj(v.posicion) : '—:—'}</Text>
-            {quedaLibro != null && !apaisado ? (
-              <Text style={[styles.tiempo, { color: colors.textMuted }]} numberOfLines={1}>
-                Libro: {duracionHumana(quedaLibro)}
-              </Text>
+            {conAudio ? (
+              <>
+                <Text style={[styles.tiempo, { color: colors.textSecondary }]}>{reloj(v.posicion)}</Text>
+                {quedaLibro != null && !apaisado ? (
+                  <Text style={[styles.tiempo, { color: colors.textMuted }]} numberOfLines={1}>
+                    Libro: {duracionHumana(quedaLibro)}
+                  </Text>
+                ) : null}
+                <Text style={[styles.tiempo, { color: colors.textSecondary }]} testID="tiempo-restante">
+                  {textoRestante(v)}
+                </Text>
+              </>
             ) : null}
-            <Text style={[styles.tiempo, { color: colors.textSecondary }]} testID="tiempo-restante">
-              {esteLibro ? textoRestante(v) : '—:—'}
-            </Text>
           </View>
         </View>
         <View style={styles.controles}>
           <BotonIcono icono="anterior" etiqueta="Capítulo anterior" onPress={siEste(() => motor.capituloAnterior())} />
-          {!estrecho ? (
-            <BotonIcono icono="fraseAnterior" etiqueta="Frase anterior" onPress={siEste(() => motor.fraseAnterior())} />
-          ) : null}
           <BotonIcono icono="atras15" etiqueta="Retroceder 15 segundos" onPress={siEste(motor.atras15)} tamano={26} />
           <BotonLaton
             sonando={sonando}
@@ -334,13 +362,6 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
             onPress={siEste(motor.adelante15)}
             tamano={26}
           />
-          {!estrecho ? (
-            <BotonIcono
-              icono="fraseSiguiente"
-              etiqueta="Frase siguiente"
-              onPress={siEste(() => motor.fraseSiguiente())}
-            />
-          ) : null}
           <BotonIcono
             icono="siguiente"
             etiqueta="Capítulo siguiente"
@@ -354,8 +375,7 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
   return (
     <Sala>
       <Encabezado
-        titulo="Escuchando"
-        subtitulo={libro.titulo}
+        titulo={libro.titulo}
         atras
         acciones={[
           ...(esteLibro
@@ -418,130 +438,43 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
 
             {!errorSobreBarra ? avisoVista(false) : null}
 
-            {!esteLibro ? (
-              <Button title="Escuchar este libro" icono="auriculares" onPress={empezar} size="large" />
-            ) : null}
-
-            <View style={[styles.tarjeta, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <AppText variant="label">Velocidad</AppText>
-              <SelectorVelocidad valor={esteLibro ? v.velocidad : prefs.velocidad} onCambio={ponerVelocidad} />
-              <AppText variant="caption">
-                {resaltaPalabra(v.velocidad)
-                  ? 'Se resalta la frase y la palabra.'
-                  : 'A esta velocidad se resalta solo la frase.'}
+            <View style={styles.pastillas}>
+              <Pastilla
+                icono="velocidad"
+                texto={textoVelocidad(velocidad)}
+                etiqueta={`Velocidad: ${textoVelocidad(velocidad)}. Cambiar`}
+                desplegable
+                abierta={ajuste === 'velocidad'}
+                onPress={() => setAjuste('velocidad')}
+                compacta
+                testID="pastilla-velocidad"
+              />
+              <Pastilla
+                icono="temporizador"
+                texto={textoPastillaTemporizador}
+                etiqueta={`Temporizador: ${avisoTemporizador ?? (v.temporizador?.tipo === 'capitulo' ? 'al final del capítulo' : 'sin poner')}. Cambiar`}
+                desplegable
+                abierta={ajuste === 'temporizador'}
+                onPress={() => setAjuste('temporizador')}
+                compacta
+                testID="pastilla-temporizador"
+              />
+              <Pastilla
+                icono="voz"
+                texto={vozElegida?.nombre ?? 'Voz'}
+                etiqueta={`La voz: ${vozElegida ? `${vozElegida.nombre}, ${vozElegida.pais}` : 'sin elegir'}. Cambiar la voz`}
+                desplegable
+                abierta={ajuste === 'voz'}
+                onPress={() => setAjuste('voz')}
+                compacta
+                testID="pastilla-voz"
+              />
+            </View>
+            {avisoTemporizador ? (
+              <AppText variant="caption" align="center">
+                {avisoTemporizador}
               </AppText>
-              {quedaLibro != null && apaisado ? (
-                <AppText variant="caption">
-                  Del libro quedan {duracionHumana(quedaLibro)} a {textoVelocidad(v.velocidad)}
-                </AppText>
-              ) : null}
-            </View>
-
-            <View style={[styles.tarjeta, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <AppText variant="label">Temporizador</AppText>
-              <View style={styles.chips}>
-                {TEMPORIZADORES.map((m) => (
-                  <Chip
-                    key={m}
-                    etiqueta={`${m} min`}
-                    icono="temporizador"
-                    activo={v.temporizador?.tipo === 'minutos' && v.temporizador.minutos === m}
-                    onPress={siEste(() => {
-                      vibrar('toque')
-                      motor.setTemporizador({ minutos: m })
-                    })}
-                  />
-                ))}
-                <Chip
-                  etiqueta="Al final del capítulo"
-                  activo={v.temporizador?.tipo === 'capitulo'}
-                  onPress={siEste(() => {
-                    vibrar('toque')
-                    motor.setTemporizador('capitulo')
-                  })}
-                />
-                {v.temporizador ? (
-                  <Chip
-                    etiqueta="Quitar"
-                    quitable
-                    onPress={() => motor.setTemporizador(null)}
-                    accessibilityLabel="Quitar el temporizador"
-                  />
-                ) : null}
-              </View>
-              {restante != null ? (
-                <AppText variant="caption">
-                  {textoTemporizador(
-                    restante,
-                    v.temporizador?.tipo === 'minutos' && v.temporizador.pausadoCon != null,
-                    hayFundido(),
-                  )}
-                </AppText>
-              ) : null}
-            </View>
-
-            <View style={[styles.tarjeta, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Pressable
-                onPress={() => setVocesAbiertas((a) => !a)}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: vocesAbiertas }}
-                accessibilityLabel={`La voz: ${vozElegida ? `${vozElegida.nombre}, ${vozElegida.pais}` : 'sin elegir'}. ${vocesAbiertas ? 'Ocultar' : 'Cambiar'} la voz`}
-                testID="acordeon-voz"
-                style={({ pressed }) => [styles.acordeon, pressed && { opacity: 0.7 }, web({ cursor: 'pointer' })]}
-              >
-                <View style={styles.vozNombre}>
-                  <AppText variant="label">La voz</AppText>
-                  {vozElegida ? (
-                    <Text style={[styles.vozTexto, { color: colors.primary }]}>
-                      {vozElegida.nombre}
-                      <Text style={[styles.tiempo, { color: colors.textMuted }]}> · {vozElegida.pais}</Text>
-                    </Text>
-                  ) : null}
-                </View>
-                <Text style={[styles.tiempo, { color: colors.textMuted }]}>
-                  {vocesAbiertas ? 'Ocultar' : 'Cambiar'}
-                </Text>
-                <Icono nombre={vocesAbiertas ? 'up' : 'down'} color={colors.textMuted} tamano={18} />
-              </Pressable>
-              {(vocesAbiertas ? voces : []).map((vz) => {
-                const activa = (esteLibro ? v.vozId : prefs.vozId) === vz.id
-                const preparandose = esteLibro && v.vozPendiente?.id === vz.id
-                return (
-                  <View key={vz.id} style={[styles.voz, { borderBottomColor: colors.border }]}>
-                    <Pressable
-                      style={styles.vozNombre}
-                      onPress={() => {
-                        if (esteLibro) motor.setVoz(vz.id, vz.nombre)
-                        cambiar({ vozId: vz.id })
-                      }}
-                      {...estadoElegible('radio', activa)}
-                      accessibilityLabel={`${vz.nombre}, ${vz.pais}${vz.porDefecto ? ', voz de la casa' : ''}`}
-                    >
-                      <Text style={[styles.vozTexto, { color: activa ? colors.primary : colors.text }]}>
-                        {activa ? '● ' : preparandose ? '◌ ' : '○ '}
-                        {vz.nombre}
-                        {preparandose ? ' · preparándose…' : ''}
-                      </Text>
-                      <Text style={[styles.tiempo, { color: colors.textMuted }]}>
-                        {vz.pais}
-                        {vz.porDefecto ? ' · la de la casa' : ''}
-                      </Text>
-                    </Pressable>
-                    <BotonIcono
-                      icono="play"
-                      etiqueta={`Escuchar una muestra de ${vz.nombre}`}
-                      onPress={() => {
-                        if (typeof Audio === 'undefined') return
-                        motor.pausar()
-                        muestra.current?.pause()
-                        muestra.current = new Audio(urlMuestraVoz(vz.id))
-                        muestra.current.play().catch(() => {})
-                      }}
-                    />
-                  </View>
-                )
-              })}
-            </View>
+            ) : null}
           </ScrollView>
           {barra}
         </View>
@@ -553,6 +486,32 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
         tituloLibro={libro.titulo}
         onElegir={elegirCapitulo}
         onCerrar={() => setCapitulosAbiertos(false)}
+      />
+      <HojaVelocidad
+        visible={ajuste === 'velocidad'}
+        valor={velocidad}
+        quedaLibro={quedaLibro}
+        onCambio={ponerVelocidad}
+        onCerrar={cerrarAjuste}
+      />
+      <HojaTemporizador
+        visible={ajuste === 'temporizador'}
+        temporizador={v.temporizador}
+        aviso={avisoTemporizador}
+        onPoner={ponerTemporizador}
+        onCerrar={cerrarAjuste}
+      />
+      <HojaVoz
+        visible={ajuste === 'voz'}
+        voces={voces}
+        elegida={(esteLibro ? v.vozId : prefs.vozId) ?? null}
+        preparandose={esteLibro ? (v.vozPendiente?.id ?? null) : null}
+        onElegir={(vz) => {
+          if (esteLibro) motor.setVoz(vz.id, vz.nombre)
+          cambiar({ vozId: vz.id })
+        }}
+        onMuestra={oirMuestra}
+        onCerrar={cerrarAjuste}
       />
       <PanelTexto
         visible={textoAbierto}
@@ -667,15 +626,9 @@ const styles = StyleSheet.create({
   rielQuieto: { height: 44, justifyContent: 'center' },
   riel: { height: 6, borderRadius: 3 },
   avance: { gap: 0 },
-  tiempos: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  tiempos: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, minHeight: 16 },
   tiempo: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums', 'tabular-nums'] },
   controles: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 0 },
-  tarjeta: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  acordeon: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 },
-  voz: { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth },
-  vozNombre: { flex: 1, minHeight: 48, justifyContent: 'center' },
-  vozTexto: { fontFamily: fuentes.uiMedia, fontSize: fontSize.sm },
 })
 
 export default ReproductorScreen

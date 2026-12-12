@@ -30,8 +30,12 @@ const MOTAS = [
   { left: '52%', top: 120, retraso: '7.5s', tam: 2 },
 ] as const
 
-/** El ancho de la lámpara: en el PC, 1,5 veces la del teléfono (si no, parece de juguete sobre un mueble de 1400 px). */
-export const anchoLampara = (grande: boolean, noche: boolean) => Math.round((noche ? 132 : 118) * (grande ? 1.5 : 1))
+/**
+ * El ancho de la lámpara. En el PC, 1,5 veces la de antes (si no, parece de juguete sobre un mueble de 1400 px).
+ * 0.6.0: en el teléfono, algo más pequeña (132 → 112 de noche): el primer libro sube sin que pierda su encanto.
+ */
+export const anchoLampara = (grande: boolean, noche: boolean) =>
+  grande ? Math.round((noche ? 132 : 118) * 1.5) : noche ? 112 : 100
 
 /**
  * Qué lámpara lleva el mueble (QA diseño 2 y 3):

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 
 import { StyleProp, StyleSheet, Text, TextStyle } from 'react-native'
 
+import { SALA_ESCUCHA } from '@componentes/lector/disenoLector'
 import { useTheme } from '@contextos/ThemeContext'
 import { etiquetaSinConexion, textoSinConexion } from '@logica/leyendo'
 import { fontSize, fuentes } from '@tema'
@@ -46,11 +47,25 @@ const MarcaSinConexion: React.FC<{
   style?: StyleProp<TextStyle>
   /** Dicha corta («↓ 30 %»), para donde hay poco ancho. */
   corta?: boolean
-}> = ({ ejemplarId, color, style, corta }) => {
+  /** 0.6.0: una marca pequeña sobre la esquina de una portada («✓» o «↓ 30 %»), como en el atril. */
+  punto?: boolean
+}> = ({ ejemplarId, color, style, corta, punto }) => {
   const { colors } = useTheme()
   const p = useSinConexion(ejemplarId)
-  const texto = textoSinConexion(p, corta)
+  const texto = punto && p?.estado === 'completo' ? '✓' : textoSinConexion(p, corta || punto)
   if (!texto) return null
+  if (punto)
+    return (
+      <Text
+        style={[styles.marca, styles.punto, { color: SALA_ESCUCHA.laton }, style]}
+        accessibilityLabel={etiquetaSinConexion(p) ?? texto}
+        accessibilityLiveRegion="polite"
+        numberOfLines={1}
+        testID={`sin-conexion-${ejemplarId}`}
+      >
+        {texto}
+      </Text>
+    )
   return (
     <Text
       style={[styles.marca, { color: color ?? colors.textSecondary }, style]}
@@ -66,6 +81,18 @@ const MarcaSinConexion: React.FC<{
 
 const styles = StyleSheet.create({
   marca: { fontFamily: fuentes.uiMedia, fontSize: fontSize.xs, fontVariant: ['lining-nums', 'tabular-nums'] },
+  punto: {
+    minWidth: 22,
+    height: 22,
+    lineHeight: 20,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: 'rgba(201,162,39,0.7)',
+    backgroundColor: 'rgba(20,10,4,0.82)',
+    textAlign: 'center',
+    overflow: 'hidden',
+  },
 })
 
 export default MarcaSinConexion
