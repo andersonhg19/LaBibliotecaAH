@@ -62,6 +62,19 @@ export function inicioFraseAnterior(frases: readonly FraseTiempo[], t: number, m
   return frases[Math.max(0, i - 1)].t0
 }
 
+/** 0.6.2: lo que tarda uno en reaccionar al oír algo que quiere guardar (s). */
+export const MARGEN_FRASE_OIDA = 1.5
+
+/**
+ * 0.6.2 «Guardar esta frase»: la frase que se ACABA de oír en t. Es la que suena, salvo si empezó hace menos de
+ * `margen` segundos: entonces lo que se quería guardar era la anterior (uno reacciona tarde). -1 si aún no suena nada.
+ */
+export function indiceFraseOida(frases: readonly FraseTiempo[], t: number, margen = MARGEN_FRASE_OIDA): number {
+  const i = buscarFrase(frases, t)
+  if (i < 0) return -1
+  return i > 0 && t - frases[i].t0 < margen ? i - 1 : i
+}
+
 /** Inicio de la frase siguiente, o null si esta es la última. */
 export function inicioFraseSiguiente(frases: readonly FraseTiempo[], t: number): number | null {
   const i = buscarFrase(frases, t)

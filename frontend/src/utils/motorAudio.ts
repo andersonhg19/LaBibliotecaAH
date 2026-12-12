@@ -1,5 +1,12 @@
 import { fechaMasReciente, resultadoDelGuardado } from '@logica/progreso'
-import { buscarFrase, buscarPalabra, capituloDeFrase, indiceDeFrase, inicioFraseSiguiente } from '@logica/tiempos'
+import {
+  buscarFrase,
+  buscarPalabra,
+  capituloDeFrase,
+  indiceDeFrase,
+  indiceFraseOida,
+  inicioFraseSiguiente,
+} from '@logica/tiempos'
 import { normalizarVelocidad, planDeVelocidad, resaltaPalabra, tiempoEn1x, tiempoEnArchivo } from '@logica/velocidad'
 import type { CapituloResumen, EstadoAudioDTO, PartesCapitulo, ProgresoDTO, ResultDTO, TiemposCapitulo } from '@tipos'
 import type { Cinta } from '@utils/cinta'
@@ -75,6 +82,8 @@ export interface LibroEnVoz {
   autores: string[]
   portadaUrl: string | null
   capitulos: CapituloResumen[]
+  /** 0.6.2: el archivo (para leer el texto de la frase que se guarda desde el mini reproductor). */
+  archivoId?: string | null
 }
 
 /**
@@ -678,6 +687,17 @@ export class MotorAudio {
     if (!this.tiempos) return null
     const i = indiceDeFrase(this.tiempos.frases, fraseId)
     return i >= 0 ? this.tiempos.frases[i].t0 : null
+  }
+
+  /**
+   * 0.6.2 «Guardar esta frase»: la frase que se acaba de oír (la que suena, o la anterior si esta acaba de empezar)
+   * y su capítulo; null si el capítulo no tiene tiempos (no hay texto alineado) o aún no suena ninguna.
+   */
+  fraseOida(): { fraseId: string; capitulo: number } | null {
+    const frases = this.tiempos?.frases
+    if (!frases?.length) return null
+    const i = indiceFraseOida(frases, this.posicion())
+    return i >= 0 ? { fraseId: frases[i].id, capitulo: this.estado.capitulo } : null
   }
 
   // ------------------------------------------------------------ el elemento

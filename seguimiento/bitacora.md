@@ -811,3 +811,25 @@ que abrían la agrupación o la velocidad sin hoja. Se quitan las del reparto de
 | Tocar la portada sin conexión mandaba al lector a quien escucha | `decidirRetomar`: progreso del dispositivo + el del servidor si llega en 1,5 s; gana el más reciente |
 | Dos toques seguidos podían navegar al primero, que llegaba tarde; sin aviso en la espera; un libro en conversión abría el lector vacío | Turno que invalida lo anterior (y al salir de la entrada), «Abriendo…» discreto, y a la ficha si no se puede abrir |
 | Buscando sin filtros no se decía cuántos coinciden; «Todo» pedía un año de sesiones desde el primer registro (2005 → ~20 peticiones); «Ver la ficha» escondida bajo «Quitar de «Leyendo»» | Cuenta también al buscar; «Todo» pide desde 2026 (no hay sesiones antes); la hoja del «⋯» se llama «Opciones del libro», con la ficha primero |
+
+## 2026-12-12 — 0.6.2: citas mientras se escucha (rama `feat/06x-h`)
+
+Escuchar es el modo principal, y hasta ahora una frase que gustaba solo se podía guardar abriendo el lector.
+
+| Antes | Ahora |
+| --- | --- |
+| Para guardar lo que se oía había que abrir el lector, buscar la frase y seleccionarla | «Guardar frase» (cinta) en el reproductor, el mini reproductor y el modo cine: guarda como RESALTADO la frase que se acaba de oír (`motor.fraseOida`; si la que suena empezó hace < 1,5 s, la anterior). Usa los campos de siempre (`fraseInicio = fraseFin`, `textoCitado`, prefijo/sufijo, `cfi` null): sin migración. La voz no se pausa |
+| — | Tira de papel «Frase guardada · Nota · Deshacer» (8 s): «Deshacer» la borra; «Nota» abre una hoja para escribirla sin salir. Sin red no hay cola de notas: aviso claro y la voz sigue donde iba |
+| — | Sin el texto del capítulo (frases), se guarda un MARCADOR en esa frase; si el capítulo no tiene frases alineadas, el botón no aparece |
+| «Ver texto»: tocar una frase solo llevaba la voz a ella | Mantenerla pulsada (550 ms, eventos de puntero; el Text web no tiene `onLongPress`) la guarda; y un botón de cinta en el pie para la que suena |
+| Ficha → Notas: «Ir al lugar» y borrar | Además «Escuchar desde aquí» (si la nota tiene su frase) y «Copiar todas» (`cuadernoDelLibro`; `compartirCita` pasa a `utils/compartirCita`, común con «Mis notas») |
+| Demo: «Ver texto» sin frases; guardar sin conexión pedía los tiempos a `localhost:9920` | `frases/cap-00N.json` del libro de la demo; `rutaDeDemo` sirve `/v1/archivos/…/audio/…` de `/demo/libros/…/audio/` |
+
+**Media Session: no se fuerza.** iOS y Android solo muestran en la pantalla de bloqueo play/pausa, saltos y
+pista; no hay una acción propia que se pueda nombrar «Guardar frase» (`setActionHandler` solo admite las acciones
+del estándar), y reutilizar «pista siguiente» para guardar confundiría. Queda como estaba.
+
+Pruebas: `logica/__tests__/guardarFrase062.test.ts` (frase oída por margen, resaltado/marcador y su contexto,
+copiar todas, mantener pulsado, rutas de la demo) y `screens/__tests__/GuardarFrase062.test.tsx` (guardar sin
+pausar, deshacer borra, nota sin salir, marcador sin texto, sin frases no hay botón, ficha: escuchar desde aquí y
+copiar todas).

@@ -18,11 +18,27 @@ const conToken = (url: string, token: string | null = tokenActual()): string => 
   return `${url}${url.includes('?') ? '&' : '?'}t=${encodeURIComponent(token)}`
 }
 
+/**
+ * 0.6.2 · DEMO: el audio de un capítulo pedido como lo pide el servidor (`/v1/archivos/{id}/audio/{voz}/cap-NNN…`,
+ * p. ej. al guardar el libro sin conexión) se sirve de los archivos de la demo (`/demo/libros/{id}/audio/cap-NNN…`,
+ * en wav). Antes iba a `localhost:9920` y fallaba. Fuera de ese patrón, null.
+ */
+export function rutaDeDemo(ruta: string): string | null {
+  const m = /^\/v1\/archivos\/([^/]+)\/audio\/[^/]+\/(cap-\d{3,})(-2x)?(\.tiempos\.json|\.m4a)$/.exec(ruta)
+  if (!m) return null
+  const [, archivo, cap, doble, ext] = m
+  return `/demo/libros/${archivo}/audio/${cap}${doble ?? ''}${ext === '.m4a' ? '.wav' : ext}`
+}
+
 /** Convierte cualquier ruta de binario que dé el servidor en una URL absoluta con token. */
 export const urlBinaria = (ruta: string | null | undefined, token: string | null = tokenActual()): string | null => {
   if (!ruta) return null
   if (/^(https?:|blob:|data:)/i.test(ruta)) return conToken(ruta, token)
   if (MODO_DEMO && ruta.startsWith('/demo/')) return ruta
+  if (MODO_DEMO) {
+    const demo = rutaDeDemo(ruta)
+    if (demo) return demo
+  }
   let absoluta: string
   if (ruta.startsWith('/BIBLIOTECA-SERVICE/')) absoluta = `${API_URL}${ruta}`
   else if (ruta.startsWith('/biblioteca/v1/')) absoluta = `${API_URL}/BIBLIOTECA-SERVICE${ruta}`

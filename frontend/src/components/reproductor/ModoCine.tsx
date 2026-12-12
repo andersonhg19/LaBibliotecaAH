@@ -5,6 +5,7 @@ import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { SALA_ESCUCHA } from '@componentes/lector/disenoLector'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
 import { BotonLaton, useNivel } from '@componentes/reproductor/ControlesVoz'
+import { TEXTOS_GUARDAR_FRASE, useGuardarFrase } from '@componentes/reproductor/GuardarFrase'
 import { useFrasesCapitulo } from '@componentes/reproductor/useFrasesCapitulo'
 import { fontSize, fuentes } from '@tema'
 import { reducirMovimiento, web } from '@tema/web'
@@ -81,6 +82,8 @@ const ModoCine: React.FC<{
   onFraseSiguiente: () => void
   suscribirFrase: (fn: (e: EventoFrase) => void) => () => void
   nivel?: () => number | null
+  /** 0.6.2: el libro que suena (para «Guardar frase»); null si no se puede. */
+  ejemplarId?: string | null
 }> = ({
   visible,
   onCerrar,
@@ -96,8 +99,10 @@ const ModoCine: React.FC<{
   onFraseSiguiente,
   suscribirFrase,
   nivel,
+  ejemplarId = null,
 }) => {
   useWakeLock(visible)
+  const guardarFrase = useGuardarFrase(ejemplarId, archivoId)
   const { frases, cargando } = useFrasesCapitulo(archivoId, capitulo, visible)
   const [palabra, setPalabra] = useState<[number, number] | null>(null)
   useEffect(() => {
@@ -215,7 +220,17 @@ const ModoCine: React.FC<{
             testID="cine-play"
           />
           <BotonIcono icono="fraseSiguiente" etiqueta="Frase siguiente" onPress={onFraseSiguiente} />
+          {ejemplarId && fraseId ? (
+            <BotonIcono
+              icono="bookmark"
+              etiqueta={TEXTOS_GUARDAR_FRASE.etiqueta}
+              onPress={() => void guardarFrase.guardar()}
+              testID="cine-guardar-frase"
+            />
+          ) : null}
         </View>
+        {guardarFrase.aviso ? <View style={styles.aviso}>{guardarFrase.aviso}</View> : null}
+        {guardarFrase.hojaNota}
       </View>
     </Modal>
   )
@@ -283,6 +298,7 @@ const styles = StyleSheet.create({
   },
   palabra: { color: '#F0C982', textDecorationLine: 'underline', textDecorationColor: SALA_ESCUCHA.laton },
   controles: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 16, paddingBottom: 16 },
+  aviso: { paddingHorizontal: 16, paddingBottom: 12 },
 })
 
 export default ModoCine
