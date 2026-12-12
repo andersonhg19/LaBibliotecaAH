@@ -10,7 +10,11 @@ import { paleta } from '@tema/colors'
  * la bombilla encendida (un resplandor miel). El haz que cae sobre las baldas
  * lo pinta el mueble; esto es solo el objeto. SVG puro: unos cientos de bytes.
  */
-const Lampara: React.FC<{ ancho?: number; encendida?: boolean }> = ({ ancho = 132, encendida = true }) => {
+const Lampara: React.FC<{ ancho?: number; encendida?: boolean; conCadena?: boolean }> = ({
+  ancho = 132,
+  encendida = true,
+  conCadena = true,
+}) => {
   const alto = ancho * 0.62
   return (
     <Svg width={ancho} height={alto} viewBox="0 0 132 82" pointerEvents="none">
@@ -51,9 +55,13 @@ const Lampara: React.FC<{ ancho?: number; encendida?: boolean }> = ({ ancho = 13
         <Path d="M14 40 Q66 30 118 40" stroke="#C9A227" strokeWidth={1.6} fill="none" />
         <Path d="M10 32 Q66 2 122 32" stroke="#0E1812" strokeOpacity={0.5} strokeWidth={1} fill="none" />
       </G>
-      {/* La cadenita con su borla de latón. */}
-      <Path d="M100 38 L100 56" stroke="#C9A227" strokeWidth={1} strokeDasharray="1.5 1.5" />
-      <Ellipse cx="100" cy="58" rx="2.4" ry="3" fill="url(#lat)" />
+      {/* La cadenita con su borla de latón (0.6.1: en la entrada la pinta Cadenita, que se puede tirar). */}
+      {conCadena ? (
+        <>
+          <Path d="M100 38 L100 56" stroke="#C9A227" strokeWidth={1} strokeDasharray="1.5 1.5" />
+          <Ellipse cx="100" cy="58" rx="2.4" ry="3" fill="url(#lat)" />
+        </>
+      ) : null}
     </Svg>
   )
 }

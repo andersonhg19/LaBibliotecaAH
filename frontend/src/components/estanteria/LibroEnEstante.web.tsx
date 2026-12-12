@@ -196,6 +196,8 @@ const LibroEnEstante: React.FC<PropsLibroEnEstante> = (props) => {
       ordenando: !!ordenando,
     }
     gesto.current = g
+    /* 0.6.1: con el dedo, el libro asoma en cuanto se apoya (antes no respondía hasta los 320 ms de sacarlo). */
+    if (!ordenando && e.pointerType !== 'mouse') setAsoma(true)
     if (ordenando) {
       try {
         ref.current?.setPointerCapture(e.pointerId)
@@ -221,6 +223,7 @@ const LibroEnEstante: React.FC<PropsLibroEnEstante> = (props) => {
       if (Math.hypot(dx, dy) > UMBRAL_MOV) {
         if (g.temporizador) clearTimeout(g.temporizador)
         g.movido = true
+        if (e.pointerType !== 'mouse') setAsoma(false)
       }
       return
     }
@@ -233,6 +236,7 @@ const LibroEnEstante: React.FC<PropsLibroEnEstante> = (props) => {
     if (!g || e.pointerId !== g.id) return
     if (g.temporizador) clearTimeout(g.temporizador)
     gesto.current = null
+    if (e.pointerType !== 'mouse') setAsoma(false)
     if (g.ordenando) {
       setDxOrden(0)
       if (g.movido && !cancelado) {
@@ -301,7 +305,7 @@ const LibroEnEstante: React.FC<PropsLibroEnEstante> = (props) => {
             : 'translateY(-6px) scale(1.02)'
           : '') || undefined,
     transformOrigin: 'bottom left',
-    transition: 'transform 220ms cubic-bezier(.2,.8,.2,1)',
+    transition: `transform ${asoma ? 110 : 220}ms cubic-bezier(.2,.8,.2,1)`,
     /* Entrada escalonada: los libros llegan uno tras otro (solo opacidad y transform). */
     animation: `bah-aparece 460ms ease ${Math.min(indice, 12) * 35}ms backwards`,
   }

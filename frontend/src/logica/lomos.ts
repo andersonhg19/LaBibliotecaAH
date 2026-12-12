@@ -31,12 +31,41 @@ export const CUEROS = [
   '#5A4320', // ocre viejo
   '#4E1A1A', // granate
   '#22303F', // marino
+  /* 0.6.1: seis más de la misma gama (oscuros, poco saturados): con 60 libros, 10 tonos se repetían cada pocos lomos. */
+  '#1E3B3A', // verde botella
+  '#402218', // caoba
+  '#2C2C3A', // tinta china
+  '#5B2333', // vino
+  '#33402A', // oliva
+  '#4A3A2A', // topo
 ] as const
 
 /** Color del lomo: el de una colección si lo tiene; si no, uno de los cueros por hash del título. */
 export function colorLomo(libro: Pick<EjemplarDTO, 'id' | 'titulo'>, colorFijo?: string | null): string {
   if (colorFijo && /^#[0-9a-f]{6}$/i.test(colorFijo)) return colorFijo
   return CUEROS[hash(`${libro.titulo}|${libro.id}`) % CUEROS.length]
+}
+
+/*
+ * 0.6.1: LA ENCUADERNACIÓN. No más colores: más oficio. Una estantería cara no
+ * tiene todos los libros con el mismo traje; hay cuero liso, tela con su
+ * tejuelo (la etiqueta de cuero con el título) y medio cuero (puntas de cuero
+ * arriba y abajo y el centro de tela). Estable por libro, como el color.
+ */
+export type Encuadernacion = 'cuero' | 'tela' | 'medio'
+export function encuadernacionLomo(libro: Pick<EjemplarDTO, 'id'>): Encuadernacion {
+  const n = hash(`${libro.id}|enc`) % 4
+  return n === 0 ? 'tela' : n === 1 ? 'medio' : 'cuero'
+}
+
+/** El tejuelo de un lomo de tela: un cuero de la gama que no sea el del lomo (burdeos, o verde si el lomo ya es burdeos). */
+export const tejueloDe = (base: string) => (base.toUpperCase() === CUEROS[0] ? CUEROS[1] : CUEROS[0])
+
+/** Las puntas de un medio cuero: el mismo tono, más hondo (mezclado con negro). */
+export function oscurecer(hex: string, cuanto = 0.35): string {
+  const n = Number.parseInt(hex.slice(1), 16)
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * (1 - cuanto)))
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase()
 }
 
 /** El dorado del título del lomo (latón claro u oro viejo, alternando por libro). */

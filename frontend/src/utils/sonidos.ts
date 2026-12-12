@@ -90,3 +90,9 @@ export function abrirTapa() {
   ruido({ duracion: 0.35, frecuencia: 260, barrido: 140, q: 2, volumen: 0.18, ataque: 0.03 })
   setTimeout(() => ruido({ duracion: 0.3, frecuencia: 2500, barrido: 4000, q: 0.5, volumen: 0.07, ataque: 0.05 }), 120)
 }
+
+/** 0.6.1: el «clic» del interruptor de cadenita de la lámpara: un chasquido seco de latón y un golpe pequeño. */
+export function clicLampara() {
+  ruido({ duracion: 0.05, frecuencia: 3400, q: 6, volumen: 0.1, ataque: 0.002 })
+  ruido({ duracion: 0.07, frecuencia: 650, q: 3, volumen: 0.12, ataque: 0.003 })
+}

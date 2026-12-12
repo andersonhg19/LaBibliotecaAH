@@ -811,3 +811,19 @@ que abrían la agrupación o la velocidad sin hoja. Se quitan las del reparto de
 | Tocar la portada sin conexión mandaba al lector a quien escucha | `decidirRetomar`: progreso del dispositivo + el del servidor si llega en 1,5 s; gana el más reciente |
 | Dos toques seguidos podían navegar al primero, que llegaba tarde; sin aviso en la espera; un libro en conversión abría el lector vacío | Turno que invalida lo anterior (y al salir de la entrada), «Abriendo…» discreto, y a la ficha si no se puede abrir |
 | Buscando sin filtros no se decía cuántos coinciden; «Todo» pedía un año de sesiones desde el primer registro (2005 → ~20 peticiones); «Ver la ficha» escondida bajo «Quitar de «Leyendo»» | Cuenta también al buscar; «Todo» pide desde 2026 (no hay sesiones antes); la hoja del «⋯» se llama «Opciones del libro», con la ficha primero |
+
+### 0.6.1 — la sala de clase (lámpara, lomos, cinta, lacre y hojas)
+| Antes | Ahora |
+| --- | --- |
+| La lámpara solo se apagaba desde los ajustes; su cadenita era dibujo | La cadenita se tira (toque o arrastre, 44 px): alterna noche ↔ día con el fundido de siempre, un rebote y un clic; mantenerla pulsada vuelve a «como el dispositivo» |
+| El haz de luz respiraba también de día | Solo cuando la lámpara está encendida (noche), opacidad 0,92–1 cada 6 s |
+| 10 cueros, todos con la misma encuadernación | 16 cueros oscuros y tres encuadernaciones por hash estable del libro: cuero, tela con tejuelo de cuero (del largo del título) y medio cuero (puntas más oscuras); las colecciones con color propio, siempre cuero. Dorado ≥ 4,5:1 sobre todos los cueros y tejuelos |
+| El lomo solo se movía con el ratón | Al pulsarlo con el dedo asoma ~6 px |
+| La cinta del atril cambiaba de alto de golpe | Crece con `scaleY` desde su punta, medio segundo, a la altura del progreso |
+| La ficha de un leído solo decía sus fechas | Un sello de lacre burdeos «Leído · oct 2026» junto a las fechas; se estampa (animado) solo la primera vez en ese dispositivo; oculto al lector de pantalla (las fechas ya lo dicen) |
+| Las hojas solo se cerraban con la X o tocando fuera | En el teléfono se bajan con el dedo desde el asa o la cabecera (≥ 80 px o un cuarto del alto, o un tirón rápido); si no, vuelven a su sitio |
+
+Descartado: mapear el color de la portada al cuero más cercano (los lomos cambiarían de color al cargar la portada).
+Pruebas: `__tests__/BibliotecaDeClase061.test.tsx` (cadenita, encuadernaciones, contraste, cinta, sello, arrastre de
+la hoja) y «0.6.1» en `TusLecturas060` (sello solo en `LEIDO`). Verificado en la demo a 320, 390 y 1366, día y
+noche, y con movimiento reducido.

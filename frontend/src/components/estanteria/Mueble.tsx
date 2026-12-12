@@ -2,6 +2,7 @@ import React from 'react'
 
 import { StyleSheet, View } from 'react-native'
 
+import Cadenita from '@componentes/estanteria/Cadenita'
 import Lampara, { LamparaGaleria } from '@componentes/estanteria/Lampara'
 import { useTheme } from '@contextos/ThemeContext'
 import { cornisa, fondoMueble, hazLampara, montante, tablaEstante } from '@tema/madera'
@@ -63,15 +64,43 @@ const Mueble: React.FC<{ children: React.ReactNode; testID?: string; grande?: bo
   return (
     <View style={[styles.mueble, { marginTop: huecoDeLampara(tipo, ancho) }]} testID={testID}>
       {/* La lámpara de banquero APOYADA en la cornisa: su base toca el canto de arriba. */}
+      {/* 0.6.1: la lámpara se apaga tirando de la cadenita (el resto de la lámpara no recibe toques). */}
       {tipo === 'pie' ? (
-        <View style={[styles.lampara, { top: -(altoLampara - 3) }]} pointerEvents="none" testID="lampara-pie">
-          <Lampara ancho={ancho} encendida={isDark} />
+        <View style={[styles.lampara, { top: -(altoLampara - 3) }]} pointerEvents="box-none" testID="lampara-pie">
+          <View style={{ width: ancho }} pointerEvents="box-none">
+            <View pointerEvents="none">
+              <Lampara ancho={ancho} encendida={isDark} conCadena={false} />
+            </View>
+            <View
+              style={[
+                styles.cadenita,
+                { left: Math.round((100 / 132) * ancho) - 22, top: Math.round((38 / 132) * ancho) },
+              ]}
+            >
+              <Cadenita largo={Math.round((18 / 132) * ancho)} />
+            </View>
+          </View>
         </View>
       ) : null}
       {/* La de galería, COLGADA de la cornisa: garras en el canto y la pantalla sobre la primera balda. */}
       {tipo === 'galeria' ? (
-        <View style={[styles.lampara, styles.galeria]} pointerEvents="none" testID="lampara-galeria">
-          <LamparaGaleria ancho={ANCHO_GALERIA} encendida={isDark} />
+        <View style={[styles.lampara, styles.galeria]} pointerEvents="box-none" testID="lampara-galeria">
+          <View style={{ width: ANCHO_GALERIA }} pointerEvents="box-none">
+            <View pointerEvents="none">
+              <LamparaGaleria ancho={ANCHO_GALERIA} encendida={isDark} />
+            </View>
+            <View
+              style={[
+                styles.cadenita,
+                {
+                  left: Math.round((204 / 240) * ANCHO_GALERIA) - 22,
+                  top: Math.round((45 / 240) * ANCHO_GALERIA),
+                },
+              ]}
+            >
+              <Cadenita largo={16} />
+            </View>
+          </View>
         </View>
       ) : null}
       <View
@@ -122,9 +151,10 @@ const Mueble: React.FC<{ children: React.ReactNode; testID?: string; grande?: bo
               styles.haz,
               web({
                 backgroundImage: hazLampara(isDark),
-                animationName: 'bah-luz',
-                animationDuration: '7s',
-                animationIterationCount: 'infinite',
+                /* 0.6.1: el haz «respira» solo con la lámpara encendida; de día, la luz de la ventana está quieta. */
+                ...(isDark
+                  ? { animationName: 'bah-luz', animationDuration: '6s', animationIterationCount: 'infinite' }
+                  : {}),
               }),
             ]}
           >
@@ -218,6 +248,7 @@ const styles = StyleSheet.create({
   /* La lámpara se apoya SOBRE la cornisa (su base toca el canto de arriba). */
   lampara: { position: 'absolute', left: 0, right: 0, alignItems: 'center', zIndex: 3 },
   galeria: { top: 4 },
+  cadenita: { position: 'absolute' },
   derrame: { position: 'absolute', top: -6, left: '25%', right: '25%', height: 260, zIndex: 2 },
   cornisa: { height: 26, marginHorizontal: -6, borderTopLeftRadius: 3, borderTopRightRadius: 3, zIndex: 1 },
   cuerpo: { flexDirection: 'row' },

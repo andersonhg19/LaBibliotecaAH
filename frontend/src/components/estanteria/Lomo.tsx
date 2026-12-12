@@ -5,19 +5,23 @@ import { StyleSheet, Text, View } from 'react-native'
 import {
   ESPACIADO_TITULO,
   HUECO_AUTOR,
+  MARGEN_EXTREMO,
   Medidor,
   TAM_AUTOR,
   bandasLomo,
   colorLomo,
   dimensionesLomo,
   doradoLomo,
+  encuadernacionLomo,
   grosorUtil,
   largoUtil,
   medirEstimado,
+  oscurecer,
+  tejueloDe,
   textoDelLomo,
 } from '@logica/lomos'
 import { fuentes } from '@tema'
-import { lomo as texturaLomo } from '@tema/madera'
+import { lomo as texturaLomo, tela as texturaTela } from '@tema/madera'
 import { web } from '@tema/web'
 import type { EjemplarDTO } from '@tipos'
 
@@ -69,15 +73,32 @@ const medirWeb: Medidor = (texto, tam, estilo) => {
  * del largo útil del lomo que luego se gira 90°: así se ve igual en Chrome, en
  * Safari de iPhone y en nativo (antes, con writing-mode, Safari lo perdía).
  */
+/** Lo que el tejuelo añade al largo del título (sus márgenes y su filete). */
+const RESERVA_TEJUELO = 14
+
 const Lomo: React.FC<Props> = ({ libro, escala = 1, colorFijo, tumbado }) => {
   const { alto, grosor } = dimensionesLomo(libro, escala)
   const base = colorLomo(libro, colorFijo)
   const oro = doradoLomo(libro)
   const bandas = bandasLomo(libro)
+  /* 0.6.1: cuero liso, tela con tejuelo o medio cuero (las colecciones con color propio, siempre cuero). */
+  const enc = colorFijo && /^#[0-9a-f]{6}$/i.test(colorFijo) ? 'cuero' : encuadernacionLomo(libro)
+  const textura = enc === 'cuero' ? texturaLomo : texturaTela
   const sinEscala = useMemo(() => dimensionesLomo(libro, 1), [libro])
-  const texto = useMemo(() => textoDelLomo(libro, sinEscala, medirWeb), [libro, sinEscala])
+  /* Con tejuelo, el título se compone 14 px más corto: lo que ocupan los bordes de la etiqueta (y el autor no se corta). */
+  const conTejuelo = enc === 'tela' && !tumbado
+  const texto = useMemo(
+    () =>
+      textoDelLomo(libro, conTejuelo ? { ...sinEscala, alto: sinEscala.alto - RESERVA_TEJUELO } : sinEscala, medirWeb),
+    [libro, sinEscala, conTejuelo],
+  )
   const sombraTexto = web({ textShadow: '0 1px 0 rgba(0,0,0,0.75)' })
   const largo = largoUtil(sinEscala.alto) * escala
+  /* El tejuelo mide lo que el título (medido de verdad), no el lomo entero; nunca más que el largo útil. */
+  const anchoTejuelo = Math.min(
+    largo,
+    Math.max(...texto.lineas.map((l) => medirWeb(l, texto.tam, 'titulo'))) * escala + RESERVA_TEJUELO * escala,
+  )
   const ancho = grosorUtil(sinEscala.grosor) * escala
 
   const rotulo = (
@@ -85,7 +106,13 @@ const Lomo: React.FC<Props> = ({ libro, escala = 1, colorFijo, tumbado }) => {
       style={[styles.rotulo, { width: largo, height: ancho }, !tumbado && styles.girado]}
       testID={`lomo-rotulo-${libro.id}`}
     >
-      <View style={styles.titulo}>
+      <View
+        style={[
+          styles.titulo,
+          conTejuelo && [styles.tejuelo, { backgroundColor: tejueloDe(base), borderColor: oro, width: anchoTejuelo }],
+        ]}
+        testID={conTejuelo ? `lomo-tejuelo-${libro.id}` : undefined}
+      >
         {texto.lineas.map((l, i) => (
           <Text
             key={i}
@@ -127,7 +154,7 @@ const Lomo: React.FC<Props> = ({ libro, escala = 1, colorFijo, tumbado }) => {
         style={[
           styles.tumbado,
           { width: alto, height: grosor, backgroundColor: base },
-          web({ backgroundImage: texturaLomo(base, true) }),
+          web({ backgroundImage: textura(base, true) }),
         ]}
       >
         <View style={styles.bandasV}>
@@ -147,10 +174,30 @@ const Lomo: React.FC<Props> = ({ libro, escala = 1, colorFijo, tumbado }) => {
       style={[
         styles.lomo,
         { width: grosor, height: alto, backgroundColor: base },
-        web({ backgroundImage: texturaLomo(base) }),
+        web({ backgroundImage: textura(base) }),
         libro.tipo === 'DESEO' && { opacity: 0.55 },
       ]}
+      testID={`lomo-${enc}-${libro.id}`}
     >
+      {enc === 'medio' ? (
+        <>
+          {/* Las puntas de cuero del medio cuero, con su filete dorado donde empieza la tela. */}
+          <View
+            style={[
+              styles.punta,
+              styles.puntaArriba,
+              { height: (MARGEN_EXTREMO - 4) * escala, backgroundColor: oscurecer(base), borderColor: oro },
+            ]}
+          />
+          <View
+            style={[
+              styles.punta,
+              styles.puntaAbajo,
+              { height: (MARGEN_EXTREMO - 4) * escala, backgroundColor: oscurecer(base), borderColor: oro },
+            ]}
+          />
+        </>
+      ) : null}
       <View style={styles.bandas}>
         {Array.from({ length: bandas }).map((_, i) => (
           <View key={i} style={[styles.banda, { backgroundColor: oro }]} />
@@ -201,6 +248,11 @@ const styles = StyleSheet.create({
   centroTumbado: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   rotulo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   titulo: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  /* El tejuelo: la etiqueta de cuero pegada sobre la tela, del largo del título y no del lomo. */
+  tejuelo: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', paddingVertical: 1, borderRadius: 2, borderWidth: 0.75 },
+  punta: { position: 'absolute', left: 0, right: 0 },
+  puntaArriba: { top: 0, borderBottomWidth: 1 },
+  puntaAbajo: { bottom: 0, borderTopWidth: 1 },
   linea: { fontFamily: fuentes.tituloNegrita, textAlign: 'center' },
   autor: { fontFamily: fuentes.tituloCursiva, opacity: 0.9 },
 })

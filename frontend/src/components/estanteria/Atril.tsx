@@ -13,7 +13,7 @@ import { esSoloRegistro, tieneVoz } from '@logica/leyendo'
 import { fontSize, fuentes } from '@tema'
 import { paleta } from '@tema/colors'
 import { tablaEstante } from '@tema/madera'
-import { web } from '@tema/web'
+import { esWeb, web } from '@tema/web'
 import type { EjemplarDTO } from '@tipos'
 
 interface Props {
@@ -26,6 +26,11 @@ interface Props {
   /** 0.5.0 (C10.4): el «⋯» discreto de cada libro (ver la ficha o quitarlo de «Leyendo»). */
   onOpciones?: (l: EjemplarDTO) => void
 }
+
+/** 0.6.1: la cinta mide 52 px y se encoge con scaleY desde su punta de abajo: 18 px al empezar, 52 al terminar. */
+const CINTA_MAX = 52
+export const escalaCinta = (porcentaje: number) =>
+  Math.round(((18 + 34 * (Math.max(0, Math.min(100, porcentaje || 0)) / 100)) / CINTA_MAX) * 1000) / 1000
 
 /** 0.6.0: lo que el puesto de cada libro sobresale de su portada (deja sitio a «34 % · quedan…» y al «⋯»). */
 const ANCHO_EXTRA_PUESTO = 48
@@ -98,14 +103,22 @@ const Atril: React.FC<Props> = ({ libros, onAbrir, onElegir, anchoPortada = 112,
                   indice={i}
                   total={libros.length}
                 />
-                {/* La cinta de marcapáginas: asoma más cuanto más llevas. */}
+                {/* La cinta de marcapáginas: asoma más cuanto más llevas. 0.6.1: crece con transform (scaleY desde
+                    abajo, anclada donde asoma), al volver de leer llega a su nueva altura en medio segundo sin repintar. */}
                 <View
                   accessible={false}
                   pointerEvents="none"
+                  testID={`atril-cinta-${l.id}`}
                   style={[
                     styles.cinta,
-                    { height: 18 + Math.round(34 * (p / 100)), backgroundColor: paleta.burdeos },
+                    {
+                      height: esWeb ? CINTA_MAX : Math.round(CINTA_MAX * escalaCinta(p)),
+                      backgroundColor: paleta.burdeos,
+                    },
                     web({
+                      transform: `scaleY(${escalaCinta(p)})`,
+                      transformOrigin: 'bottom',
+                      transition: 'transform 500ms cubic-bezier(.2,.8,.2,1)',
                       backgroundImage:
                         'linear-gradient(90deg, rgba(0,0,0,0.35), rgba(255,255,255,0.12) 45%, rgba(0,0,0,0.3))',
                       clipPath: 'polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%)',

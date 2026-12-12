@@ -154,6 +154,13 @@ export const cuero = (base: string) =>
 export const lomo = (base: string, tumbado = false) =>
   `${granoCuero}, linear-gradient(${tumbado ? 180 : 90}deg, rgba(0,0,0,0.45) 0%, rgba(255,255,255,0.12) 16%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 70%, rgba(255,255,255,0.06) 82%, rgba(0,0,0,0.50) 100%), linear-gradient(0deg, ${base}, ${base})`
 
+/**
+ * 0.6.1: lomo de TELA (buckram): mate, sin brillo de cilindro, con la trama
+ * fina del tejido y los cantos algo hundidos. La franja del título no se aclara.
+ */
+export const tela = (base: string, tumbado = false) =>
+  `repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 1px, rgba(0,0,0,0) 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,0.045) 0 1px, rgba(0,0,0,0) 1px 3px), linear-gradient(${tumbado ? 180 : 90}deg, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0) 18%, rgba(0,0,0,0) 82%, rgba(0,0,0,0.4) 100%), linear-gradient(0deg, ${base}, ${base})`
+
 /** Archivador (documentos): metal pintado verde cuero. */
 export const archivador = (oscuro: boolean) =>
   `${granoCuero}, linear-gradient(180deg, ${oscuro ? '#3C5A48' : '#46664F'} 0%, ${paleta.cueroVerde} 100%)`

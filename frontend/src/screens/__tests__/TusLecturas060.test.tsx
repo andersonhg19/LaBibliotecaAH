@@ -59,6 +59,20 @@ describe('la ficha de un leído', () => {
     expect(confirmar.confirmarAccion).not.toHaveBeenCalled()
   })
 
+  it('0.6.1: un leído lleva su sello de lacre junto a las fechas; un libro a medias, no', async () => {
+    ficha({ estado: 'LEIDO', porcentaje: 100, fechaFin: '2026-10-21T15:00:00Z' })
+    const r = render(<FichaLibro ejemplarId="ej-platero" />, { wrapper: Envoltura })
+    /* El sello es solo para la vista (la línea de fechas ya lo dice entero): oculto al lector de pantalla. */
+    const oculto = { includeHiddenElements: true }
+    await waitFor(() => expect(r.getByTestId('ficha-sello-lacre', oculto)).toBeTruthy())
+    expect(r.getByText('oct 2026', oculto)).toBeTruthy()
+    r.unmount()
+    ficha({ estado: 'LEYENDO', porcentaje: 40, fechaFin: null })
+    const r2 = render(<FichaLibro ejemplarId="ej-platero" />, { wrapper: Envoltura })
+    await waitFor(() => expect(r2.getAllByText(/Vas por el|Seguir/).length).toBeGreaterThan(0))
+    expect(r2.queryByTestId('ficha-sello-lacre', { includeHiddenElements: true })).toBeNull()
+  })
+
   it('sin inicio (apuntado como leído): solo el fin', async () => {
     ficha({ estado: 'LEIDO', fechaInicio: null, fechaFin: '2024-03-15T00:00:00Z' })
     const r = render(<FichaLibro ejemplarId="ej-platero" />, { wrapper: Envoltura })

@@ -13,7 +13,9 @@ import { esWeb } from '@tema/web'
  *   · (magia de la UI) el fundido de la transición de vista al pasar de noche a
  *     día (`::view-transition-*`, 450 ms; con "Reducir movimiento", ninguno), la
  *     llegada escalonada de las tarjetas (`bah-sube`) y el destello del sello de
- *     la mejor racha (`bah-destello`).
+ *     la mejor racha (`bah-destello`);
+ *   · (0.6.1) el tirón de la cadenita de la lámpara (`bah-tiron`) y el sello de
+ *     lacre que se estampa en la ficha de un leído (`bah-lacre`).
  */
 export const CSS_GLOBAL = `
 html,body{background:#22140C;overscroll-behavior-y:none}
@@ -32,6 +34,8 @@ html,body{background:#22140C;overscroll-behavior-y:none}
 @keyframes bah-brillo{0%{background-position:100% 0}100%{background-position:-100% 0}}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:450ms;animation-timing-function:cubic-bezier(.4,0,.2,1)}
 @keyframes bah-sube{0%{opacity:0;transform:translateY(10px)}100%{opacity:1;transform:none}}
+@keyframes bah-tiron{0%{transform:translateY(0)}35%{transform:translateY(7px)}70%{transform:translateY(-1.5px)}100%{transform:translateY(0)}}
+@keyframes bah-lacre{0%{opacity:0;transform:scale(1.45) rotate(-14deg)}70%{opacity:1;transform:scale(.96) rotate(-5deg)}100%{opacity:1;transform:scale(1) rotate(-6deg)}}
 @keyframes bah-destello{0%{background-position:-160% 0}60%,100%{background-position:260% 0}}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:0.001ms!important;animation-iteration-count:1!important;transition-duration:0.001ms!important;scroll-behavior:auto!important}

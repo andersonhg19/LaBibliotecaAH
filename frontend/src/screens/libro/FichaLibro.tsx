@@ -20,6 +20,7 @@ import LamparaCasa from '@componentes/molecules/LamparaCasa'
 import MarcaSinConexion from '@componentes/molecules/MarcaSinConexion'
 import PrepararLibro from '@componentes/molecules/PrepararLibro'
 import Pronunciacion from '@componentes/molecules/Pronunciacion'
+import SelloLacre from '@componentes/molecules/SelloLacre'
 import { elevarAvisos } from '@componentes/organisms/ToastContainer'
 import { usePreferencias } from '@contextos/PreferenciasContext'
 import { useTheme } from '@contextos/ThemeContext'
@@ -44,6 +45,7 @@ import {
 import { alEntrarEnLeyendo, capituloDeProgreso, esSoloRegistro, sincronizarLeyendo, tieneVoz } from '@logica/leyendo'
 import { progresoAlPrincipio } from '@logica/progreso'
 import { capituloParaReleer, fraseParaReleer, textoFechasFicha } from '@logica/rangoLecturas'
+import { selloDeLeido } from '@logica/sello'
 import type { Rutas } from '@navegacion/linking'
 import SubirLibros from '@pantallas/biblioteca/SubirLibros'
 import IndiceLibro from '@pantallas/libro/IndiceLibro'
@@ -243,6 +245,7 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const anchoPortada = portadaAncha ? 220 : Math.min(200, ancho * 0.52)
   const legible = sePuedeLeer(libro)
   const fechasLeido = libro.estado === 'LEIDO' ? textoFechasFicha(libro) : null
+  const sello = selloDeLeido(libro)
   /* 0.6.0: abrir un leído (consultar un pasaje) no cambia nada; releerlo es otra cosa, aparte y confirmada. */
   const textoLeer = libro.estado === 'LEIDO' ? 'Abrir' : libro.porcentaje > 0 ? 'Seguir leyendo' : 'Leer'
   const abrirLector = () => leer()
@@ -438,12 +441,21 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           ) : null}
           {/* 0.6.0: un leído dice cuándo se empezó y se terminó (en lugar de «Vas por el 100 %»). */}
           {fechasLeido ? (
-            <Text
-              style={[styles.fechasLeido, { color: colors.textSecondary }, !portadaAncha && styles.textoCentrado]}
-              testID="ficha-fechas-lectura"
-            >
-              {fechasLeido}
-            </Text>
+            /* 0.6.1: junto a las fechas, el sello de lacre «Leído · oct 2026». */
+            <View style={[styles.filaSello, !portadaAncha && styles.centrado]}>
+              {sello ? <SelloLacre id={libro.id} sello={sello} /> : null}
+              <Text
+                style={[
+                  styles.fechasLeido,
+                  styles.fechasJuntoAlSello,
+                  { color: colors.textSecondary },
+                  !portadaAncha && !sello && styles.textoCentrado,
+                ]}
+                testID="ficha-fechas-lectura"
+              >
+                {fechasLeido}
+              </Text>
+            </View>
           ) : null}
           {puedeReleer ? (
             <Button
@@ -1085,6 +1097,8 @@ const styles = StyleSheet.create({
   segmentoActivo: { fontFamily: fuentes.uiSemi },
   avance: { gap: 6, marginTop: 4 },
   fechasLeido: { fontFamily: fuentes.uiMedia, fontSize: fontSize.sm, fontVariant: ['lining-nums'] },
+  filaSello: { flexDirection: 'row', alignItems: 'center', gap: 14, maxWidth: '100%' },
+  fechasJuntoAlSello: { flexShrink: 1 },
   avanceTexto: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums', 'tabular-nums'] },
   botones: { flexDirection: 'row', gap: 10, marginTop: 8 },
   deseo: { gap: 4 },
