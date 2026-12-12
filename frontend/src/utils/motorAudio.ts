@@ -2095,8 +2095,17 @@ export class MotorAudio {
     if (sig >= 0) return void this.cargar(sig, 0, this.seguirSonando())
     this.viaCambio = null
     // (0.5.6) «Siguiente» en los últimos segundos del último capítulo con voz es terminar el libro, no nada.
+    // Solo con la duración de verdad: por partes, mientras se genera, la duración es una estimación y «casi
+    // al final» puede no serlo. Y en un capítulo corto, «los últimos segundos» son su último décimo.
     const d = this.estado.duracion
-    if (!this.estado.finDelLibro && this.hayAudio() && d > 0 && d - this.posicion() <= FIN_CASI_SEG) {
+    const duracionExacta = !this.enPartes() || !!this.urls.u1 || !!this.partes?.m.completo
+    if (
+      !this.estado.finDelLibro &&
+      this.hayAudio() &&
+      duracionExacta &&
+      d > 0 &&
+      d - this.posicion() <= Math.min(FIN_CASI_SEG, d / 10)
+    ) {
       this.terminarElLibro(l.ejemplarId)
     }
   }

@@ -326,4 +326,34 @@ describe('0.5.6 · terminar el libro leyendo, aunque detrás vengan agradecimien
     act(() => mockProps!.onReubicar(ubic({ motivo: 'scroll', porUsuario: true, cfi: 'z', capitulo: 3, fraccion: 1 })))
     expect(marcar).toHaveBeenCalledWith('ej-guardian')
   })
+
+  it('en «Hojas», saltar desde el índice a una sección final corta (cabe entera: da el 100 %) no lo marca', async () => {
+    await abrir('continuo')
+    act(() =>
+      mockProps!.onReubicar(ubic({ motivo: 'navigation', porUsuario: true, cfi: 'z', capitulo: 3, fraccion: 1 })),
+    )
+    expect(marcar).not.toHaveBeenCalled()
+  })
+
+  it('en «Hojas», «Página siguiente» (llega sin motivo) hasta abajo del todo sí lo marca', async () => {
+    await abrir('continuo')
+    act(() =>
+      mockProps!.onReubicar(
+        ubic({ motivo: null as unknown as string, porUsuario: true, cfi: 'z', capitulo: 3, fraccion: 1 }),
+      ),
+    )
+    expect(marcar).toHaveBeenCalledWith('ej-guardian')
+  })
+})
+
+describe('revisión 0.5.6: pasar página suelta lo elegido en el libro', () => {
+  it('pasar página quita el menú y la selección del libro; desplazarse en «Hojas» no toca la selección', async () => {
+    await abrir('paginado')
+    mockControl.limpiarSeleccion.mockClear()
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'page', porUsuario: true, cfi: 'otro' })))
+    expect(mockControl.limpiarSeleccion).toHaveBeenCalled()
+    mockControl.limpiarSeleccion.mockClear()
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'scroll', porUsuario: true, cfi: 'otro2' })))
+    expect(mockControl.limpiarSeleccion).not.toHaveBeenCalled()
+  })
 })

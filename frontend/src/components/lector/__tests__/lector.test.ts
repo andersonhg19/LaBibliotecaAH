@@ -5,7 +5,14 @@ import { capituloDeNota, capituloDeSeccion, debeReanclarEn, indiceDeCita } from 
 import { cssDelLibro } from '@componentes/lector/cssLibro'
 import { ALTO_BARRA_LECTOR, LECTOR_PAPEL } from '@componentes/lector/disenoLector'
 import { minutosRestantes, paginaImpresa, textoFolio, textoQuedan } from '@componentes/lector/folio'
-import { accionDelToque, debeOcultarBarra, esMovimientoDelUsuario, puntoSobreCajas } from '@componentes/lector/gestos'
+import {
+  accionDelToque,
+  debeOcultarBarra,
+  esMovimientoDelUsuario,
+  motivoReal,
+  puntoSobreCajas,
+  seVe,
+} from '@componentes/lector/gestos'
 import { elegirCorte, geometriaHoja, pasoDeCapitulo } from '@componentes/lector/hojas'
 import { posicionMenu } from '@componentes/lector/menuSeleccion'
 import { modoEfectivo, opcionesDeModo, ventanaBajaYAncha } from '@componentes/lector/modoLectura'
@@ -359,5 +366,53 @@ describe('0.5.6: marcar una cita con la voz sonando', () => {
     )
     expect(pag).toMatch(/if \(this\.#hasSelection\(\)\) return \/\/ BAH 0\.5\.6/)
     expect(pag).toMatch(/if \(!moved && this\.#hasSelection\(\)\) return/)
+  })
+})
+
+describe('revisión 0.5.6: pasar página al cruzar de sección es pasar página, no un salto', () => {
+  // Secuencia real de foliate: 'page' en la última página de la sección y, al abrir la siguiente, 'navigation'.
+  it('un «navigation» a otra sección justo después de pasar página cuenta como «page»', () => {
+    expect(motivoReal('navigation', 1000, 2500, 4, 5)).toBe('page')
+    expect(motivoReal('navigation', 1000, 2500, 5, 4)).toBe('page') // hacia atrás también
+  })
+  it('sin pase reciente (un salto del índice), o en la misma sección, sigue siendo «navigation»', () => {
+    expect(motivoReal('navigation', 3000, 2500, 4, 5)).toBe('navigation')
+    expect(motivoReal('navigation', 1000, 0, 4, 9)).toBe('navigation')
+    expect(motivoReal('navigation', 1000, 2500, 5, 5)).toBe('navigation')
+    expect(motivoReal('navigation', 1000, 2500, null, 5)).toBe('navigation')
+  })
+  it('los demás motivos no se tocan', () => {
+    expect(motivoReal('page', 1000, 2500, 4, 5)).toBe('page')
+    expect(motivoReal('selection', 1000, 2500, 4, 5)).toBe('selection')
+  })
+})
+
+describe('revisión 0.5.6: una selección fuera de la vista no retiene la página', () => {
+  // Posiciones como números: lo visible va de `ini` a `fin`; comparePoint dice antes (-1), dentro (0) o después (1).
+  type Punto = { doc: string; pos: number }
+  const visible = (ini: number, fin: number, doc = 'sec-1') =>
+    ({
+      comparePoint: (n: Punto) => {
+        if (n.doc !== doc) throw new Error('WrongDocumentError')
+        return n.pos < ini ? -1 : n.pos > fin ? 1 : 0
+      },
+    }) as unknown as Range
+  const elegido = (ini: number, fin: number, doc = 'sec-1') => {
+    const r = { startContainer: { doc, pos: ini }, startOffset: 0, endContainer: { doc, pos: fin }, endOffset: 0 }
+    return { rangeCount: 1, getRangeAt: () => r } as unknown as Selection
+  }
+
+  it('se ve si corta lo que está a la vista (dentro, o empezando antes y acabando dentro)', () => {
+    expect(seVe(elegido(12, 15), visible(10, 20))).toBe(true)
+    expect(seVe(elegido(5, 12), visible(10, 20))).toBe(true)
+    expect(seVe(elegido(5, 25), visible(10, 20))).toBe(true)
+  })
+  it('no se ve si quedó antes o después de lo que se ve', () => {
+    expect(seVe(elegido(1, 5), visible(10, 20))).toBe(false)
+    expect(seVe(elegido(25, 30), visible(10, 20))).toBe(false)
+  })
+  it('sin saber qué se ve, se da por visible; de otra sección (otro documento), no', () => {
+    expect(seVe(elegido(1, 5), null)).toBe(true)
+    expect(seVe(elegido(12, 15, 'sec-2'), visible(10, 20))).toBe(false)
   })
 })

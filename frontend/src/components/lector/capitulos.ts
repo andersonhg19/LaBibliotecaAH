@@ -213,5 +213,13 @@ export function terminaLaHistoria(
 ): boolean {
   const ultimo = ultimoDeLaHistoria(capitulos)
   if (ultimo == null || antes !== ultimo || ahora <= ultimo) return false
-  return motivo === 'page' || motivo === 'snap' || motivo === 'scroll'
+  return esPaseDePagina(motivo)
+}
+
+/**
+ * ¿El `relocate` es pasar página (o desplazarse) y no un salto? `page`, `snap`, `scroll`, y sin motivo: en «Hojas»
+ * «Página siguiente» llega sin él (QA LV-08). Un cruce de sección pasando página ya llega como `page` (motivoReal).
+ */
+export function esPaseDePagina(motivo: string | null | undefined): boolean {
+  return motivo == null || motivo === '' || motivo === 'page' || motivo === 'snap' || motivo === 'scroll'
 }

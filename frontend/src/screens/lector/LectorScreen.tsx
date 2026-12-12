@@ -20,6 +20,7 @@ import {
   TramoCapitulo,
   capituloEn,
   entradaActual,
+  esPaseDePagina,
   minutosQuedanCapitulo,
   terminaLaHistoria,
   tramosDeCapitulos,
@@ -380,7 +381,11 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
       if (u.porUsuario) actividad()
       const antes = capituloAntes.current
       capituloAntes.current = u.capitulo
-      const alFinal = u.fraccion >= 0.995 || terminaLaHistoria(antes, u.capitulo, u.motivo, capitulosRef.current)
+      /* (revisión 0.5.6) La última página cuenta si se llegó pasando página: saltar desde el índice o con «Ir a %» a
+         una sección final corta (en «Hojas» cabe entera y da el 100 %) no es haber leído el libro. */
+      const alFinal =
+        (esPaseDePagina(u.motivo) && u.fraccion >= 0.995) ||
+        terminaLaHistoria(antes, u.capitulo, u.motivo, capitulosRef.current)
       if (u.porUsuario && alFinal && !celebrado.current) {
         celebrado.current = true
         celebrarFin(id)
@@ -392,7 +397,13 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
       setUbic(u)
       /* 0.5.6: solo un movimiento de la persona quita el menú de la selección. La voz no
          mueve la página con texto elegido, y foliate recoloca al ampliar la selección (`selection`). */
-      if (u.porUsuario && u.motivo !== 'selection') setSeleccion(null)
+      if (u.porUsuario && u.motivo !== 'selection') {
+        /* (revisión 0.5.6) Pasar página suelta también lo elegido en el libro: si no, quedaba vivo fuera de la vista
+           y la página no volvía a seguir a la voz ni a deslizarse. Desplazándose en «Hojas» no: al ampliar la
+           selección con el dedo, iOS desplaza solo y se perdería a medias. */
+        if (u.motivo !== 'scroll') control.current?.limpiarSeleccion()
+        setSeleccion(null)
+      }
       const ahora = { cfi: u.cfi, fraccion: u.fraccion }
       // QA RW-02: el «snap» de foliate tras un toque quieto no es pasar página; solo un cambio de lugar esconde la barra.
       const seMovio = debeOcultarBarra(u.motivo, u.porUsuario, lugar.current, ahora)

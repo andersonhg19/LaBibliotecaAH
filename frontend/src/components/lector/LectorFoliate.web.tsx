@@ -17,7 +17,7 @@ import { fraccionAlFinalDeLaVista } from '@componentes/lector/capitulos'
 import { ANCHO_ESTRECHO, cssDelLibro } from '@componentes/lector/cssLibro'
 import { LECTOR_PAPEL } from '@componentes/lector/disenoLector'
 import { minutosRestantes, paginaImpresa, textoFolio } from '@componentes/lector/folio'
-import { accionDelToque, esMovimientoDelUsuario, puntoSobreCajas } from '@componentes/lector/gestos'
+import { accionDelToque, esMovimientoDelUsuario, motivoReal, puntoSobreCajas, seVe } from '@componentes/lector/gestos'
 import {
   GeometriaHoja,
   MESA,
@@ -246,6 +246,12 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
   const siguiendo = useRef(true)
   const ignorarHasta = useRef(0)
   const gestoHasta = useRef(0)
+  /* (revisión 0.5.6) Hasta cuándo un cambio de sección viene de pasar página: foliate lo cuenta como
+     'navigation' (como un salto del índice) y hay que distinguirlo. */
+  const paseHasta = useRef(0)
+  const ultimoIndice = useRef<number | null>(null)
+  /* Lo que se ve ahora (el `range` del último relocate): una selección fuera de la vista no retiene la página. */
+  const rangoVisible = useRef<Range | null>(null)
   const fraseVoz = useRef<{ el: HTMLElement | null; id: string | null }>({ el: null, id: null })
   const navegandoA = useRef<string | null>(null)
   const ratioTexto = useRef(0)
@@ -431,6 +437,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     const v = vista.current
     if (!v) return
     gestoDelUsuario()
+    paseHasta.current = Date.now() + 1500
     // Al final (o al principio) del libro foliate rechaza la promesa (QA LV-P4).
     ;(dir === 1 ? v.next() : v.prev()).catch(() => {})
   }
@@ -439,7 +446,9 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
   const haySeleccionViva = (): boolean =>
     (vista.current?.renderer?.getContents() ?? []).some((c) => {
       const s = c.doc.getSelection?.()
-      return !!s && !s.isCollapsed
+      if (!s || s.isCollapsed) return false
+      // (revisión 0.5.6) Una selección que quedó fuera de la vista no retiene la página.
+      return seVe(s, rangoVisible.current)
     })
   /**
    * 0.5.6: con texto elegido (o la nota abierta) la voz sigue sonando y pintándose, pero la
@@ -652,7 +661,15 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
           const d = (e as CustomEvent<{ reason: string; range?: Range; index: number; fraction?: number }>).detail
           if (d.reason === 'page' || d.reason === 'snap') pasarPagina()
           const ahora = Date.now()
-          const porUsuario = esMovimientoDelUsuario(d.reason, ahora, ignorarHasta.current, gestoHasta.current)
+          rangoVisible.current = d.range ?? null
+          /* (revisión 0.5.6) Cruzar de sección pasando página llega como 'navigation' (foliate abre la sección
+             siguiente como si fuera un salto): si justo se pasó página, es pasar página. Un salto del índice no. */
+          const indiceAntes = ultimoIndice.current
+          ultimoIndice.current = d.index
+          const motivo = motivoReal(d.reason, ahora, paseHasta.current, indiceAntes, d.index)
+          if (motivo !== d.reason) paseHasta.current = 0
+          const porUsuario = esMovimientoDelUsuario(motivo, ahora, ignorarHasta.current, gestoHasta.current)
+          if (porUsuario && (motivo === 'page' || motivo === 'snap')) paseHasta.current = ahora + 1500
           const m = motor.obtener()
           const vozAqui = m.libro?.ejemplarId === propsRef.current.ejemplarId && m.fase === 'reproduciendo'
           if (vozAqui && siguiendo.current && porUsuario) {
@@ -660,7 +677,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
             propsRef.current.onSiguiendoVoz(false)
           }
           // La búsqueda marcada se va en cuanto sigues leyendo por tu cuenta.
-          if (hayBusqueda.current && porUsuario && ['page', 'snap', 'scroll'].includes(d.reason)) {
+          if (hayBusqueda.current && porUsuario && ['page', 'snap', 'scroll'].includes(motivo)) {
             hayBusqueda.current = false
             v.clearSearch()
           }
@@ -695,7 +712,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
             fraseId,
             capitulo,
             etiqueta,
-            motivo: d.reason,
+            motivo,
             porUsuario,
             pagina: pag?.pagina ?? null,
             paginas: pag?.paginas ?? null,
@@ -863,6 +880,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
       const v = vista.current
       if (!v) return
       gestoDelUsuario()
+      paseHasta.current = 0 // un salto no es pasar página
       if (d.cfi) await v.goTo(d.cfi)
       else if (d.fraseId) await irAFrase(d.fraseId)
       else if (d.href) await v.goTo(d.href)
@@ -924,6 +942,8 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     },
     limpiarSeleccion: () => vista.current?.deselect(),
     seguirVoz: () => {
+      // (revisión 0.5.6) Volver a la voz suelta lo elegido: si no, la página seguiría retenida.
+      vista.current?.deselect()
       siguiendo.current = true
       gestoHasta.current = 0
       propsRef.current.onSiguiendoVoz(true)

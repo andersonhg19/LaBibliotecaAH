@@ -167,13 +167,24 @@ describe('0.5.6 · el motor guarda 100 al terminar el libro', () => {
   it('«Siguiente» en los últimos segundos del último capítulo con voz termina el libro (antes no hacía nada)', async () => {
     const alTerminarLibro = jest.fn()
     const m = montar({ alTerminarLibro })
-    m.motor.abrir(libro(), { capitulo: 3, posicion: 100 - FIN_CASI_SEG + 5, vozId: 'v', velocidad: 1 })
+    m.motor.abrir(libro(), { capitulo: 3, posicion: 95, vozId: 'v', velocidad: 1 })
     await esperar()
-    m.el.currentTime = 100 - FIN_CASI_SEG + 5
+    m.el.currentTime = 95
     m.motor.capituloSiguiente()
     expect(alTerminarLibro).toHaveBeenCalledWith('e1')
     expect(m.motor.obtener().finDelLibro).toBe(true)
     expect(m.guardados.at(-1)?.porcentaje).toBe(100)
+  })
+
+  it('en un capítulo corto «los últimos segundos» son su último décimo: a 25 s del final de 100 s no termina', async () => {
+    const alTerminarLibro = jest.fn()
+    const m = montar({ alTerminarLibro })
+    m.motor.abrir(libro(), { capitulo: 3, posicion: 100 - FIN_CASI_SEG + 5, vozId: 'v', velocidad: 1 })
+    await esperar()
+    m.el.currentTime = 100 - FIN_CASI_SEG + 5
+    m.motor.capituloSiguiente()
+    expect(alTerminarLibro).not.toHaveBeenCalled()
+    expect(m.motor.obtener().finDelLibro).toBe(false)
   })
 
   it('«Siguiente» lejos del final del último capítulo no da el libro por terminado', async () => {

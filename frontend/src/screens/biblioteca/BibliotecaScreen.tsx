@@ -167,6 +167,18 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
     return () => quitar?.()
   }, [navigation, recargar])
 
+  /* 0.5.6 (revisión): con otra pantalla encima (la ficha completa, Notas, el lector) la biblioteca sigue
+     montada debajo; su Esc no debe cerrar el panel ni salir de «Elegir» desde allí. */
+  const [enfocada, setEnfocada] = useState(true)
+  useEffect(() => {
+    const a = navigation.addListener?.('focus', () => setEnfocada(true))
+    const b = navigation.addListener?.('blur', () => setEnfocada(false))
+    return () => {
+      a?.()
+      b?.()
+    }
+  }, [navigation])
+
   const abrir = useCallback(
     (l: EjemplarDTO) => {
       if (escritorio) setSeleccion(l.id)
@@ -319,9 +331,9 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
   const panelAbierto = escritorio && !!seleccion
   const cerrarPanel = useCallback(() => setSeleccion(null), [])
   useAtrasCierra(panelAbierto, cerrarPanel)
-  useEscape(panelAbierto, cerrarPanel)
+  useEscape(panelAbierto && enfocada, cerrarPanel)
   useFocoInicial(panelAbierto, ID_PANEL)
-  useEscape(guia && !horizontal && vista === 'estanteria', entendido)
+  useEscape(enfocada && guia && !horizontal && vista === 'estanteria', entendido)
 
   const anchoEstanteria = Math.min(1400, escritorio && seleccion ? width - 440 : width)
 
@@ -333,6 +345,7 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
         version={version}
         pedido={pedido}
         onEligiendo={setEligiendo}
+        enfocada={enfocada}
         ancho={escritorio && seleccion ? width - 440 : undefined}
       />
     ) : (

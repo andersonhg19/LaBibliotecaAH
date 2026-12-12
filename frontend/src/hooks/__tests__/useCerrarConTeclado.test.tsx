@@ -77,6 +77,42 @@ describe('Esc', () => {
     n.tecla('Escape')
     expect(cerrar).toHaveBeenCalledTimes(1)
   })
+  it('revisión 0.5.6: un Esc cierra solo lo de más arriba (lo último que se abrió), no todo a la vez', () => {
+    Platform.OS = 'web'
+    const n = montarNavegador()
+    const salirDeElegir = jest.fn()
+    const cerrarPanel = jest.fn()
+    const elegir = renderHook(({ activo }: { activo: boolean }) => useEscape(activo, salirDeElegir), {
+      initialProps: { activo: true },
+    })
+    const panel = renderHook(({ activo }: { activo: boolean }) => useEscape(activo, cerrarPanel), {
+      initialProps: { activo: true },
+    })
+    n.tecla('Escape')
+    expect(cerrarPanel).toHaveBeenCalledTimes(1)
+    expect(salirDeElegir).not.toHaveBeenCalled()
+    panel.rerender({ activo: false }) // el panel ya se cerró
+    n.tecla('Escape')
+    expect(salirDeElegir).toHaveBeenCalledTimes(1)
+    elegir.unmount()
+    panel.unmount()
+  })
+
+  it('revisión 0.5.6: con la pantalla tapada por otra (activo incluye «enfocada»), su Esc no cierra nada', () => {
+    Platform.OS = 'web'
+    const n = montarNavegador()
+    const cerrarPanel = jest.fn()
+    const { rerender, unmount } = renderHook(
+      ({ enfocada }: { enfocada: boolean }) => useEscape(true && enfocada, cerrarPanel),
+      { initialProps: { enfocada: false } },
+    )
+    n.tecla('Escape')
+    expect(cerrarPanel).not.toHaveBeenCalled()
+    rerender({ enfocada: true })
+    n.tecla('Escape')
+    expect(cerrarPanel).toHaveBeenCalledTimes(1)
+    unmount()
+  })
 })
 
 describe('«Atrás» cierra el panel', () => {

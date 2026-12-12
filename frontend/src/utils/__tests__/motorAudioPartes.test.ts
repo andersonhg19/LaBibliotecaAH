@@ -334,3 +334,36 @@ describe('v1.5: suena por partes mientras el capítulo se genera', () => {
     motor.detener()
   })
 })
+
+describe('revisión 0.5.6: «Siguiente» por partes no termina el libro con la duración estimada', () => {
+  it('al final de lo generado (la estimación se quedó corta) «Siguiente» en el último capítulo no lo marca leído', async () => {
+    const alTerminarLibro = jest.fn()
+    const el = new AudioFalso()
+    const motor = new MotorAudio({
+      crearAudio: () => el as unknown as HTMLAudioElement,
+      pedirEstado: jest.fn(async () => conPartes),
+      cargarTiempos: async () => TIEMPOS,
+      cargarPartes: async () => ({ ...manifiesto(1), duracionEstimada: 10 }),
+      guardarServidor: async () => undefined,
+      guardarLocal: async () => undefined,
+      resolverUrl: (r) => r,
+      dispositivo: () => 'PC',
+      ahora: () => 1_000_000,
+      alTerminarLibro,
+    })
+    // Un libro de un solo capítulo: ese es el último con voz.
+    motor.abrir({ ...LIBRO, capitulos: [LIBRO.capitulos[0]] }, { capitulo: 0, vozId: 'v', velocidad: 1 })
+    try {
+      await esperar()
+      await esperar()
+      el.emitir('loadedmetadata')
+      el.currentTime = 9.5
+      expect(motor.obtener().duracion).toBe(10) // la estimada: dice «casi al final»
+      motor.capituloSiguiente()
+      expect(alTerminarLibro).not.toHaveBeenCalled()
+      expect(motor.obtener().finDelLibro).toBe(false)
+    } finally {
+      motor.detener() // si no, el sondeo del capítulo que se genera deja a jest esperando
+    }
+  })
+})

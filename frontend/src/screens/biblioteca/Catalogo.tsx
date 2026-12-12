@@ -88,6 +88,8 @@ interface Props {
   onEligiendo?: (eligiendo: boolean) => void
   /** El ancho que tiene de verdad (en el PC, la ventana menos el panel de la ficha). Por defecto, la ventana. */
   ancho?: number
+  /** ¿Su pantalla está a la vista? (con otra encima, Esc no sale de «Elegir»). */
+  enfocada?: boolean
 }
 
 /*
@@ -96,7 +98,7 @@ interface Props {
  * lista en rejilla de portadas o en fichas. Los filtros se recuerdan por
  * usuario: al volver, el catálogo está como lo dejaste.
  */
-const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligiendo, ancho }) => {
+const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligiendo, ancho, enfocada = true }) => {
   const { colors, isDark } = useTheme()
   const { user } = useAuth()
   const ventana = useWindowDimensions()
@@ -135,7 +137,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
   }, [seleccionando, onEligiendo])
   useEffect(() => () => onEligiendo?.(false), [onEligiendo])
   /* 0.5.6: Esc sale de «Elegir» (en el PC). */
-  useEscape(seleccionando, () => setSeleccion(null))
+  useEscape(seleccionando && enfocada, () => setSeleccion(null))
   const turno = useRef(0)
   const filaPestanas = useRef<ScrollView>(null)
   const posiciones = useRef<Record<string, number>>({})

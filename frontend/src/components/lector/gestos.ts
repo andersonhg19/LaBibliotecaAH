@@ -43,6 +43,39 @@ export function esMovimientoDelUsuario(
   return MOTIVOS_DEL_USUARIO.includes(motivo ?? '') && ahora > ignorarHasta
 }
 
+/**
+ * (Revisión 0.5.6) El motivo de verdad de un `relocate`. Al pasar página más allá del final de una sección, foliate
+ * abre la siguiente con `scrollToAnchor` y el `relocate` llega como `'navigation'`, igual que un salto desde el
+ * índice. Si se acaba de pasar página (`paseHasta`) y la sección cambió, es pasar página: `'page'`.
+ */
+export function motivoReal<M extends string | null | undefined>(
+  motivo: M,
+  ahora: number,
+  paseHasta: number,
+  indiceAntes: number | null,
+  indice: number,
+): M | 'page' {
+  if (motivo === 'navigation' && ahora < paseHasta && indiceAntes != null && indice !== indiceAntes) return 'page'
+  return motivo
+}
+
+/**
+ * (Revisión 0.5.6) Si lo elegido se ve: corta lo que está a la vista (`visible`, el `range` del último `relocate`).
+ * Sin saber qué se ve, se da por visible. Una selección de otra sección (otro documento) no se ve.
+ */
+export function seVe(sel: Selection, visible: Range | null): boolean {
+  if (!visible) return true
+  if (!sel.rangeCount) return false
+  const r = sel.getRangeAt(0)
+  try {
+    const finAntes = visible.comparePoint(r.endContainer, r.endOffset) < 0
+    const inicioDespues = visible.comparePoint(r.startContainer, r.startOffset) > 0
+    return !finAntes && !inicioDespues
+  } catch {
+    return false // otro documento
+  }
+}
+
 /** Dónde estaba y dónde está el libro: lo justo para saber si de verdad se movió. */
 export interface Lugar {
   cfi: string | null

@@ -733,3 +733,13 @@ Del QA en el móvil (320–430 px) y en el PC (768–1920 px), solo defectos; el
 | Esc no cerraba la guía ni salía de «Elegir» | `useEscape` en ambos (si hay una Hoja abierta, el Esc es suyo) |
 | Rejilla: «Guardando 0…» cortado y los «⋯» a alturas distintas | Marca corta «↓ 30 %» y celda que llena la fila; en el resto, «Descargando 30 %» en vez de «Guardando 0/3» |
 | Mis notas: colores escondidos sin pista; la fila saltaba ~60 px sin resultados | Borde que se desvanece mientras queda algo a la derecha (`useFilaDesplazable`, el mismo de las pestañas) y `flexGrow: 0` |
+
+### 0.5.6: revisión de código antes de desplegar
+
+| Hallazgo | Arreglo |
+|---|---|
+| Pasar del último capítulo a los anexos casi nunca marcaba: al cruzar de sección pasando página, foliate emite `navigation` (como un salto del índice) | `motivoReal`: un `navigation` a otra sección justo después de pasar página (`pasar`, `page`, `snap`) es `page`; `irA` (índice, «Ir a %») lo anula |
+| En «Hojas», saltar desde el índice a una sección final corta (cabe entera: 100 %) marcaba leído | La regla de la última página solo cuenta pasando página (`esPaseDePagina`) |
+| Una selección viva fuera de la vista dejaba la página sin seguir a la voz ni deslizarse | Pasar página suelta lo elegido (no al desplazarse en «Hojas»); solo retiene lo elegido que se ve (`seVe`); «Volver a la voz» lo suelta |
+| Esc en otra pantalla cerraba el panel de debajo (y dejaba una entrada huérfana en el historial); un Esc cerraba panel y «Elegir» a la vez | `useEscape` con pila (un Esc, lo de más arriba) y solo con la biblioteca enfocada |
+| «Siguiente» por partes, con la duración estimada, marcaba leído antes de tiempo | Solo con la duración de verdad, y «casi al final» es como mucho el último décimo del capítulo |
