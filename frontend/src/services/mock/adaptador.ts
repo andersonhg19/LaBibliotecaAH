@@ -457,6 +457,7 @@ const RUTAS: [RegExp, Manejador][] = [
         l.porcentaje = 100
         l.fechaFin = ahora()
       }
+      if (c.estado === 'LEYENDO' && !l.fechaInicio) l.fechaInicio = ahora()
       if (typeof favorito === 'boolean') {
         const lista = (db.items[ESTANTE_FAVORITOS] ??= [])
         if (favorito && !lista.includes(l.id)) lista.push(l.id)
@@ -661,19 +662,26 @@ const RUTAS: [RegExp, Manejador][] = [
   ],
   [
     /\/sesiones\/resumen$/,
-    () => {
+    (_m, _c, config) => {
+      /* 0.6.0: solo los días del rango pedido (desde/hasta), para ver «Este mes», «Este año» y «Todo». */
+      const { desde = '0000', hasta = '9999' } = (config?.params ?? {}) as { desde?: string; hasta?: string }
       const hoy = Date.now()
-      const dias = [0, 1, 2, 4, 5, 9].map((n, i) => ({
-        fecha: new Date(hoy - n * 86_400_000).toISOString().slice(0, 10),
-        minutos: [25, 40, 12, 33, 18, 50][i],
-      }))
+      const dias = [0, 1, 2, 4, 5, 9, 30, 31, 62, 95, 140, 400]
+        .map((n, i) => ({
+          fecha: new Date(hoy - n * 86_400_000).toISOString().slice(0, 10),
+          minutos: [25, 40, 12, 33, 18, 50, 45, 20, 70, 35, 60, 90][i],
+        }))
+        .filter((d) => d.fecha >= desde && d.fecha <= hasta)
+      const total = dias.reduce((n, d) => n + d.minutos, 0)
       return ok({
-        minutosLectura: 120,
-        minutosVoz: 58,
+        minutosLectura: Math.round(total * 0.6),
+        minutosVoz: total - Math.round(total * 0.6),
         dias,
         rachaActual: 3,
         rachaMaxima: 5,
-        libros: [{ ejemplarId: 'ej-guardian', minutos: 95 }],
+        libros: total
+          ? [{ ejemplarId: 'ej-guardian', titulo: 'El guardián de los lomos', minutos: Math.round(total * 0.7) }]
+          : [],
       })
     },
   ],

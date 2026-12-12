@@ -179,6 +179,8 @@ export interface EjemplarDTO {
   porcentaje: number
   fechaLlegada: string
   ultimaApertura: string | null
+  /** v1.12 (0.6.0): cuándo se empezó (primera vez en LEYENDO, o al releer). Ausente en servidores anteriores. */
+  fechaInicio?: string | null
   fechaFin: string | null
   nNotas: number
   fuenteMetadatos: FuenteMetadatos
@@ -527,5 +529,6 @@ export interface ResumenSesionesDTO {
   dias: { fecha: string; minutos: number }[]
   rachaActual: number
   rachaMaxima: number
-  libros: { ejemplarId: string; minutos: number }[]
+  /** De más a menos minutos. El título viene del servidor (C4); en servidores anteriores, ausente. */
+  libros: { ejemplarId: string; titulo?: string | null; minutos: number }[]
 }

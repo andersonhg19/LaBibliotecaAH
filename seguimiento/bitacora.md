@@ -743,3 +743,21 @@ Del QA en el móvil (320–430 px) y en el PC (768–1920 px), solo defectos; el
 | Una selección viva fuera de la vista dejaba la página sin seguir a la voz ni deslizarse | Pasar página suelta lo elegido (no al desplazarse en «Hojas»); solo retiene lo elegido que se ve (`seVe`); «Volver a la voz» lo suelta |
 | Esc en otra pantalla cerraba el panel de debajo (y dejaba una entrada huérfana en el historial); un Esc cerraba panel y «Elegir» a la vez | `useEscape` con pila (un Esc, lo de más arriba) y solo con la biblioteca enfocada |
 | «Siguiente» por partes, con la duración estimada, marcaba leído antes de tiempo | Solo con la duración de verdad, y «casi al final» es como mucho el último décimo del capítulo |
+
+## 2026-12-12 — 0.6.0 (parte E): «Tus lecturas» de inicio a fin y por rangos (rama `feat/060-e`, sin desplegar)
+
+Pedido del dueño: «ver cuándo empecé un libro y cuándo lo terminé, y los leídos en rangos de este mes, el año…; no
+agregar más, hacer muy bien lo que está». Base: `qa-ux` (B y E) y referentes (StoryGraph, Kindle, Goodreads).
+
+| Antes | Ahora |
+|---|---|
+| `fecha_inicio` existía (V1) pero no salía en la API | `EjemplarDTO.fechaInicio` (contrato v1.12, aditivo, sin migración). Releer (LEIDO → LEYENDO) pone el inicio en hoy, salvo si se terminó hace < 1 día (deshacer un «Leído» sin querer) |
+| Meta (anillo de 132 px partido en dos filas en el móvil), racha y 30 días en tarjetas sueltas; «Tu año hasta hoy» repetía tres cifras; «Con más tiempo», tarjeta para una línea | Arriba lo de ahora: meta compacta (96 px, texto al lado) y racha en la misma tarjeta. Debajo, segmentos `Este mes · Este año · <años con libros> · Todo` y una tarjeta por rango: titular («4 libros en 2026»), tiempo, días con lectura, la racha más larga del rango, mejor día o mes más lector y el libro que más acompañó, barras (días, meses o años) y «Con más tiempo» plegado |
+| «Lo que has leído»: solo el fin y una cabecera «octubre de 2026 · 1» por libro | Cada libro «3 sep → 21 oct · 48 días» (sin inicio, solo «21 oct»); sin cabeceras en «Este mes», filete con el mes en un año, con el año en «Todo». Rango vacío: «Ningún libro terminado este mes. El último fue «X», el 21 oct.» |
+| Ficha de un leído: «Vas por el 100 %» y «Seguir leyendo» | «Empezado el 3 sep · terminado el 21 oct 2026» y «Releer» (vuelve a LEYENDO y abre en el primer capítulo de la historia) |
+
+- Tiempo: `/sesiones/resumen` por rango, pedido al elegirlo y guardado; «Todo» pide un año cada vez (C4: ≤ 366 días).
+  El título de los libros con más tiempo viene del servidor; solo se pide a la ficha si falta.
+- Fuera: `TuAnio.tsx`, `agruparPorMes`, `periodo`/`DIAS_PERIODO` (sin uso). Lógica pura en `logica/rangoLecturas.ts`.
+- Pruebas: `Mejoras060Test` y `Mejoras060UnitariaTest` (back), `rangoLecturas.test.ts`, `Estadisticas.test.tsx`
+  (reescrita por rangos) y `TusLecturas060.test.tsx` (ficha).
