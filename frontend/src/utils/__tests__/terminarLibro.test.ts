@@ -44,8 +44,10 @@ function deps(
         ? ok({ id, titulo: 'El faro', ...libro })
         : { correct: false, message: 'No existe', errorCode: 102, object: null },
     ),
-    guardar: jest.fn(async () => {
+    guardar: jest.fn(async (x: { estado: string }) => {
       if (o.guardarFalla) throw new Error('sin red')
+      // Como el servidor: lo guardado es lo que devuelve el detalle después.
+      if (libro) libro.estado = x.estado
       return ok({})
     }),
     terminados: jest.fn(async () => ok(o.terminados ?? [])),
@@ -89,11 +91,34 @@ describe('Terminar un libro lo marca como leído', () => {
     expect(terminadosPendientes(d)).toEqual([])
   })
 
-  it('una vez por libro: el segundo aviso no vuelve a preguntar', async () => {
+  it('dos avisos a la vez preguntan una sola vez', async () => {
     const { d } = deps({ tipo: 'LIBRO', estado: 'LEYENDO' })
-    await marcarLeidoAlTerminar('e1', d)
-    expect(await marcarLeidoAlTerminar('e1', d)).toBe('repetido')
+    const r = await Promise.all([marcarLeidoAlTerminar('e1', d), marcarLeidoAlTerminar('e1', d)])
+    expect(r).toEqual(['marcado', 'repetido'])
     expect(d.detalle).toHaveBeenCalledTimes(1)
+  })
+
+  it('un aviso repetido de un libro ya marcado no guarda otra vez (ni cuenta otra lectura)', async () => {
+    const { d } = deps({ tipo: 'LIBRO', estado: 'LEYENDO' })
+    expect(await marcarLeidoAlTerminar('e1', d)).toBe('marcado')
+    expect(await marcarLeidoAlTerminar('e1', d)).toBe('ya-leido')
+    expect(d.guardar).toHaveBeenCalledTimes(1)
+  })
+
+  it('0.5.6 · releerlo: vuelve a «Leyendo» y al terminarlo otra vez se marca de nuevo (antes: «repetido»)', async () => {
+    const libro = { tipo: 'LIBRO', estado: 'LEYENDO' }
+    const { d } = deps(libro)
+    expect(await marcarLeidoAlTerminar('e1', d)).toBe('marcado')
+    libro.estado = 'LEYENDO' // lo empieza otra vez desde la ficha
+    expect(await marcarLeidoAlTerminar('e1', d)).toBe('marcado')
+    expect(d.guardar).toHaveBeenCalledTimes(2)
+  })
+
+  it('0.5.6 · lo que marcó la red de seguridad del servidor, si lo vuelves a empezar, se marca al terminarlo', async () => {
+    const libro = { tipo: 'LIBRO', estado: 'LEYENDO' }
+    const { d } = deps(libro, { terminados: [{ id: 'e1', titulo: 'El faro' }] })
+    await revisarTerminados(d)
+    expect(await marcarLeidoAlTerminar('e1', d)).toBe('marcado')
   })
 
   it('«Sin estado» y «Por leer» también pasan a «Leído» al terminarlos', async () => {

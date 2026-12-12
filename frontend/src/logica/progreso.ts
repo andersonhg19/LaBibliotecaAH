@@ -75,16 +75,33 @@ export type ResultadoGuardado = 'ok' | 'pendiente' | 'otro'
  * (Auditoría H19) El servidor contesta `correct: true` también cuando NO guarda porque ya tiene un progreso más
  * reciente (de otro dispositivo, o de este con el reloj atrasado) y lo devuelve. Eso no es «Guardado en casa»:
  * es 'otro'. Sin respuesta legible se da por bueno (como antes); `correct: false` es 'pendiente'.
+ *
+ * (0.5.6) `ultimoPropio`: el `actualizadoEn` más reciente que ESTA pantalla ya mandó. Dos guardados seguidos (el
+ * del fin del libro y el de la pausa, p. ej.) pueden llegar al revés: el servidor se queda con el nuestro más nuevo
+ * y al viejo le contesta con él. Eso no es «en casa hay un punto más reciente»: es lo nuestro, guardado. Solo lo es
+ * si el que gana viene de otro dispositivo o es más nuevo que todo lo que mandamos.
  */
 export function resultadoDelGuardado(
   enviado: ProgresoDTO,
   r: { correct?: unknown; object?: unknown } | null | undefined,
+  ultimoPropio?: string | null,
 ): ResultadoGuardado {
   if (r?.correct === false) return 'pendiente'
   const o = r?.object as ProgresoDTO | null | undefined
   const devuelto = o && typeof o === 'object' && typeof o.actualizadoEn === 'string' ? o : null
-  if (devuelto && devuelto !== enviado && masReciente(enviado, devuelto) === devuelto) return 'otro'
-  return 'ok'
+  if (!devuelto || devuelto === enviado || masReciente(enviado, devuelto) !== devuelto) return 'ok'
+  const esNuestro =
+    !!ultimoPropio &&
+    devuelto.dispositivo === enviado.dispositivo &&
+    fecha(devuelto) <= fecha({ actualizadoEn: ultimoPropio } as ProgresoDTO)
+  return esNuestro ? 'ok' : 'otro'
+}
+
+/** El `actualizadoEn` más reciente de dos (para llevar la cuenta del último guardado propio). */
+export const fechaMasReciente = (a: string | null | undefined, b: string | null | undefined): string | null => {
+  if (!a) return b ?? null
+  if (!b) return a
+  return Date.parse(b) > Date.parse(a) ? b : a
 }
 
 /** Un nombre corto y humano para este dispositivo (sale en "Seguiste en … hasta …"). */

@@ -117,7 +117,11 @@ export const terminadosPendientes = (deps: DepsTerminar = porDefecto()): string[
 
 /* ------------------------------------------------------------------ marcar */
 
-/** Libros ya marcados (o en camino) en esta sesión de la página. */
+/**
+ * Libros que se están marcando AHORA (dos avisos a la vez preguntan una sola vez). (0.5.6) Ya no recuerda los que
+ * se marcaron: si después lo vuelves a poner en «Leyendo» y lo terminas otra vez (releerlo), se marca de nuevo. Un
+ * aviso repetido de un libro ya leído lo resuelve el detalle del servidor ('ya-leido'), sin guardar nada.
+ */
 const hechos = new Set<string>()
 
 /** Para las pruebas. */
@@ -162,8 +166,9 @@ export async function marcarLeidoAlTerminar(
     return 'marcado'
   } catch (e) {
     console.warn('[libro] no se pudo marcar como leído al terminar; queda pendiente', e)
-    hechos.delete(ejemplarId)
     return 'fallo'
+  } finally {
+    hechos.delete(ejemplarId)
   }
 }
 
@@ -186,10 +191,7 @@ export async function revisarTerminados(deps: DepsTerminar = porDefecto()): Prom
     const r = await deps.terminados()
     if (!r.correct || !Array.isArray(r.object)) return []
     const marcados = r.object.map((l) => ({ id: l.id, titulo: l.titulo ?? null, origen: 'revision' as const }))
-    marcados.forEach((l) => {
-      hechos.add(l.id)
-      avisar(l)
-    })
+    marcados.forEach(avisar)
     return marcados
   } catch (e) {
     console.warn('[libro] no se pudo revisar los libros terminados', e)

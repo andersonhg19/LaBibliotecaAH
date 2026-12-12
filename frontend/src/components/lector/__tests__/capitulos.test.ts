@@ -3,10 +3,13 @@ import {
   capituloEn,
   entradaActual,
   etiquetaIndicador,
+  fraccionAlFinalDeLaVista,
   minutosQuedanCapitulo,
   porcentajeCapitulo,
+  terminaLaHistoria,
   textoIndicador,
   tramosDeCapitulos,
+  ultimoDeLaHistoria,
   vecinos,
 } from '@componentes/lector/capitulos'
 
@@ -195,5 +198,51 @@ describe('Los capítulos largos que el taller parte en trozos («parte k de n»)
     expect(minutosQuedanCapitulo(9, 6, caps)).toBe(9)
     expect(minutosQuedanCapitulo(null, 3, caps)).toBeNull()
     expect(minutosQuedanCapitulo(4, 99, caps)).toBe(4)
+  })
+})
+
+describe('0.5.6 · terminar un libro leyendo', () => {
+  it('modo «Hojas»: abajo del todo de la última sección es el 100 % (foliate daba el principio de lo visto: 78 %)', () => {
+    // Última sección del libro: del 80 % al 100 %; mide 5000 px y se ve hasta el final.
+    expect(fraccionAlFinalDeLaVista(0.8, 1, 5000, 5000)).toBe(1)
+    // A 1 px del final también (redondeos del navegador).
+    expect(fraccionAlFinalDeLaVista(0.8, 1, 4999, 5000)).toBe(1)
+    // A mitad de la sección: lo visto llega hasta la mitad.
+    expect(fraccionAlFinalDeLaVista(0.8, 1, 2500, 5000)).toBeCloseTo(0.9, 5)
+  })
+
+  it('modo «Hojas»: medidas raras no rompen nada (se queda en el principio de la sección)', () => {
+    expect(fraccionAlFinalDeLaVista(0.4, 0.6, 100, 0)).toBe(0.4)
+    expect(fraccionAlFinalDeLaVista(0.4, 0.6, Number.NaN, 100)).toBe(0.4)
+  })
+
+  const CAPS = [
+    { indice: 0, region: 'antes' },
+    { indice: 1, region: 'cuerpo' },
+    { indice: 2, region: 'cuerpo' },
+    { indice: 3, region: 'despues' },
+    { indice: 4, region: 'despues' },
+  ]
+
+  it('el último capítulo de la historia es el último «cuerpo»; un libro sin regiones no tiene', () => {
+    expect(ultimoDeLaHistoria(CAPS)).toBe(2)
+    expect(ultimoDeLaHistoria([{ indice: 0 }, { indice: 1 }])).toBeNull()
+  })
+
+  it('pasar página del último capítulo de la historia a los agradecimientos es haberlo terminado', () => {
+    expect(terminaLaHistoria(2, 3, 'page', CAPS)).toBe(true)
+    expect(terminaLaHistoria(2, 3, 'scroll', CAPS)).toBe(true)
+  })
+
+  it('saltar a los anexos desde el índice, o desde un capítulo anterior, no es haberlo leído', () => {
+    expect(terminaLaHistoria(2, 4, 'navigation', CAPS)).toBe(false)
+    expect(terminaLaHistoria(1, 3, 'page', CAPS)).toBe(false)
+    expect(terminaLaHistoria(null, 3, 'page', CAPS)).toBe(false)
+    // Volver atrás tampoco.
+    expect(terminaLaHistoria(3, 2, 'page', CAPS)).toBe(false)
+  })
+
+  it('un libro sin regiones (v1) sigue con la regla de la última página', () => {
+    expect(terminaLaHistoria(1, 2, 'page', [{ indice: 1 }, { indice: 2 }])).toBe(false)
   })
 })

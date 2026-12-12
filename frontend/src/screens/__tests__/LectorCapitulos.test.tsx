@@ -11,7 +11,8 @@ import { ThemeProvider } from '@contextos/ThemeContext'
 import LectorScreen from '@pantallas/lector/LectorScreen'
 import { anotacionesService, librosService, progresoService } from '@servicios/bibliotecaService'
 import { CAPITULOS_DEMO, librosIniciales } from '@servicios/mock/datos'
-import type { EjemplarDTO } from '@tipos'
+import type { CapituloResumen, EjemplarDTO } from '@tipos'
+import * as Terminar from '@utils/terminarLibro'
 
 /*
  * «En el modo lectura no sé en qué parte del capítulo voy ni puedo cambiar de
@@ -271,5 +272,45 @@ describe('Auditoría 2026-12-05 · H01: sin red, el lector abre aunque falten la
     )
     await waitFor(() => expect(r.getByTestId('estado-error')).toBeTruthy())
     expect(mockProps).toBeNull()
+  })
+})
+
+describe('0.5.6 · terminar el libro leyendo, aunque detrás vengan agradecimientos', () => {
+  const CON_REGIONES: CapituloResumen[] = [
+    { indice: 0, titulo: 'Prólogo', minutos: 2, region: 'antes' },
+    { indice: 1, titulo: 'Capítulo 1', minutos: 10, region: 'cuerpo' },
+    { indice: 2, titulo: 'Capítulo 2', minutos: 10, region: 'cuerpo' },
+    { indice: 3, titulo: 'Agradecimientos', minutos: 3, region: 'despues' },
+  ]
+  let marcar: jest.SpyInstance
+
+  beforeEach(() => {
+    marcar = jest.spyOn(Terminar, 'marcarLeidoAlTerminar').mockResolvedValue('marcado')
+    ;(librosService.detalle as jest.Mock).mockResolvedValue(ok({ ...LIBRO, capitulos: CON_REGIONES, progreso: null }))
+  })
+  afterEach(() => marcar.mockRestore())
+
+  it('pasar página del último capítulo de la historia a los agradecimientos lo marca como leído', async () => {
+    await abrir('paginado')
+    await waitFor(() => expect(librosService.detalle).toHaveBeenCalled())
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'page', porUsuario: true, cfi: 'b', capitulo: 2, fraccion: 0.6 })))
+    expect(marcar).not.toHaveBeenCalled()
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'page', porUsuario: true, cfi: 'c', capitulo: 3, fraccion: 0.75 })))
+    expect(marcar).toHaveBeenCalledWith('ej-guardian')
+  })
+
+  it('saltar a los agradecimientos desde el índice no lo marca', async () => {
+    await abrir('paginado')
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'page', porUsuario: true, cfi: 'b', capitulo: 1, fraccion: 0.2 })))
+    act(() =>
+      mockProps!.onReubicar(ubic({ motivo: 'navigation', porUsuario: true, cfi: 'c', capitulo: 3, fraccion: 0.75 })),
+    )
+    expect(marcar).not.toHaveBeenCalled()
+  })
+
+  it('en el modo «Hojas» llegar abajo del todo (el lector ya da el final de lo visto) lo marca', async () => {
+    await abrir('continuo')
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'scroll', porUsuario: true, cfi: 'z', capitulo: 3, fraccion: 1 })))
+    expect(marcar).toHaveBeenCalledWith('ej-guardian')
   })
 })

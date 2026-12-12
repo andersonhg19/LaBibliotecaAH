@@ -13,6 +13,7 @@ import {
   rangoDesdeCita,
   rangoDesdeFrases,
 } from '@componentes/lector/anclas'
+import { fraccionAlFinalDeLaVista } from '@componentes/lector/capitulos'
 import { ANCHO_ESTRECHO, cssDelLibro } from '@componentes/lector/cssLibro'
 import { LECTOR_PAPEL } from '@componentes/lector/disenoLector'
 import { minutosRestantes, paginaImpresa, textoFolio } from '@componentes/lector/folio'
@@ -84,6 +85,10 @@ interface Renderer extends HTMLElement {
   scrollToAnchor: (a: Range | Element, select?: boolean) => Promise<void>
   /** Las cajas de los márgenes de arriba y de abajo (una por columna; null en continuo). */
   heads?: HTMLElement[] | null
+  /** Modo «Hojas» (desplazamiento): hasta dónde se ve (px) y lo que mide la sección entera (px). */
+  scrolled?: boolean
+  end?: number
+  viewSize?: number
   feet?: HTMLElement[] | null
 }
 interface Historial extends EventTarget {
@@ -646,8 +651,14 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
           const ini = fr[d.index]
           const fraccionInicio =
             ini != null && Number.isFinite(d.fraction) ? ini + (d.fraction ?? 0) * ((fr[d.index + 1] ?? 1) - ini) : null
+          // (0.5.6) En «Hojas» foliate da el PRINCIPIO de lo que se ve: el final se calcula (si no, nunca llega al 100 %).
+          const rr = v.renderer
+          const fraccion =
+            rr.scrolled && ini != null && rr.end != null && rr.viewSize != null
+              ? fraccionAlFinalDeLaVista(ini, fr[d.index + 1] ?? 1, rr.end, rr.viewSize)
+              : (ll?.fraction ?? 0)
           propsRef.current.onReubicar({
-            fraccion: ll?.fraction ?? 0,
+            fraccion,
             fraccionInicio,
             cfi: ll?.cfi ?? null,
             fraseId,

@@ -1,4 +1,4 @@
-import { resultadoDelGuardado } from '@logica/progreso'
+import { fechaMasReciente, resultadoDelGuardado } from '@logica/progreso'
 import { buscarFrase, buscarPalabra, capituloDeFrase, indiceDeFrase, inicioFraseSiguiente } from '@logica/tiempos'
 import { normalizarVelocidad, planDeVelocidad, resaltaPalabra, tiempoEn1x, tiempoEnArchivo } from '@logica/velocidad'
 import type { CapituloResumen, EstadoAudioDTO, PartesCapitulo, ProgresoDTO, ResultDTO, TiemposCapitulo } from '@tipos'
@@ -127,6 +127,32 @@ export function vecinoConVoz(caps: readonly CapituloResumen[], desde: number, pa
     return c.indice
   }
   return -1
+}
+
+/** «Siguiente» en el último capítulo con voz cuando quedan como mucho estos segundos: el libro se da por terminado. */
+export const FIN_CASI_SEG = 30
+
+/** Los minutos que cuenta la voz de un capítulo (0 si no se oye escuchando de corrido). */
+const minutosQueSeOyen = (c: CapituloResumen): number =>
+  c.enVoz === false ? 0 : Math.max(0, (c.minutosVoz ?? c.minutos) || 0)
+
+/**
+ * (0.5.6) El % del libro ESCUCHANDO: sobre lo que se oye, no sobre todo el archivo. Los capítulos apartados de la
+ * voz (`enVoz: false`) y los que no tienen palabras no cuentan, así que al acabar el último capítulo con voz es 100 %
+ * aunque detrás vengan agradecimientos o anexos (antes se quedaba en 94 % y la red de seguridad del servidor, que
+ * pide 98,5 %, no lo recogía). El capítulo actual cuenta siempre, aunque se eligiera a mano uno apartado.
+ */
+export function porcentajeDeVoz(caps: readonly CapituloResumen[], capitulo: number, fraccion: number): number {
+  const peso = (c: CapituloResumen) => {
+    const oido = minutosQueSeOyen(c)
+    return c.indice === capitulo && !oido ? Math.max(0, c.minutos || 0) : oido
+  }
+  const total = caps.reduce((a, c) => a + peso(c), 0)
+  if (!total) return 0
+  const previos = caps.filter((c) => c.indice < capitulo).reduce((a, c) => a + peso(c), 0)
+  const actual = caps.find((c) => c.indice === capitulo)
+  const f = Number.isFinite(fraccion) ? Math.max(0, Math.min(1, fraccion)) : 0
+  return Math.min(100, ((previos + f * (actual ? peso(actual) : 0)) / total) * 100)
 }
 
 /** Una espera del taller: desde cuándo y cuánto se calcula que tardará. */
@@ -483,6 +509,8 @@ export class MotorAudio {
   private finAvisado: unknown = null
   /** RP-01: el temporizador «Al final del capítulo» paró aquí; ▶ sigue con el siguiente. */
   private paradoAlFinal = false
+  /** (0.5.6) El `actualizadoEn` más reciente que este motor mandó al servidor (ver `resultadoDelGuardado`). */
+  private ultimoEnviado: string | null = null
   /** RP-18: tiempos.json que falló y se vuelve a pedir. */
   private tiemposPendientes: {
     url: string
@@ -2064,8 +2092,13 @@ export class MotorAudio {
     // (o atascado sin remedio), en cambio, «siguiente» es siguiente: el usuario lo pide a sabiendas (C13).
     if (this.estado.fase === 'error' && this.estado.tipoError === 'red') return this.reintentar()
     const sig = this.vecinoConVoz(this.estado.capitulo, 1)
-    if (sig >= 0) this.cargar(sig, 0, this.seguirSonando())
-    else this.viaCambio = null
+    if (sig >= 0) return void this.cargar(sig, 0, this.seguirSonando())
+    this.viaCambio = null
+    // (0.5.6) «Siguiente» en los últimos segundos del último capítulo con voz es terminar el libro, no nada.
+    const d = this.estado.duracion
+    if (!this.estado.finDelLibro && this.hayAudio() && d > 0 && d - this.posicion() <= FIN_CASI_SEG) {
+      this.terminarElLibro(l.ejemplarId)
+    }
   }
 
   capituloAnterior(via: ViaCambio = 'boton') {
@@ -2345,14 +2378,17 @@ export class MotorAudio {
       // Mismo elemento, nuevo src: así iOS sigue sonando con la pantalla bloqueada.
       this.saltosSeguidos = 0
       this.cargar(sig, 0, true, null, false, true)
-    } else {
-      this.quiereSonar = false
-      this.anotar('fin-libro')
-      this.el?.pause()
-      this.poner({ fase: 'pausado', mensaje: TEXTOS_VOZ.finLibro, finDelLibro: true })
-      this.guardar(true)
-      this.avisarFinDelLibro(l.ejemplarId)
-    }
+    } else this.terminarElLibro(l.ejemplarId)
+  }
+
+  /** Se acabó el último capítulo con voz: pausa, guarda el 100 % y lo marca como leído. */
+  private terminarElLibro(ejemplarId: string) {
+    this.quiereSonar = false
+    this.anotar('fin-libro')
+    this.el?.pause()
+    this.poner({ fase: 'pausado', mensaje: TEXTOS_VOZ.finLibro, finDelLibro: true })
+    this.guardar(true)
+    this.avisarFinDelLibro(ejemplarId)
   }
 
   /** (0.5.2) Terminar el libro escuchándolo lo marca como leído (con la fecha de hoy), como «Ya lo terminé». */
@@ -2401,12 +2437,10 @@ export class MotorAudio {
     const l = this.estado.libro
     if (!l) return null
     const pos = this.posicion()
-    const caps = l.capitulos
-    const total = caps.reduce((a, c) => a + (c.minutos || 0), 0)
-    const previos = caps.filter((c) => c.indice < this.estado.capitulo).reduce((a, c) => a + (c.minutos || 0), 0)
-    const actual = caps.find((c) => c.indice === this.estado.capitulo)?.minutos || 0
     const frac = this.estado.duracion ? Math.min(1, pos / this.estado.duracion) : 0
-    const porcentaje = total ? Math.min(100, ((previos + frac * actual) / total) * 100) : 0
+    // 0.5.6: al acabar el último capítulo con voz el libro está terminado (100 %), aunque luego vengan anexos.
+    const alFinal = this.estado.finDelLibro || (this.paradoAlFinal && this.vecinoConVoz(this.estado.capitulo, 1) < 0)
+    const porcentaje = alFinal ? 100 : porcentajeDeVoz(l.capitulos, this.estado.capitulo, frac)
     return {
       ejemplarId: l.ejemplarId,
       capitulo: this.estado.capitulo,
@@ -2432,6 +2466,7 @@ export class MotorAudio {
     this.deps.guardarLocal(p).catch?.(() => {})
     if (servidor && alSalir && this.deps.guardarServidorAlSalir) {
       this.ultimoServidor = ahora
+      this.ultimoEnviado = fechaMasReciente(this.ultimoEnviado, p.actualizadoEn)
       try {
         this.deps.guardarServidorAlSalir(p)
       } catch (e) {
@@ -2441,13 +2476,18 @@ export class MotorAudio {
     }
     if (servidor) {
       this.ultimoServidor = ahora
+      this.ultimoEnviado = fechaMasReciente(this.ultimoEnviado, p.actualizadoEn)
       const libro = p.ejemplarId
       // F10: el sello «Guardado en casa · 10:42» o «se guardará al volver la red» dice lo que pasó de verdad.
       Promise.resolve(this.deps.guardarServidor(p))
         .then((r) => {
           if (this.estado.libro?.ejemplarId !== libro) return
           // H19: si el servidor ya tenía un punto más reciente, devuelve ese y no guarda: no es «Guardado».
-          const estado = resultadoDelGuardado(p, r as { correct?: unknown; object?: unknown } | null)
+          const estado = resultadoDelGuardado(
+            p,
+            r as { correct?: unknown; object?: unknown } | null,
+            this.ultimoEnviado,
+          )
           this.poner({ guardado: { estado, en: this.deps.ahora() } })
         })
         .catch((e) => {

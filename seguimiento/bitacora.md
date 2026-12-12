@@ -689,3 +689,21 @@ Pedido del dueño: un estado aparte para lo pendiente que interesa menos, y pode
 | Balda «Para después» en la entrada | No | El dueño lo describe como de menor interés; la entrada es para lo que se va a leer |
 | «Lo dejo para después» (salir de «Leyendo») | Va a «Para después»; se suma «Lo retomo pronto» → «Por leer» | El nombre ya es un estado propio: la hoja ofrece las dos salidas |
 | Nombre de la pestaña de abandonados | `ABANDONADOS` | Como `LEIDOS`: la pestaña es la lista, el estado es `ABANDONADO` |
+
+## 2026-12-12 — 0.5.6 (parte A): terminar un libro lo marca como leído de verdad (rama `fix/056-terminar`)
+Queja del dueño: «no marca los libros como leídos porque no llega al 100 %». Causa (base de producción, solo lectura):
+el % de la voz se medía sobre TODO el archivo, también lo que la voz se salta (`enVoz: false`, páginas sin palabras,
+anexos); al acabar el último capítulo con voz quedaba por debajo del 98,5 % de la red de seguridad (15 de 94
+estructuras; la peor, 63,66 %). Leyendo en «Hojas» (el modo del PC) se quedaba en 78 %. Ningún libro atascado hoy:
+sin cambio de datos.
+- **Voz**: `porcentajeDeVoz` mide sobre lo que se oye; el fin del libro (o parar al final del último capítulo con
+  voz) guarda 100. «Siguiente» en los últimos 30 s del último capítulo con voz termina el libro.
+- **Lectura**: en «Hojas» la fracción es la del FINAL de lo visto (`fraccionAlFinalDeLaVista`); pasar del último
+  capítulo `cuerpo` a lo de detrás (página a página, no desde el índice) también es terminarlo.
+- **Releer**: `marcarLeidoAlTerminar` ya no recuerda los marcados (solo evita dos avisos a la vez): releer y
+  terminar otra vez marca; un aviso repetido de un libro ya leído no guarda nada (`ya-leido`).
+- **Aviso falso** «en casa hay un punto más reciente» al terminar: dos guardados propios que llegaban al revés.
+  `resultadoDelGuardado` recibe el último `actualizadoEn` propio; un punto de otro dispositivo, o más nuevo que todo
+  lo nuestro, sigue avisando.
+- Pruebas: `terminarEscuchando056.test.ts`, `terminarLibro.test.ts`, `capitulos.test.ts`, `LectorCapitulos.test.tsx`,
+  `progresoAlSalir.test.ts`. Sin tocar el clasificador del taller ni el umbral del servidor.

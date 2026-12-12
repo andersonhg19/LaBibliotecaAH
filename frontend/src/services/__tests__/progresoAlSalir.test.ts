@@ -85,6 +85,23 @@ describe('H19 · qué pasó con el progreso enviado', () => {
     expect(resultadoDelGuardado(P, { correct: true, object: otro })).toBe('otro')
   })
 
+  it('0.5.6 · dos guardados propios que llegan al revés no son «en casa hay un punto más reciente»', () => {
+    // El del fin del libro (10:00) y el de la pausa (10:00:01) salen casi juntos; el segundo llega antes.
+    const nuestroMasNuevo = { ...P, posicionAudioSeg: 13, actualizadoEn: '2026-12-05T10:00:01.000Z' }
+    expect(resultadoDelGuardado(P, { correct: true, object: nuestroMasNuevo }, nuestroMasNuevo.actualizadoEn)).toBe(
+      'ok',
+    )
+  })
+
+  it('0.5.6 · pero un punto más nuevo que todo lo que mandamos sí es «otro», aunque sea del mismo tipo de equipo', () => {
+    // Safari y la app instalada del mismo iPhone se llaman igual: lo que decide es si lo mandamos nosotros.
+    const masNuevo = { ...P, capitulo: 9, actualizadoEn: '2026-12-05T11:00:00.000Z' }
+    expect(resultadoDelGuardado(P, { correct: true, object: masNuevo }, P.actualizadoEn)).toBe('otro')
+    // Y de otro dispositivo, siempre «otro».
+    const delPc = { ...masNuevo, dispositivo: 'PC' }
+    expect(resultadoDelGuardado(P, { correct: true, object: delPc }, masNuevo.actualizadoEn)).toBe('otro')
+  })
+
   it('el servidor lo rechazó: pendiente', () => {
     expect(resultadoDelGuardado(P, { correct: false, object: null })).toBe('pendiente')
   })

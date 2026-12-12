@@ -21,6 +21,7 @@ import {
   capituloEn,
   entradaActual,
   minutosQuedanCapitulo,
+  terminaLaHistoria,
   tramosDeCapitulos,
   vecinos,
 } from '@componentes/lector/capitulos'
@@ -42,7 +43,7 @@ import { mensajeDeError } from '@hooks/useCarga'
 import { useLatidoLectura } from '@hooks/useLatidoLectura'
 import { COLORES_RESALTADO, nombreColor } from '@logica/anotaciones'
 import { sePuedeLeer } from '@logica/formato'
-import { decidirReanudacion, describirPosicion, resultadoDelGuardado } from '@logica/progreso'
+import { decidirReanudacion, describirPosicion, fechaMasReciente, resultadoDelGuardado } from '@logica/progreso'
 import type { Rutas } from '@navegacion/linking'
 import { volverOInicio } from '@navegacion/linking'
 import { urlLibro } from '@servicios/archivos'
@@ -52,7 +53,7 @@ import { fontSize, fuentes } from '@tema'
 import { FUENTES_LECTOR } from '@tema/fuentes'
 import { PAPELES } from '@tema/papel'
 import { reducirMovimiento, web } from '@tema/web'
-import type { AnotacionDTO, EjemplarDetalleDTO, ProgresoDTO } from '@tipos'
+import type { AnotacionDTO, CapituloResumen, EjemplarDetalleDTO, ProgresoDTO } from '@tipos'
 import { estadoElegible } from '@utils/aria'
 import { celebrarFin } from '@utils/confeti'
 import { escucharLibro } from '@utils/escuchar'
@@ -301,6 +302,8 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
   const tLocal = useRef<ReturnType<typeof setTimeout> | null>(null)
   const tServidor = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ultimoServidor = useRef(0)
+  /** (0.5.6) El `actualizadoEn` más reciente que esta pantalla mandó: dos guardados cruzados no son «otro punto». */
+  const ultimoEnviado = useRef<string | null>(null)
 
   /* F10: el sello «Guardado en casa» / «Se guardará al volver la red» dice lo que pasó de verdad. */
   const [guardado, setGuardado] = useState<EstadoGuardado>(null)
@@ -308,10 +311,11 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
     const p = ultimo.current
     if (!p) return
     ultimoServidor.current = Date.now()
+    ultimoEnviado.current = fechaMasReciente(ultimoEnviado.current, p.actualizadoEn)
     progresoService
       .guardar(p)
       .then((r) => {
-        const res = resultadoDelGuardado(p, r)
+        const res = resultadoDelGuardado(p, r, ultimoEnviado.current)
         setGuardado(res === 'ok' ? 'casa' : res)
       })
       .catch((e) => {
@@ -339,11 +343,18 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
   /* F5: llegar al final del libro leyendo se celebra (una vez por libro y dispositivo). */
   const celebrado = useRef(false)
   const lugar = useRef<Lugar | null>(null)
+  /* 0.5.6: pasar del último capítulo de la historia a lo de detrás (agradecimientos, anexos) también es terminarlo. */
+  const capitulosRef = useRef<CapituloResumen[]>([])
+  capitulosRef.current = libro?.capitulos ?? []
+  const capituloAntes = useRef<number | null>(null)
   const alReubicar = useCallback(
     (u: Ubicacion) => {
       ubicRef.current = u
       if (u.porUsuario) actividad()
-      if (u.porUsuario && u.fraccion >= 0.995 && !celebrado.current) {
+      const antes = capituloAntes.current
+      capituloAntes.current = u.capitulo
+      const alFinal = u.fraccion >= 0.995 || terminaLaHistoria(antes, u.capitulo, u.motivo, capitulosRef.current)
+      if (u.porUsuario && alFinal && !celebrado.current) {
         celebrado.current = true
         celebrarFin(id)
           .then((r) => r.primera && showToast('success', '¡Libro terminado!', 'Llegaste a la última página.'))
@@ -405,6 +416,7 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
       if (!p) return
       void guardarProgresoLocal(p)
       ultimoServidor.current = Date.now()
+      ultimoEnviado.current = fechaMasReciente(ultimoEnviado.current, p.actualizadoEn)
       guardarProgresoAlSalir(p)
     }
     const alOcultar = () => {

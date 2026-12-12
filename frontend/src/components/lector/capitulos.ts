@@ -171,3 +171,47 @@ export function entradaActual(
   }
   return -1
 }
+
+/*
+ * (0.5.6) TERMINAR UN LIBRO LEYENDO. Dos huecos por los que un libro leído entero se quedaba en «Leyendo»:
+ *  1. En el modo «Hojas» (desplazamiento, el de por defecto en el PC) foliate da la fracción del PRINCIPIO de lo que
+ *     se ve, no del final: al llegar abajo del todo del último capítulo se quedaba en 78 % y nunca llegaba al 99,5 %.
+ *  2. Lo que va después de la historia (agradecimientos, «sobre el autor», anexos: región «despues» del taller) no
+ *     hace falta hojearlo para haber terminado el libro.
+ */
+
+/** Píxeles de holgura para dar por «abajo del todo» una sección en el modo «Hojas». */
+const HOLGURA_FINAL_PX = 2
+
+/**
+ * La fracción del LIBRO al final de lo que se ve en el modo «Hojas». `inicioSeccion`/`finSeccion`: dónde empieza y
+ * acaba la sección en el libro (0..1); `fin`: hasta dónde se ve dentro de ella (px); `alto`: lo que mide entera (px).
+ */
+export function fraccionAlFinalDeLaVista(inicioSeccion: number, finSeccion: number, fin: number, alto: number): number {
+  if (![inicioSeccion, finSeccion, fin, alto].every(Number.isFinite) || alto <= 0)
+    return Math.max(0, Math.min(1, inicioSeccion))
+  const dentro = alto - fin <= HOLGURA_FINAL_PX ? 1 : Math.max(0, Math.min(1, fin / alto))
+  return Math.max(0, Math.min(1, inicioSeccion + dentro * (finSeccion - inicioSeccion)))
+}
+
+/** El último capítulo de la historia (región «cuerpo»), o null si el libro no trae regiones (libros v1). */
+export function ultimoDeLaHistoria(capitulos: readonly { indice: number; region?: string | null }[]): number | null {
+  let ultimo: number | null = null
+  for (const c of capitulos) if (c.region === 'cuerpo' && (ultimo == null || c.indice > ultimo)) ultimo = c.indice
+  return ultimo
+}
+
+/**
+ * Pasar (página a página, o desplazándose) del último capítulo de la historia a lo que va detrás es haber terminado
+ * el libro. Saltar ahí desde el índice no (no es haberlo leído): solo cuenta si `antes` era ese último capítulo.
+ */
+export function terminaLaHistoria(
+  antes: number | null,
+  ahora: number,
+  motivo: string,
+  capitulos: readonly { indice: number; region?: string | null }[],
+): boolean {
+  const ultimo = ultimoDeLaHistoria(capitulos)
+  if (ultimo == null || antes !== ultimo || ahora <= ultimo) return false
+  return motivo === 'page' || motivo === 'snap' || motivo === 'scroll'
+}
