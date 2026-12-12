@@ -1,9 +1,19 @@
 # Contratos entre componentes — La Biblioteca AH
 
 > Fuente de verdad técnica compartida por `backend/`, `taller/` y `frontend/`.
-> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.11 — 2026-12-11 (La Biblioteca AH 0.5.5).**
+> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.12 — 2026-12-12 (La Biblioteca AH 0.6.0).**
 
 ## Cambios
+
+### v1.12 — 2026-12-12 (0.6.0: «Tus lecturas» de inicio a fin; aditivo)
+Sin Flyway nuevo: la columna `fecha_inicio` existe desde V1.
+- **`EjemplarDTO.fechaInicio`** (ISO|null): cuándo se empezó el libro (la primera vez que pasó a `LEYENDO`). Sale en
+  la ficha y en todas las listas (`/libros/all`, estantes, carpetas). `null` = no se sabe (apuntado como leído sin
+  pasar por `LEYENDO`, o un `/registro`). La web cuenta cada leído de su inicio a su fin y lo agrupa por rangos
+  (este mes, este año, años anteriores, todo) con `/libros/all` `LEIDOS`/`TERMINADO` y `/sesiones/resumen`.
+- **Releer**: pasar de `LEIDO` a `LEYENDO` pone `fechaInicio` = ahora (la lectura nueva empieza hoy), salvo si el
+  `fechaFin` es de hace menos de 1 día (deshacer un «Leído» puesto sin querer: el inicio de verdad se queda). El resto
+  de BI-27 (limpia `fechaFin`) no cambia.
 
 ### v1.11 — 2026-12-11 (0.5.5: «Para después» y una pestaña por cada estado; todo aditivo)
 Sin Flyway nuevo (sin DDL ni cambio de datos): el valor nuevo cabe en el `varchar(20)` de `estado`, que no tiene CHECK.
@@ -714,7 +724,7 @@ EjemplarDTO {
   sinopsis|null, generos: string[], etiquetas: string[], calificacion|null (0.5..5), favorito: boolean,
   formatoOriginal|null ('EPUB'|'PDF'|'DOCX'|'DOC'|'TXT'; v1.6 'MD'|'HTML'|'RTF'|'ODT'|'PPTX'|'JSON'|'YAML'|'LOG'|
                        'XLSX'|'XLS'|'ODS'|'CSV'), estadoConversion|null, tienePortada: boolean,
-  minutosEstimados|null, porcentaje: number (0..100), fechaLlegada (ISO), ultimaApertura|null, fechaFin|null,
+  minutosEstimados|null, porcentaje: number (0..100), fechaLlegada (ISO), ultimaApertura|null, fechaInicio|null (v1.12), fechaFin|null,
   nNotas: number, fuenteMetadatos: 'NOMBRE_ARCHIVO'|'ARCHIVO'|'MANUAL'|'OPEN_LIBRARY'|'IA',
   nota|null (v1.2, la del deseo; v1.9 también la del libro solo registro), yaLoTenias?: boolean (v1.2, solo en la respuesta de /subir),
   sinArchivo: boolean (v1.9: deseo o libro solo registro; sin lector, voz, portada ni preparación)

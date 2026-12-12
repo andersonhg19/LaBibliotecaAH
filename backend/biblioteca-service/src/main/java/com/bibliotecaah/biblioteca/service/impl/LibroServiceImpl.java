@@ -268,6 +268,8 @@ public class LibroServiceImpl implements LibroService {
 
     /** Cuanto puede adelantarse la fecha de fin (zona horaria del dispositivo, "hoy" a ultima hora). */
     static final java.time.Duration TOLERANCIA_FECHA_FIN = java.time.Duration.ofDays(1);
+    /** (0.6.0) Pasar de LEIDO a LEYENDO antes de esto es deshacer, no releer (ver esRelectura). */
+    static final java.time.Duration MARGEN_DESHACER_LEIDO = java.time.Duration.ofDays(1);
 
     /**
      * (0.5.0, C11) Un libro "solo registro": ejemplar LIBRO sin archivo (el mismo modelo que un deseo, pero
@@ -440,7 +442,7 @@ public class LibroServiceImpl implements LibroService {
         EstadoLectura antes = e.getEstado();
         Instant ahora = Instant.now();
         if (nuevo != antes) e.setEstadoCambiadoEn(ahora);
-        if (nuevo == EstadoLectura.LEYENDO && e.getFechaInicio() == null) {
+        if (nuevo == EstadoLectura.LEYENDO && (e.getFechaInicio() == null || esRelectura(e, antes, ahora))) {
             e.setFechaInicio(ahora);
         }
         if (nuevo == EstadoLectura.LEIDO && antes != EstadoLectura.LEIDO) {
@@ -453,6 +455,16 @@ public class LibroServiceImpl implements LibroService {
             e.setFechaFin(null);
         }
         e.setEstado(nuevo);
+    }
+
+    /**
+     * (0.6.0) Volver a LEYENDO un libro LEIDO es releerlo: la lectura nueva empieza hoy («Tus lecturas» la cuenta
+     * de su inicio a su fin). Si se termino hace menos de un dia es deshacer un «Leido» puesto sin querer: el inicio
+     * de verdad se queda.
+     */
+    static boolean esRelectura(Ejemplar e, EstadoLectura antes, Instant ahora) {
+        return antes == EstadoLectura.LEIDO
+                && (e.getFechaFin() == null || e.getFechaFin().isBefore(ahora.minus(MARGEN_DESHACER_LEIDO)));
     }
 
     // ------------------------------------------------------------------ retirar

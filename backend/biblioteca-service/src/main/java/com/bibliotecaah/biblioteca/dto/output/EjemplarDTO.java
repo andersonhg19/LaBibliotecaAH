@@ -43,6 +43,11 @@ public class EjemplarDTO {
     private double porcentaje;
     private Instant fechaLlegada;
     private Instant ultimaApertura;
+    /**
+     * (v1.12) Cuando se empezo: la primera vez que paso a LEYENDO (o al volver a leerlo: ver
+     * LibroServiceImpl.cambiarEstado). null = no se sabe (apuntado como leido sin pasar por LEYENDO).
+     */
+    private Instant fechaInicio;
     private Instant fechaFin;
     private long nNotas;
     private FuenteMetadatos fuenteMetadatos;
