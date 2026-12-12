@@ -403,6 +403,57 @@ describe('El mini reproductor (UX-11, QA LV-02)', () => {
   })
 })
 
+describe('0.5.6: marcar una cita con la voz sonando', () => {
+  const elegir = () =>
+    act(() =>
+      mockProps!.onSeleccion({
+        texto: 'Era de noche.',
+        cfi: 'epubcfi(/6/8!/4/2,/1:0,/1:13)',
+        fraseInicio: 'c001-s00004',
+        offsetInicio: 0,
+        fraseFin: 'c001-s00004',
+        offsetFin: 13,
+        prefijo: '',
+        sufijo: '',
+        capitulo: 1,
+        x: 10,
+        y: 300,
+        ancho: 200,
+        alto: 20,
+      }),
+    )
+
+  it('con texto elegido la página se retiene; al cerrar el menú se suelta', async () => {
+    mockEstadoVoz = { libro: { ejemplarId: 'ej-guardian' }, fase: 'reproduciendo' }
+    const r = await abrirLector()
+    expect(mockProps!.retenerPagina).toBe(false)
+    elegir()
+    expect(mockProps!.retenerPagina).toBe(true)
+    fireEvent.press(r.getByLabelText('Cerrar el menú'))
+    expect(mockProps!.retenerPagina).toBe(false)
+    expect(mockControl.limpiarSeleccion).toHaveBeenCalled()
+  })
+
+  it('que la voz avance (o foliate recoloque al ampliar la selección) no quita el menú', async () => {
+    mockEstadoVoz = { libro: { ejemplarId: 'ej-guardian' }, fase: 'reproduciendo' }
+    const r = await abrirLector()
+    elegir()
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'anchor', porUsuario: false, fraseId: 'c001-s00006' })))
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'selection', porUsuario: true })))
+    expect(r.getByTestId('menu-seleccion')).toBeTruthy()
+    // Pasar página la persona sí lo quita.
+    act(() => mockProps!.onReubicar(ubic({ motivo: 'page', porUsuario: true, fraccion: 0.32 })))
+    expect(r.queryByTestId('menu-seleccion')).toBeNull()
+  })
+
+  it('las acciones del menú llevan su rótulo (Nota · Copiar · Escuchar · Cerrar)', async () => {
+    const r = await abrirLector()
+    elegir()
+    const menu = within(r.getByTestId('menu-seleccion'))
+    for (const t of ['Nota', 'Copiar', 'Escuchar', 'Cerrar']) expect(menu.getByText(t)).toBeTruthy()
+  })
+})
+
 describe('Traducir desde el inglés', () => {
   it('«Traducir» en el menú de la selección abre la hoja con el original y la traducción', async () => {
     ;(traduccionService.traducir as jest.Mock).mockResolvedValue(

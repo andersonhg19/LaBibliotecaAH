@@ -274,13 +274,13 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
   }
 
   const docConId = (id: string): Document | null => {
-    for (const c of vista.current?.renderer.getContents() ?? []) if (c.doc.getElementById(id)) return c.doc
+    for (const c of vista.current?.renderer?.getContents() ?? []) if (c.doc.getElementById(id)) return c.doc
     return null
   }
 
   const irAFrase = async (id: string) => {
     const v = vista.current
-    if (!v) return
+    if (!v?.renderer) return
     const doc = docConId(id)
     const el = doc?.getElementById(id)
     if (el) {
@@ -385,7 +385,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
   const maquetarLuego = (ms = 120) => {
     if (tMaquetar.current) clearTimeout(tMaquetar.current)
     tMaquetar.current = setTimeout(() => {
-      for (const c of vista.current?.renderer.getContents() ?? []) maquetarDoc(c.doc, c.index)
+      for (const c of vista.current?.renderer?.getContents() ?? []) maquetarDoc(c.doc, c.index)
     }, ms)
   }
 
@@ -435,10 +435,23 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     ;(dir === 1 ? v.next() : v.prev()).catch(() => {})
   }
 
+  /** ¿Hay texto elegido en alguna sección cargada? (antes de que el menú llegue a la pantalla). */
+  const haySeleccionViva = (): boolean =>
+    (vista.current?.renderer?.getContents() ?? []).some((c) => {
+      const s = c.doc.getSelection?.()
+      return !!s && !s.isCollapsed
+    })
+  /**
+   * 0.5.6: con texto elegido (o la nota abierta) la voz sigue sonando y pintándose, pero la
+   * página NO se mueve: si se moviera, foliate borraría la selección y el menú se iría
+   * antes de poder marcar la cita.
+   */
+  const paginaRetenida = () => propsRef.current.retenerPagina === true || haySeleccionViva()
+
   const resaltarVoz = (fraseId: string | null, palabra: [number, number] | null) => {
     const prev = fraseVoz.current
     if (prev.el && prev.id !== fraseId) prev.el.classList.remove('bah-voz')
-    for (const c of vista.current?.renderer.getContents() ?? []) {
+    for (const c of vista.current?.renderer?.getContents() ?? []) {
       const w = c.doc.defaultView as (Window & typeof globalThis) | null
       w?.CSS?.highlights?.delete('bah-palabra')
     }
@@ -450,7 +463,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     const el = doc?.getElementById(fraseId) ?? null
     if (!el) {
       fraseVoz.current = { el: null, id: fraseId }
-      if (siguiendo.current && navegandoA.current !== fraseId) {
+      if (siguiendo.current && navegandoA.current !== fraseId && !paginaRetenida()) {
         navegandoA.current = fraseId
         ignorarHasta.current = Date.now() + 1500
         irAFrase(fraseId).finally(() => {
@@ -475,9 +488,9 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
         /* la palabra cae fuera: solo frase */
       }
     }
-    if (cambio && siguiendo.current) {
+    if (cambio && siguiendo.current && !paginaRetenida()) {
       ignorarHasta.current = Date.now() + 900
-      vista.current?.renderer.scrollToAnchor(el).catch(() => {})
+      vista.current?.renderer?.scrollToAnchor(el).catch(() => {})
     }
   }
 
@@ -581,14 +594,32 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
           // Hojas: se maquetan cuando las fuentes del libro ya están (si no, las líneas se mueven después).
           if (propsRef.current.prefs.modo === 'continuo')
             (doc.fonts?.ready ?? Promise.resolve()).then(() => setTimeout(() => maquetarDoc(doc, index), 30))
+          /* 0.5.6: el menú sale al SOLTAR el dedo (o el ratón), no a mitad del arrastre. Si el
+             dedo no se soltara dentro del libro, sale igual tras un rato quieto. */
           let t: ReturnType<typeof setTimeout> | null = null
-          doc.addEventListener('selectionchange', () => {
+          let dedo = false
+          const informarLuego = (ms: number) => {
             if (t) clearTimeout(t)
-            t = setTimeout(() => informarSeleccion(doc, index), 280)
-          })
+            t = setTimeout(() => informarSeleccion(doc, index), ms)
+          }
+          const apoyar = () => {
+            dedo = true
+          }
+          const soltar = () => {
+            if (!dedo) return
+            dedo = false
+            // iOS asienta la selección justo después del touchend.
+            informarLuego(80)
+          }
+          doc.addEventListener('touchstart', apoyar, { passive: true })
+          doc.addEventListener('mousedown', apoyar)
+          doc.addEventListener('touchend', soltar)
+          doc.addEventListener('touchcancel', soltar)
+          doc.addEventListener('mouseup', soltar)
+          doc.addEventListener('selectionchange', () => informarLuego(dedo ? 1500 : 280))
           doc.addEventListener('keydown', teclas)
           doc.addEventListener('click', (ev) => {
-            const contenido = v.renderer.getContents().find((c) => c.doc === doc)
+            const contenido = v.renderer?.getContents().find((c) => c.doc === doc)
             let [valor] = contenido?.overlayer?.hitTest(ev) ?? []
             if (!valor) {
               /* QA LV-05: el hitTest de foliate usa las cajas medidas al pintar y no ve el
@@ -801,12 +832,24 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     if (!v) return
     const tr = propsRef.current.traduccion ?? { modo: 'original' as const, frases: {} }
     let cambio = false
-    for (const c of v.renderer.getContents()) cambio = aplicarTraduccion(c.doc, tr.frases, tr.modo) || cambio
+    for (const c of v.renderer?.getContents() ?? []) cambio = aplicarTraduccion(c.doc, tr.frases, tr.modo) || cambio
     if (cambio) (v.renderer as Renderer & { render?: () => void }).render?.()
     if (cambio && propsRef.current.prefs.modo === 'continuo') maquetarLuego(200)
     // Solo cuando cambia la traducción; el resto llega por refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claveTraduccion])
+
+  /* 0.5.6: al soltar la página (cita guardada, menú cerrado), si se seguía a la voz, vuelve a donde suena. */
+  useEffect(() => {
+    if (props.retenerPagina || !siguiendo.current) return
+    const f = fraseVoz.current.id
+    if (!f || !vista.current?.renderer) return
+    ignorarHasta.current = Date.now() + 1500
+    fraseVoz.current = { el: null, id: null }
+    resaltarVoz(f, null)
+    // Solo cuando se suelta; lo demás llega por refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.retenerPagina])
 
   /* Notas nuevas o borradas desde la pantalla. */
   useEffect(() => {

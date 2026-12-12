@@ -107,6 +107,8 @@ export interface PropsLector {
   onPuedeVolver: (puede: boolean) => void
   onError: (mensaje: string) => void
   onToqueCentro?: () => void
+  /** 0.5.6: con la cita a medio marcar (menú o nota abiertos) la página no sigue a la voz. */
+  retenerPagina?: boolean
   /** Idioma del libro según la ficha (para la partición silábica si el EPUB no lo declara). */
   idioma?: string | null
   /** Título del libro (cabecera de la página izquierda en el libro abierto del PC). */

@@ -4,6 +4,9 @@
  * de los dos lados (selecciones largas), pegado al borde de la pantalla que
  * más sitio deja, sin pisar la primera ni la última línea elegida. Siempre
  * dentro de la pantalla, con una flechita que apunta al texto.
+ *
+ * 0.5.6: en pantallas táctiles va DEBAJO si cabe: arriba es donde iOS pone su
+ * propio globo (Copiar · Buscar · Traducir) y los dos se tapaban.
  */
 
 export interface Rect {
@@ -31,6 +34,7 @@ export function posicionMenu(
   sel: Rect,
   menu: { ancho: number; alto: number },
   pantalla: { ancho: number; alto: number; arriba?: number; abajo?: number },
+  preferirDebajo = false,
 ): PosicionMenu {
   const minTop = (pantalla.arriba ?? 0) + BORDE
   const maxBottom = pantalla.alto - (pantalla.abajo ?? 0) - BORDE
@@ -39,8 +43,11 @@ export function posicionMenu(
   const flechaX = Math.round(Math.max(FLECHA_MARGEN, Math.min(menu.ancho - FLECHA_MARGEN, centro - left)))
   const arriba = sel.y - SEPARACION_MENU - menu.alto
   const abajo = sel.y + sel.alto + SEPARACION_MENU
-  if (arriba >= minTop) return { left, top: Math.round(arriba), debajo: false, flechaX }
-  if (abajo + menu.alto <= maxBottom) return { left, top: Math.round(abajo), debajo: true, flechaX }
+  const cabeArriba = arriba >= minTop
+  const cabeAbajo = abajo + menu.alto <= maxBottom
+  if (preferirDebajo && cabeAbajo) return { left, top: Math.round(abajo), debajo: true, flechaX }
+  if (cabeArriba) return { left, top: Math.round(arriba), debajo: false, flechaX }
+  if (cabeAbajo) return { left, top: Math.round(abajo), debajo: true, flechaX }
   // Selección más alta que la pantalla: donde más sitio quede, dentro de los límites.
   const sitioArriba = sel.y - minTop
   const sitioAbajo = maxBottom - (sel.y + sel.alto)
