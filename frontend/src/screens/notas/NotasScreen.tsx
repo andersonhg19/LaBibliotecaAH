@@ -16,6 +16,7 @@ import Sala from '@componentes/molecules/Sala'
 import { useTheme } from '@contextos/ThemeContext'
 import { useToast } from '@contextos/ToastContext'
 import { exigir, useCarga } from '@hooks/useCarga'
+import { useFilaDesplazable } from '@hooks/useFilaDesplazable'
 import { COLORES_RESALTADO, nombreColor, nombreTipo, ordenarAnotaciones } from '@logica/anotaciones'
 import { autoresTexto, fechaCorta, plural } from '@logica/formato'
 import {
@@ -82,6 +83,7 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
   const [grupos, setGrupos] = useState<GrupoNotas[]>([])
   const [filtro, setFiltro] = useState<FiltroNotas>(FILTRO_NOTAS_INICIAL)
   const [vista, setVista] = useState<Vista>('libros')
+  const filaFiltros = useFilaDesplazable()
 
   const tarea = useCallback(async () => {
     const libros =
@@ -214,8 +216,16 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
           placeholder="Buscar en tus notas y citas…"
           testID="buscar-notas"
         />
-        {/* Filtros en UNA línea desplazable: tipo como segmentado y los colores al lado. */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filtros}>
+        {/* Filtros en UNA línea desplazable: tipo como segmentado y los colores al lado. 0.5.6: el borde derecho
+            se desvanece mientras queden colores por ver, y la fila no crece en alto cuando no hay notas. */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filtros}
+          {...filaFiltros.propsFila}
+          style={[styles.filaFiltros, filaFiltros.estiloMascara]}
+          testID="filtros-notas"
+        >
           <View
             style={[styles.segmentado, { borderColor: colors.border, backgroundColor: colors.card }]}
             accessibilityRole="radiogroup"
@@ -527,6 +537,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   contenido: { padding: 16, gap: 16, paddingBottom: 120, maxWidth: 820, width: '100%', alignSelf: 'center' },
   filtros: { gap: 10, alignItems: 'center', paddingRight: 12 },
+  filaFiltros: { flexGrow: 0 },
   segmentado: { flexDirection: 'row', borderWidth: 1, borderRadius: 22, padding: 2 },
   segmento: {
     minHeight: 44,

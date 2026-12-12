@@ -36,18 +36,20 @@ export function useSinConexion(ejemplarId: string): ProgresoSinConexion | null {
 }
 
 /*
- * 0.5.0 (C12) · LA MARCA DISCRETA «Sin conexión ✓» / «Guardando 12/40» bajo un
+ * 0.5.0 (C12) · LA MARCA DISCRETA «Sin conexión ✓» / «Descargando 30 %» bajo un
  * libro en «Leyendo». Si no hay copia ni se está haciendo (o el navegador no
  * puede), no ocupa nada: no hay que explicar lo que no pasa.
  */
-const MarcaSinConexion: React.FC<{ ejemplarId: string; color?: string; style?: StyleProp<TextStyle> }> = ({
-  ejemplarId,
-  color,
-  style,
-}) => {
+const MarcaSinConexion: React.FC<{
+  ejemplarId: string
+  color?: string
+  style?: StyleProp<TextStyle>
+  /** Dicha corta («↓ 30 %»), para donde hay poco ancho. */
+  corta?: boolean
+}> = ({ ejemplarId, color, style, corta }) => {
   const { colors } = useTheme()
   const p = useSinConexion(ejemplarId)
-  const texto = textoSinConexion(p)
+  const texto = textoSinConexion(p, corta)
   if (!texto) return null
   return (
     <Text

@@ -21,6 +21,8 @@ interface Props {
   disabled?: boolean
   accessibilityLabel?: string
   testID?: string
+  /** Puede estrecharse y cortar su texto con «…» si la fila no da para más (la etiqueta accesible no se corta). */
+  encoger?: boolean
 }
 
 /*
@@ -37,6 +39,7 @@ const Chip: React.FC<Props> = ({
   testID,
   rol = 'checkbox',
   disabled,
+  encoger,
 }) => {
   const { colors } = useTheme()
   const fondo = activo ? colors.primary : colors.card
@@ -50,6 +53,7 @@ const Chip: React.FC<Props> = ({
       accessibilityLabel={accessibilityLabel ?? (quitable ? `Quitar filtro ${etiqueta}` : etiqueta)}
       style={({ pressed }) => [
         styles.chip,
+        encoger && styles.encogible,
         {
           backgroundColor: fondo,
           borderColor: activo ? colors.primary : colors.border,
@@ -60,7 +64,7 @@ const Chip: React.FC<Props> = ({
     >
       {activo && !quitable ? <Icono nombre="check" color={tinta} tamano={16} /> : null}
       {icono ? <Icono nombre={icono} color={tinta} tamano={16} /> : null}
-      <Text style={[styles.texto, { color: tinta }]} numberOfLines={1}>
+      <Text style={[styles.texto, encoger && styles.textoEncogible, { color: tinta }]} numberOfLines={1}>
         {etiqueta}
       </Text>
       {quitable ? (
@@ -82,6 +86,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
   },
+  encogible: { flexShrink: 1, minWidth: 0 },
+  textoEncogible: { flexShrink: 1 },
   texto: { fontSize: fontSize.xs, fontFamily: fuentes.uiMedia, maxWidth: 220 },
 })
 

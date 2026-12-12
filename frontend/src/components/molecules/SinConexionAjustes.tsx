@@ -19,7 +19,7 @@ import {
   sinConexionDisponible,
 } from '@utils/sinConexion'
 
-/** Lo que se dice de una copia: «Completo», «Guardando 12/40»… */
+/** Lo que se dice de una copia: «Completo», «Descargando 30 %»… */
 export function estadoDeCopia(p: ProgresoSinConexion): string {
   if (p.estado === 'completo') return `Completo · ${plural(p.total, 'capítulo')}`
   if (p.estado === 'error') return 'Falló; se reintenta solo'

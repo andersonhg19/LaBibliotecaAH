@@ -163,13 +163,20 @@ const IndiceLibro: React.FC<Props> = ({ libro, legible, onLeer, onEscuchar, onCa
               {String(l.numero).padStart(2, '0')}
             </Text>
           )}
-          <Text
-            style={[styles.capTitulo, { color: enVoz || !conVoz ? colors.text : colors.textSecondary }]}
-            numberOfLines={2}
-          >
-            {c.titulo}
-            {actual ? '  ◂ vas aquí' : ''}
-          </Text>
+          {/* 0.5.6: «vas aquí» en su propia línea; pegado al título partía «◂ vas / aquí». */}
+          <View style={styles.capTituloCaja}>
+            <Text
+              style={[styles.capTituloTexto, { color: enVoz || !conVoz ? colors.text : colors.textSecondary }]}
+              numberOfLines={2}
+            >
+              {c.titulo}
+            </Text>
+            {actual ? (
+              <Text style={[styles.vasAqui, { color: colors.primary }]} numberOfLines={1} testID="vas-aqui">
+                ◂ vas aquí
+              </Text>
+            ) : null}
+          </View>
           <Text style={[styles.capMin, { color: colors.textMuted }]}>{duracion(c.minutos)}</Text>
         </Pressable>
         {conVoz ? (
@@ -266,7 +273,9 @@ const styles = StyleSheet.create({
     fontVariant: ['lining-nums', 'tabular-nums'],
   },
   rombo: { width: 8, height: 8, marginLeft: 6, transform: [{ rotate: '45deg' }] },
-  capTitulo: { flex: 1, fontFamily: fuentes.titulo, fontSize: fontSize.md, fontVariant: ['lining-nums'] },
+  capTituloCaja: { flex: 1, minWidth: 0, gap: 2 },
+  capTituloTexto: { fontFamily: fuentes.titulo, fontSize: fontSize.md, fontVariant: ['lining-nums'] },
+  vasAqui: { fontFamily: fuentes.uiMedia, fontSize: fontSize.xs },
   capMin: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums', 'tabular-nums'] },
   interruptor: {
     marginLeft: 8,

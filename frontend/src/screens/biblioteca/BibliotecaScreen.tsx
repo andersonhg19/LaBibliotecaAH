@@ -10,12 +10,13 @@ import AppText from '@componentes/atoms/Text'
 import GuiaSacar from '@componentes/estanteria/GuiaSacar'
 import { ModoEstante } from '@componentes/estanteria/tiposLibro'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
-import Hoja from '@componentes/molecules/Hoja'
+import Hoja, { useFocoInicial } from '@componentes/molecules/Hoja'
 import Sala from '@componentes/molecules/Sala'
 import Segmentos from '@componentes/molecules/Segmentos'
 import { ZONA_HORARIA } from '@config'
 import { useAuth } from '@contextos/AuthContext'
 import { useTheme } from '@contextos/ThemeContext'
+import { useAtrasCierra, useEscape } from '@hooks/useCerrarConTeclado'
 import type { Rutas } from '@navegacion/linking'
 import { Escudo } from '@pantallas/auth/LoginScreen'
 import ApuntarLeido from '@pantallas/biblioteca/ApuntarLeido'
@@ -37,6 +38,8 @@ type Props = NativeStackScreenProps<Rutas, 'Biblioteca'>
 type Vista = 'estanteria' | 'catalogo'
 
 const CLAVE_VISTA = '@biblioteca_ah_vista'
+/** El rótulo del panel de la ficha (PC): ahí entra el foco al abrirlo. */
+const ID_PANEL = 'panel-ficha-titulo'
 export const CLAVE_GUIA = '@biblioteca_ah_guia_sacar'
 
 /** "Buenas noches", según la hora de la casa. */
@@ -117,6 +120,7 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
   const [seleccion, setSeleccion] = useState<string | null>(null)
   const [pedido, setPedido] = useState<PedidoCatalogo | null>(null)
   const [guia, setGuia] = useState(false)
+  const [eligiendo, setEligiendo] = useState(false)
   const escritorio = width >= 1100
   const compacta = usaCabeceraCompacta(width, height)
   const horizontal = compacta && esApaisado(height)
@@ -309,11 +313,28 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
     </View>
   )
 
+  /* 0.5.6: en el PC la ficha es un panel lateral. Esc y «Atrás» lo cierran (antes «Atrás» sacaba de la
+     biblioteca), al abrirlo el foco entra en él y al cerrarlo vuelve al libro. La guía y el modo «Elegir»
+     también se cierran con Esc. */
+  const panelAbierto = escritorio && !!seleccion
+  const cerrarPanel = useCallback(() => setSeleccion(null), [])
+  useAtrasCierra(panelAbierto, cerrarPanel)
+  useEscape(panelAbierto, cerrarPanel)
+  useFocoInicial(panelAbierto, ID_PANEL)
+  useEscape(guia && !horizontal && vista === 'estanteria', entendido)
+
   const anchoEstanteria = Math.min(1400, escritorio && seleccion ? width - 440 : width)
 
   const principal =
     vista === 'catalogo' ? (
-      <Catalogo cabecera={cabecera} onAbrir={abrir} version={version} pedido={pedido} />
+      <Catalogo
+        cabecera={cabecera}
+        onAbrir={abrir}
+        version={version}
+        pedido={pedido}
+        onEligiendo={setEligiendo}
+        ancho={escritorio && seleccion ? width - 440 : undefined}
+      />
     ) : (
       <ScrollView contentContainerStyle={styles.scroll}>
         {cabecera}
@@ -369,7 +390,9 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
             ]}
           >
             <View style={styles.panelBarra}>
-              <AppText variant="label">Ficha</AppText>
+              <AppText variant="label" nativeID={ID_PANEL}>
+                Ficha
+              </AppText>
               <View style={styles.flex} />
               <BotonIcono
                 icono="libroAbierto"
@@ -390,7 +413,7 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         ) : null}
       </View>
-      {compacta && !masEnCabecera ? (
+      {compacta && !masEnCabecera && !eligiendo ? (
         <View
           style={[
             styles.flotanteHueco,
