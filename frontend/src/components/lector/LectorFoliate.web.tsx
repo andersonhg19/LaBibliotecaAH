@@ -280,6 +280,12 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
   )
   /** Hasta cuándo foliate está ocupado pasando página (ignora otro next/prev mientras tanto). */
   const foliateLibre = useRef<Promise<unknown>>(Promise.resolve())
+  /** Sube al cortar (salto, cierre, cambio de libro): los pases que quedaban en cola ya no mueven la página. */
+  const generacionPase = useRef(0)
+  const cortarPases = () => {
+    generacionPase.current += 1
+    hojaQueGira.current.cortar()
+  }
   const efectoAhora = (p = propsRef.current.prefs) =>
     efectoDePase({
       preferido: p.pasarPagina,
@@ -467,13 +473,23 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     /* 0.6.3: la página cambia DEBAJO de la hoja, sin el deslizamiento de foliate. La hoja sigue en cuanto
        foliate se recoloca (no espera su pausa de 100 ms); el pase siguiente sí espera a que foliate acabe,
        porque mientras tanto ignora otro next(). */
+    const generacion = generacionPase.current
     void hojaQueGira.current.pasar(
       dir,
       async () => {
-        await foliateLibre.current
+        /* El turno se toma ANTES de esperar: si dos pases esperan a la vez al mismo, foliate ignoraría uno. */
+        const antes = foliateLibre.current
+        let soltar: () => void = () => {}
+        foliateLibre.current = new Promise<void>((res) => (soltar = res))
+        await antes
+        if (generacion !== generacionPase.current || vista.current !== v) {
+          soltar()
+          return
+        }
         const r = v.renderer
         r?.removeAttribute('animated')
         paseHasta.current = Date.now() + 1500
+        gestoHasta.current = Date.now() + 1500
         /* Se espera a ver una página DE VERDAD: al cruzar de capítulo foliate pasa antes por su página de
          relleno (en blanco) mientras carga el siguiente, y al entrar en una sección hace primero una
          recolocación 'navigation' con la maqueta aún a medias (hacia atrás, en el principio del capítulo
@@ -491,7 +507,8 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
           r?.removeEventListener('relocate', recolocado)
           if (efectoAhora() !== 'nada') r?.setAttribute('animated', '')
         })
-        foliateLibre.current = hecho
+        // Si foliate no contestara nunca, la cola no se queda colgada.
+        void Promise.race([hecho, new Promise((res) => setTimeout(res, 3000))]).finally(soltar)
         await Promise.race([visto, hecho])
       },
       async () => {
@@ -881,7 +898,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
 
     return () => {
       vivo = false
-      hojaQueGira.current.cortar()
+      cortarPases()
       quitar.forEach((f) => f())
       try {
         vista.current?.close()
@@ -942,6 +959,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
       const v = vista.current
       if (!v) return
       gestoDelUsuario()
+      cortarPases() // lo que quedaba en cola no se aplica después del salto
       paseHasta.current = 0 // un salto no es pasar página
       if (d.cfi) await v.goTo(d.cfi)
       else if (d.fraseId) await irAFrase(d.fraseId)
@@ -1030,7 +1048,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
   /* Si deja de tocar la hoja (preferencia cambiada en caliente, giro de pantalla a dos columnas…), lo que
      estuviera girando se corta: la página cambia igual, la hoja no se queda a medias. */
   useEffect(() => {
-    if (!conHoja) hojaQueGira.current.cortar()
+    if (!conHoja) cortarPases()
   }, [conHoja])
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: papel.fondo }}>
