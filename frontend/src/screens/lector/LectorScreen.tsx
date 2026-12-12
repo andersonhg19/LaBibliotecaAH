@@ -1350,6 +1350,30 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
           actual={modo}
           onElegir={(m) => cambiar({ modo: m, modoElegido: true })}
         />
+        {/* 0.6.3: leyendo a una página, cómo se pasa (la hoja gira sobre las argollas, desliza o cambia sin más). */}
+        {modo === 'paginado' ? (
+          <>
+            <AppText variant="label">Pasar página</AppText>
+            <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Pasar página">
+              {(
+                [
+                  ['hoja', 'Hoja'],
+                  ['deslizar', 'Deslizar'],
+                  ['nada', 'Sin efecto'],
+                ] as const
+              ).map(([v, n]) => (
+                <Chip
+                  key={v}
+                  rol="radio"
+                  etiqueta={n}
+                  activo={prefs.pasarPagina === v}
+                  onPress={() => cambiar({ pasarPagina: v })}
+                  testID={`pasar-pagina-${v}`}
+                />
+              ))}
+            </View>
+          </>
+        ) : null}
         <AppText variant="label">Papel</AppText>
         <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Papel">
           {(Object.keys(PAPELES) as (keyof typeof PAPELES)[]).map((k) => (

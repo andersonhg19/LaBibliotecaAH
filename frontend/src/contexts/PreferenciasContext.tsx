@@ -23,6 +23,11 @@ export type TemaPapel = 'marfil' | 'pergamino' | 'noche'
  * hojas de papel una debajo de otra) y 'libro' el libro abierto a dos páginas (PC).
  */
 export type ModoLector = 'paginado' | 'continuo' | 'libro'
+/**
+ * 0.6.3: cómo se pasa la página al leer a una página: 'hoja' (la hoja gira sobre las argollas, como
+ * un cuaderno), 'deslizar' (la tira se desliza, lo de siempre) o 'nada' (cambio directo).
+ */
+export type PasoDePagina = 'hoja' | 'deslizar' | 'nada'
 
 export interface Preferencias {
   vozId: string
@@ -36,6 +41,7 @@ export interface Preferencias {
   margen: number
   interlineado: number
   modo: ModoLector
+  pasarPagina: PasoDePagina
   /** Si la persona eligió el modo en este dispositivo; si no, se elige según la ventana (logica de modoLectura). */
   modoElegido?: boolean
   /** Si eligió el papel; si no, el papel sigue al ambiente (Marfil de día, Noche de noche: UX5-14). */
@@ -52,6 +58,7 @@ export const PREFERENCIAS_INICIALES: Preferencias = {
   margen: 6,
   interlineado: 1.55,
   modo: 'paginado',
+  pasarPagina: 'hoja',
 }
 
 const CLAVE = '@biblioteca_ah_preferencias'
@@ -77,6 +84,7 @@ export const leerPreferencias = (json: string | null): Preferencias => {
     if (!['marfil', 'pergamino', 'noche'].includes(r.temaPapel)) r.temaPapel = 'noche'
     if (!['paginado', 'continuo', 'libro'].includes(r.modo)) r.modo = 'paginado'
     r.modoElegido = r.modoElegido === true
+    if (!['hoja', 'deslizar', 'nada'].includes(r.pasarPagina)) r.pasarPagina = 'hoja'
     if (!FUENTES_LECTOR.some((f) => f.clave === r.fuente)) r.fuente = 'literata'
     /* UX5-14: un papel que no sea Noche se eligió a mano; Noche era el de fábrica y se guardaba sin elegirlo. */
     r.papelElegido = r.papelElegido === true || (!!g?.temaPapel && r.temaPapel !== 'noche')

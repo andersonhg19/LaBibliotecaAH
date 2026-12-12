@@ -26,6 +26,7 @@ import {
   maquetarHojas,
   pasoDeCapitulo,
 } from '@componentes/lector/hojas'
+import { crearHojaQueGira, efectoDePase } from '@componentes/lector/paseDeHoja'
 import {
   ControlLector,
   Destino,
@@ -268,6 +269,24 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
   const estrecho = width < ANCHO_ESTRECHO
   const estrechoRef = useRef(estrecho)
   estrechoRef.current = estrecho
+  /* 0.6.3: la hoja que gira sobre las argollas (y su sombra) al pasar página. */
+  const capaHoja = useRef<HTMLDivElement>(null)
+  const sombraHoja = useRef<HTMLDivElement>(null)
+  const hojaQueGira = useRef(
+    crearHojaQueGira(
+      () => capaHoja.current,
+      () => sombraHoja.current,
+    ),
+  )
+  /** Hasta cuándo foliate está ocupado pasando página (ignora otro next/prev mientras tanto). */
+  const foliateLibre = useRef<Promise<unknown>>(Promise.resolve())
+  const efectoAhora = (p = propsRef.current.prefs) =>
+    efectoDePase({
+      preferido: p.pasarPagina,
+      reducirMovimiento: reducirMovimiento(),
+      modo: p.modo,
+      dosColumnas: columnasRef.current,
+    })
 
   const seccionDeCapitulo = (cap: number): number => {
     const v = vista.current
@@ -356,7 +375,8 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     r.setAttribute('margin', `${dos ? LECTOR_PAPEL.margenPC : LECTOR_PAPEL.margenMovil}px`)
     r.setAttribute('max-inline-size', enHojas ? `${g.ancho}px` : dos ? '640px' : '720px')
     r.setAttribute('max-column-count', dos ? '2' : '1')
-    if (reducirMovimiento()) r.removeAttribute('animated')
+    // Sin efecto (o «reducir movimiento»): cambio directo. Con la hoja, el ARRASTRE con el dedo sigue deslizando.
+    if (efectoAhora(p) === 'nada') r.removeAttribute('animated')
     else r.setAttribute('animated', '')
     r.setStyles(cssDelLibro(p, { estrecho: estrechoRef.current, hojas: enHojas ? g : null }))
     if (contenedor.current)
@@ -439,7 +459,36 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     gestoDelUsuario()
     paseHasta.current = Date.now() + 1500
     // Al final (o al principio) del libro foliate rechaza la promesa (QA LV-P4).
-    ;(dir === 1 ? v.next() : v.prev()).catch(() => {})
+    const cambiar = () => (dir === 1 ? v.next() : v.prev()).catch(() => {})
+    if (efectoAhora() !== 'hoja') {
+      void cambiar()
+      return
+    }
+    /* 0.6.3: la página cambia DEBAJO de la hoja, sin el deslizamiento de foliate. La hoja sigue en cuanto
+       foliate se recoloca (no espera su pausa de 100 ms); el pase siguiente sí espera a que foliate acabe,
+       porque mientras tanto ignora otro next(). */
+    void hojaQueGira.current.pasar(dir, async () => {
+      await foliateLibre.current
+      const r = v.renderer
+      r?.removeAttribute('animated')
+      paseHasta.current = Date.now() + 1500
+      /* Se espera a ver una página DE VERDAD: al cruzar de capítulo foliate pasa antes por su página de
+         relleno (en blanco) mientras carga el siguiente; la hoja no se retira sobre esa página vacía. */
+      let recolocado: () => void = () => {}
+      const visto = new Promise<void>((res) => {
+        recolocado = () => {
+          const rr = r as Renderer & { page?: number; pages?: number }
+          if (rr.page == null || rr.pages == null || (rr.page > 0 && rr.page < rr.pages - 1)) res()
+        }
+      })
+      r?.addEventListener('relocate', recolocado)
+      const hecho = cambiar().finally(() => {
+        r?.removeEventListener('relocate', recolocado)
+        if (efectoAhora() !== 'nada') r?.setAttribute('animated', '')
+      })
+      foliateLibre.current = hecho
+      await Promise.race([visto, hecho])
+    })
   }
 
   /** ¿Hay texto elegido en alguna sección cargada? (antes de que el menú llegue a la pantalla). */
@@ -820,6 +869,7 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
 
     return () => {
       vivo = false
+      hojaQueGira.current.cortar()
       quitar.forEach((f) => f())
       try {
         vista.current?.close()
@@ -958,6 +1008,13 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
 
   const papel = PAPELES[props.prefs.temaPapel]
   const noche = props.prefs.temaPapel === 'noche'
+  const conHoja =
+    efectoDePase({
+      preferido: props.prefs.pasarPagina,
+      reducirMovimiento: reducirMovimiento(),
+      modo: props.prefs.modo,
+      dosColumnas,
+    }) === 'hoja'
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: papel.fondo }}>
       <div
@@ -997,6 +1054,66 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
               : 'linear-gradient(to right, transparent 0%, rgba(74,46,28,0.07) 38%, rgba(74,46,28,0.20) 49%, rgba(255,255,255,0.35) 50.5%, rgba(74,46,28,0.10) 56%, transparent 100%)',
           }}
         />
+      ) : null}
+      {/* 0.6.3: la hoja que gira sobre las argollas al pasar página (papel y sombra, sin copia del texto). */}
+      {conHoja ? (
+        <>
+          <div
+            aria-hidden
+            style={{
+              position: 'absolute',
+              inset: 0,
+              pointerEvents: 'none',
+              perspective: 1800,
+              perspectiveOrigin: '0% 50%',
+            }}
+          >
+            <div
+              ref={capaHoja}
+              data-testid="hoja-que-gira"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                visibility: 'hidden',
+                transformOrigin: '0% 50%',
+                backfaceVisibility: 'hidden',
+                background: noche
+                  ? `linear-gradient(to right, rgba(0,0,0,0.25) 0%, ${papel.fondo} 7%, ${papel.fondo} 92%, rgba(0,0,0,0.18) 100%)`
+                  : `linear-gradient(to right, rgba(74,46,28,0.10) 0%, ${papel.fondo} 7%, ${papel.fondo} 92%, rgba(74,46,28,0.08) 100%)`,
+                boxShadow: noche ? '6px 0 18px rgba(0,0,0,0.45)' : '6px 0 18px rgba(74,46,28,0.18)',
+              }}
+            >
+              <div
+                ref={sombraHoja}
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  opacity: 0,
+                  background: 'linear-gradient(to right, rgba(0,0,0,0.05) 0%, rgba(0,0,0,0.35) 100%)',
+                }}
+              />
+            </div>
+          </div>
+          {/* Las argollas: una tira fija y discreta en el borde izquierdo (es la página de la derecha). */}
+          <div
+            aria-hidden
+            data-testid="argollas"
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              left: 0,
+              width: 12,
+              pointerEvents: 'none',
+              opacity: noche ? 0.4 : 0.32,
+              backgroundImage: `radial-gradient(circle at 3px 50%, ${papel.tinta} 0 2px, transparent 2.5px), linear-gradient(to right, transparent 5px, ${papel.tinta} 5px 6px, transparent 6px)`,
+              backgroundSize: '12px 26px, 12px 26px',
+              backgroundRepeat: 'repeat-y',
+              maskImage:
+                'linear-gradient(to bottom, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%)',
+            }}
+          />
+        </>
       ) : null}
     </div>
   )

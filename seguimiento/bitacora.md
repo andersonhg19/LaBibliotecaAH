@@ -862,3 +862,24 @@ copiar todas).
 | La hoja volvía arriba de golpe al cerrarla arrastrando | Termina de bajar y se cierra al acabar; al reabrir empieza en su sitio |
 | «Escuchar desde aquí» en libros sin voz | Exige `tieneVoz` |
 | `Cannot destructure property 'style' of 'el'` al abrir `/leer/…?frase=` (ya en 0.5.6) | Carrera de foliate: `render`/`relocate` llegan mientras el iframe de la sección aún navega (body null). Parches `BAH 0.6.1` en `View.render` y `#afterScroll` (ver `public/foliate/VERSION.txt`). La mejora de ir directo a la sección sin `init` + `irAFrase` queda anotada, no hecha |
+
+## 2026-12-12 — 0.6.3: pasar página como un cuaderno argollado (rama `feat/063-hoja`)
+
+Pedido del dueño: al leer, pasar páginas «como en un libro, a una página, como si siempre leyera la de la derecha, como
+un cuaderno argollado». Opción 1 del análisis (hoja de papel que gira sobre las argollas; sin copiar el texto, sin
+librerías, sin tocar el paginador de foliate).
+
+| Qué | Cómo |
+| --- | --- |
+| La hoja | Una capa del color del papel encima del libro gira con `rotateY` desde el borde izquierdo (perspectiva, `backface-visibility: hidden`, sombra solo por opacidad), ~320 ms. Delante: cubre la página que se deja, la página cambia DEBAJO sin el deslizamiento de foliate y la hoja se va girando y revela la nueva. Atrás: vuelve desde la izquierda, cubre, cambia y se desvanece |
+| Argollas | Tira fija y discreta en el borde izquierdo mientras la hoja está activa |
+| Nunca bloquea | Un pase nuevo corta el giro en curso (su página cambia ya) y se encadena: 5 toques seguidos = 5 páginas; la hoja no se queda pegada (tope de espera 1,2 s si foliate no responde). Los cambios de foliate van en fila porque foliate ignora un `next()` mientras pasa |
+| Cruzar de capítulo | La hoja espera a una página de verdad (foliate pasa antes por su página de relleno, en blanco) |
+| Ajuste | «Pasar página: Hoja · Deslizar · Sin efecto» en «Leer a tu manera» (solo a una página), guardado como las demás preferencias. Por defecto, Hoja |
+| Se apaga solo | Con «reducir movimiento» (nada), en Hojas y a dos columnas (desliza como siempre) y cuando la que pasa la página es la VOZ (no pasa por aquí) |
+| Lo que no cambia | El arrastre con el dedo sigue deslizando (seguirlo con la hoja exigiría tocar el paginador; fase 2 si se quiere). El motivo `page` de foliate llega igual: pasar a los anexos sigue marcando leído. La selección (0.5.6) y el sonido de página (uno por pase) siguen igual |
+
+Pruebas: `paseDeHoja.test.ts` (cuándo gira, la preferencia, cambio una sola vez a mitad del giro, atrás, ráfaga de 5,
+corte y encadenado, foliate que no responde, sin capa). Demo en Chromium (390, 768, 1366; claro y oscuro): giro medido
+~330–350 ms, ráfaga 0→5 en 390 y 1366, sin hoja con «reducir movimiento» ni con la voz pasando páginas, selección con
+menú intacta.
