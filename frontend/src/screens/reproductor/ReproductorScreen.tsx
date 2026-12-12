@@ -14,6 +14,7 @@ import Encabezado, { BotonIcono } from '@componentes/molecules/Encabezado'
 import EstadoError from '@componentes/molecules/EstadoError'
 import Sala from '@componentes/molecules/Sala'
 import { BotonLaton, OndaVoz } from '@componentes/reproductor/ControlesVoz'
+import { TEXTOS_GUARDAR_FRASE, useGuardarFrase } from '@componentes/reproductor/GuardarFrase'
 import HojaCapitulos, { textoPosicion } from '@componentes/reproductor/HojaCapitulos'
 import { HojaTemporizador, HojaVelocidad, HojaVoz } from '@componentes/reproductor/HojasDeVoz'
 import ModoCine, { TEXTOS_CINE } from '@componentes/reproductor/ModoCine'
@@ -131,6 +132,9 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
   /* El color de la tapa tiñe la luz detrás de la portada (magia de la UI). */
   const color = useColorPortada(libro)
 
+  /* 0.6.2: «Guardar frase» (lo que se acaba de oír) sin pausar; luego «Nota · Deshacer». */
+  const frase = useGuardarFrase(id, libro?.archivoId ?? null)
+
   /* Terminar el libro escuchándolo también se celebra (una vez por libro y dispositivo), cuando la página se vea. */
   const terminado = !!libro && v.libro?.ejemplarId === id && v.finDelLibro
   useEffect(() => {
@@ -185,6 +189,8 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
   const enError = esteLibro && v.fase === 'error'
   const quedaLibro = esteLibro ? restanteLibro(libro.capitulos, v.capitulo, v.posicion, v.duracion, v.velocidad) : null
   const conAudio = esteLibro && v.duracion > 0
+  /* Solo si el capítulo que suena tiene texto alineado (sus tiempos dan una frase). */
+  const puedeGuardarFrase = esteLibro && !!libro.archivoId && !!v.fraseId
   const restante = faltaTemporizador(v.temporizador, ahora)
   /* F6: lo preparado de verdad (lo que ha bajado la cinta, o lo que va de la espera estimada del taller). */
   const progreso = !esteLibro
@@ -304,6 +310,7 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
       {esteLibro ? (
         <View style={styles.sobreBarra} pointerEvents="box-none">
           {errorSobreBarra ? avisoVista(true) : null}
+          {frase.aviso}
           <TarjetaCapitulo v={v} capitulos={libro.capitulos} onVolverAEmpezar={() => motor.volverAEmpezar()} />
         </View>
       ) : null}
@@ -426,6 +433,18 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
                     testID="boton-ver-texto"
                   />
                 ) : null}
+                {puedeGuardarFrase ? (
+                  <Pastilla
+                    icono="bookmark"
+                    texto={TEXTOS_GUARDAR_FRASE.boton}
+                    etiqueta={TEXTOS_GUARDAR_FRASE.etiqueta}
+                    onPress={() => {
+                      vibrar('toque')
+                      void frase.guardar()
+                    }}
+                    testID="boton-guardar-frase"
+                  />
+                ) : null}
               </View>
             ) : null}
             {esteLibro && v.fase !== 'reproduciendo' ? <SelloGuardado guardado={v.guardado} /> : null}
@@ -521,6 +540,7 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
         titulo={tituloCap}
         fraseId={esteLibro ? v.fraseId : null}
         onTocarFrase={tocarFrase}
+        ejemplarId={esteLibro ? id : null}
         pie={
           <>
             <BotonIcono icono="fraseAnterior" etiqueta="Frase anterior" onPress={siEste(() => motor.fraseAnterior())} />
@@ -564,8 +584,10 @@ const ReproductorScreen: React.FC<Props> = ({ route, navigation }) => {
           onFraseSiguiente={() => motor.fraseSiguiente()}
           suscribirFrase={motor.suscribirFrase}
           nivel={nivel}
+          ejemplarId={id}
         />
       ) : null}
+      {frase.hojaNota}
     </Sala>
   )
 }

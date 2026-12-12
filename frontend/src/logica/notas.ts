@@ -52,5 +52,21 @@ export function citaParaCompartir(a: AnotacionDTO, libro: EjemplarDTO): string {
   return a.nota ? `${cita}\n\nMi nota: ${a.nota.trim()}` : cita
 }
 
+/**
+ * 0.6.2 «Copiar todas» (pestaña Notas de la ficha): las citas y notas del libro en orden de lectura, con el título y
+ * el autor una sola vez arriba. Los marcadores sin texto no aportan nada al copiarlas: se omiten.
+ */
+export function cuadernoDelLibro(lista: readonly AnotacionDTO[], libro: EjemplarDTO): string {
+  const autor = libro.autores?.length ? ` — ${libro.autores.join(', ')}` : ''
+  const entradas = lista
+    .filter((a) => a.textoCitado?.trim() || a.nota?.trim())
+    .map((a) => {
+      const cita = a.textoCitado?.trim() ? `«${a.textoCitado.trim()}»` : ''
+      const nota = a.nota?.trim() ? `Mi nota: ${a.nota.trim()}` : ''
+      return [cita, nota].filter(Boolean).join('\n')
+    })
+  return [`${libro.titulo}${autor}`, ...entradas].join('\n\n')
+}
+
 /** Cuántas notas hay en total en unos grupos. */
 export const totalNotas = (grupos: GrupoNotas[]) => grupos.reduce((n, g) => n + g.notas.length, 0)

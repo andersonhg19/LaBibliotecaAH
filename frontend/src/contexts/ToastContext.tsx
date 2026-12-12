@@ -51,3 +51,9 @@ export const useToast = (): ToastContextType => {
   }
   return context
 }
+
+/** 0.6.2: como useToast, pero sin proveedor no falla (avisa por consola): para piezas que se montan en todas partes. */
+export const useToastOpcional = (): Pick<ToastContextType, 'showToast'> => {
+  const context = useContext(ToastContext)
+  return context ?? { showToast: (_tipo, titulo, mensaje) => console.warn('[aviso]', titulo, mensaje ?? '') }
+}

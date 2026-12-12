@@ -18,13 +18,16 @@ import Icono from '@componentes/atoms/Icono'
 import { SALA_ESCUCHA } from '@componentes/lector/disenoLector'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
 import { Velo, useFocoInicial } from '@componentes/molecules/Hoja'
+import { TEXTOS_GUARDAR_FRASE, useGuardarFrase } from '@componentes/reproductor/GuardarFrase'
 import { type FraseDeTexto, enParrafos, useFrasesCapitulo } from '@componentes/reproductor/useFrasesCapitulo'
 import { useTheme } from '@contextos/ThemeContext'
 import { motor } from '@contextos/VozContext'
 import { fontSize, fuentes } from '@tema'
 import { hoja as materialHoja } from '@tema/materiales'
 import { reducirMovimiento, web } from '@tema/web'
+import { vibrar } from '@utils/haptico'
 import { ponerMarca, rectDePalabra } from '@utils/marcaPalabra'
+import { type PulsacionLarga, crearPulsacionLarga } from '@utils/pulsacionLarga'
 
 /*
  * «VER TEXTO» MIENTRAS SE ESCUCHA (como los lectores en voz alta).
@@ -48,6 +51,8 @@ import { ponerMarca, rectDePalabra } from '@utils/marcaPalabra'
 
 export const TEXTOS_VER_TEXTO = {
   ayuda: 'Toca una frase para escucharla desde ahí.',
+  /** 0.6.2: con el libro sonando, mantenerla pulsada la guarda. */
+  ayudaGuardar: 'Toca una frase para escucharla desde ahí; mantenla pulsada para guardarla.',
   volver: 'Volver a la frase actual',
   vacio: 'Este capítulo no tiene texto para leer en voz alta.',
 }
@@ -70,6 +75,8 @@ interface Props {
   onTocarFrase: (fraseId: string) => void
   /** Controles de sonido fijos abajo (pausar, saltar): el panel no los tapa en el teléfono. */
   pie?: React.ReactNode
+  /** 0.6.2: el libro que SUENA (si no suena, null): se pueden guardar sus frases (mantener pulsada, o el botón). */
+  ejemplarId?: string | null
   testID?: string
 }
 
@@ -86,6 +93,7 @@ const Parrafo = React.memo(function Parrafo({
   onTocar,
   onY,
   grande = false,
+  pulsa = null,
 }: {
   frases: FraseDeTexto[]
   titulo: boolean
@@ -97,6 +105,8 @@ const Parrafo = React.memo(function Parrafo({
   onY: (indice: number, y: number) => void
   /** Tablet y PC: la letra un punto más grande. */
   grande?: boolean
+  /** 0.6.2: mantener pulsada una frase la guarda (null: no se puede). */
+  pulsa?: PulsacionLarga | null
 }) {
   return (
     <View onLayout={(e: LayoutChangeEvent) => onY(indice, e.nativeEvent.layout.y)}>
@@ -110,12 +120,29 @@ const Parrafo = React.memo(function Parrafo({
               key={f.id}
               nativeID={idDom(f.id)}
               testID={`panel-frase-${f.id}`}
-              onPress={() => onTocar(f.id)}
-              accessibilityHint="Escuchar desde esta frase"
+              onPress={() => {
+                if (!pulsa?.consumirClic()) onTocar(f.id)
+              }}
+              {...(pulsa
+                ? {
+                    onPointerDown: (e: React.PointerEvent) => pulsa.inicio(f.id, e.clientX, e.clientY),
+                    onPointerMove: (e: React.PointerEvent) => pulsa.mover(e.clientX, e.clientY),
+                    onPointerUp: pulsa.fin,
+                    onPointerCancel: pulsa.fin,
+                    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+                  }
+                : null)}
+              accessibilityHint={
+                pulsa ? 'Escuchar desde esta frase; mantener pulsada para guardarla' : 'Escuchar desde esta frase'
+              }
               aria-current={suena ? 'true' : undefined}
               style={[
                 suena ? [styles.actual, { backgroundColor: colorResalte }] : null,
-                web({ cursor: 'pointer', transition: 'background-color 200ms ease' }),
+                web({
+                  cursor: 'pointer',
+                  transition: 'background-color 200ms ease',
+                  ...(pulsa ? { WebkitTouchCallout: 'none', userSelect: 'none' } : null),
+                }),
               ]}
             >
               {f.texto}
@@ -137,6 +164,7 @@ const PanelTexto: React.FC<Props> = ({
   fraseId,
   onTocarFrase,
   pie,
+  ejemplarId = null,
   testID,
 }) => {
   const { colors, isDark } = useTheme()
@@ -149,6 +177,21 @@ const PanelTexto: React.FC<Props> = ({
     parrafos.forEach((p, i) => p.frases.forEach((f) => m.set(f.id, i)))
     return m
   }, [parrafos])
+
+  /* 0.6.2: guardar frases del libro que suena (mantener pulsada una, o el botón del pie para la que se oye). */
+  const frase = useGuardarFrase(ejemplarId, archivoId)
+  const guardarRef = useRef(frase.guardar)
+  guardarRef.current = frase.guardar
+  const pulsa = useMemo(
+    () =>
+      ejemplarId
+        ? crearPulsacionLarga((id) => {
+            vibrar('toque')
+            void guardarRef.current(id)
+          })
+        : null,
+    [ejemplarId],
+  )
 
   const scroll = useRef<ScrollView>(null)
   const marca = useRef<View>(null)
@@ -301,7 +344,9 @@ const PanelTexto: React.FC<Props> = ({
               >
                 {titulo}
               </Text>
-              <Text style={[styles.ayuda, { color: colors.textMuted }]}>{TEXTOS_VER_TEXTO.ayuda}</Text>
+              <Text style={[styles.ayuda, { color: colors.textMuted }]}>
+                {pulsa ? TEXTOS_VER_TEXTO.ayudaGuardar : TEXTOS_VER_TEXTO.ayuda}
+              </Text>
             </View>
             <BotonIcono icono="close" etiqueta="Cerrar el texto" onPress={onCerrar} testID="cerrar-texto" />
           </View>
@@ -356,6 +401,7 @@ const PanelTexto: React.FC<Props> = ({
                   onTocar={tocar}
                   onY={onY}
                   grande={escritorio}
+                  pulsa={pulsa}
                 />
               ))}
             </ScrollView>
@@ -381,6 +427,7 @@ const PanelTexto: React.FC<Props> = ({
               </Pressable>
             </View>
           ) : null}
+          {frase.aviso ? <View style={styles.avisoFrase}>{frase.aviso}</View> : null}
           {pie ? (
             <View
               style={[
@@ -391,8 +438,20 @@ const PanelTexto: React.FC<Props> = ({
               testID="panel-texto-controles"
             >
               {pie}
+              {pulsa && fraseId ? (
+                <BotonIcono
+                  icono="bookmark"
+                  etiqueta={TEXTOS_GUARDAR_FRASE.etiqueta}
+                  onPress={() => {
+                    vibrar('toque')
+                    void frase.guardar()
+                  }}
+                  testID="panel-guardar-frase"
+                />
+              ) : null}
             </View>
           ) : null}
+          {frase.hojaNota}
         </View>
       </View>
     </Modal>
@@ -435,6 +494,7 @@ const styles = StyleSheet.create({
   /* La marca de la palabra: encima del texto, translúcida, y sin recibir toques. */
   marca: { position: 'absolute', left: 0, top: 0, width: 0, height: 0, borderRadius: 5, zIndex: 2, opacity: 0 },
   volverCaja: { position: 'absolute', left: 0, right: 0, bottom: 20, alignItems: 'center' },
+  avisoFrase: { paddingHorizontal: 12, paddingBottom: 6 },
   pie: {
     flexDirection: 'row',
     alignItems: 'center',

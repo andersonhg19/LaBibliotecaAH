@@ -75,6 +75,7 @@ export function escucharLibro(
           ? new URL(urlPortada(libro.archivoId), globalThis.location?.href ?? 'http://localhost/').href
           : null,
       capitulos: libro.capitulos,
+      archivoId: libro.archivoId,
     },
     {
       capitulo,

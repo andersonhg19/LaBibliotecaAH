@@ -37,6 +37,7 @@ import { SOMBRA, placaActiva } from '@tema/materiales'
 import { web } from '@tema/web'
 import type { AnotacionDTO, EjemplarDTO, TipoAnotacion } from '@tipos'
 import { estadoElegible } from '@utils/aria'
+import { compartirCita } from '@utils/compartirCita'
 import { confirmarAccion } from '@utils/confirmar'
 import { MENSAJES, mensajeDelServidor } from '@utils/mensajes'
 
@@ -49,24 +50,6 @@ const TIPOS: { clave: TipoAnotacion | null; nombre: string }[] = [
   { clave: 'NOTA', nombre: 'Notas' },
   { clave: 'MARCADOR', nombre: 'Marcadores' },
 ]
-
-/** Copiar (o compartir, en el teléfono) una cita. Devuelve si se pudo. */
-async function compartirCita(texto: string): Promise<'compartida' | 'copiada' | false> {
-  try {
-    const nav = typeof navigator !== 'undefined' ? navigator : null
-    if (nav?.share && /Mobi|Android|iPhone/i.test(nav.userAgent)) {
-      await nav.share({ text: texto })
-      return 'compartida'
-    }
-    if (nav?.clipboard?.writeText) {
-      await nav.clipboard.writeText(texto)
-      return 'copiada'
-    }
-  } catch (e) {
-    console.warn('[notas] no se pudo compartir la cita', e)
-  }
-  return false
-}
 
 /*
  * MIS NOTAS, el cuaderno de la casa. Cada libro es un CUADERNO DE CUERO con su

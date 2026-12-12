@@ -43,6 +43,7 @@ import {
   sinEmpezar,
 } from '@logica/formato'
 import { alEntrarEnLeyendo, capituloDeProgreso, esSoloRegistro, sincronizarLeyendo, tieneVoz } from '@logica/leyendo'
+import { cuadernoDelLibro } from '@logica/notas'
 import { progresoAlPrincipio } from '@logica/progreso'
 import { capituloParaReleer, fraseParaReleer, textoFechasFicha } from '@logica/rangoLecturas'
 import { selloDeLeido } from '@logica/sello'
@@ -71,6 +72,7 @@ import type {
   GuardarEjemplarDTO,
 } from '@tipos'
 import { estadoElegible } from '@utils/aria'
+import { compartirCita } from '@utils/compartirCita'
 import { celebrarFin } from '@utils/confeti'
 import { confirmarAccion } from '@utils/confirmar'
 import { escucharLibro } from '@utils/escuchar'
@@ -653,7 +655,8 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
       ) : null}
       {vistaPestana === 'notas' ? (
         <NotasDelLibro
-          ejemplarId={libro.id}
+          libro={libro}
+          onEscuchar={legible ? (fraseId) => escuchar(fraseId) : undefined}
           onIr={(a) =>
             navigation.navigate('Leer', {
               id: libro.id,
@@ -766,8 +769,16 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   )
 }
 
-/** Notas y resaltados del libro, en orden de lectura. */
-const NotasDelLibro: React.FC<{ ejemplarId: string; onIr: (a: AnotacionDTO) => void }> = ({ ejemplarId, onIr }) => {
+/**
+ * Notas y resaltados del libro, en orden de lectura. 0.6.2: cada cita con «Escuchar desde aquí» (si tiene su frase)
+ * y, arriba, «Copiar todas» (el cuaderno del libro, listo para pegar).
+ */
+const NotasDelLibro: React.FC<{
+  libro: EjemplarDTO
+  onIr: (a: AnotacionDTO) => void
+  onEscuchar?: (fraseId: string) => void
+}> = ({ libro, onIr, onEscuchar }) => {
+  const ejemplarId = libro.id
   const { colors } = useTheme()
   const { showToast } = useToast()
   const [lista, setLista] = useState<AnotacionDTO[]>([])
@@ -782,9 +793,28 @@ const NotasDelLibro: React.FC<{ ejemplarId: string; onIr: (a: AnotacionDTO) => v
   if (cargando) return <Esqueleto variante="lista" />
   if (error) return <EstadoError mensaje={error} onReintentar={cargar} />
   if (!lista.length)
-    return <AppText variant="caption">Aún no hay notas. Selecciona texto en el lector para resaltar o anotar.</AppText>
+    return (
+      <AppText variant="caption">
+        Aún no hay notas. Selecciona texto en el lector, o guarda una frase mientras escuchas.
+      </AppText>
+    )
+  const copiarTodas = async () => {
+    const r = await compartirCita(cuadernoDelLibro(lista, libro))
+    if (r === 'copiada') showToast('success', 'Notas copiadas')
+    else if (!r) showToast('error', 'No se pudieron copiar las notas')
+  }
   return (
     <View style={styles.lista}>
+      <Button
+        title="Copiar todas"
+        icono="copiar"
+        size="small"
+        variant="ghost"
+        onPress={copiarTodas}
+        accessibilityLabel={`Copiar todas las notas de «${libro.titulo}»`}
+        style={styles.copiarTodas}
+        testID="copiar-todas-notas"
+      />
       {lista.map((a) => (
         <View
           key={a.id}
@@ -792,6 +822,7 @@ const NotasDelLibro: React.FC<{ ejemplarId: string; onIr: (a: AnotacionDTO) => v
         >
           <Pressable
             onPress={() => onIr(a)}
+            testID={`ir-nota-${a.id}`}
             accessibilityRole="button"
             accessibilityLabel={`${nombreTipo(a)} en ${nombreColor(a.color)}: ${a.textoCitado ?? ''}. Ir al texto`}
             style={styles.tocable}
@@ -802,6 +833,14 @@ const NotasDelLibro: React.FC<{ ejemplarId: string; onIr: (a: AnotacionDTO) => v
             {a.textoCitado ? <Text style={[styles.cita, { color: colors.text }]}>«{a.textoCitado}»</Text> : null}
             {a.nota ? <Text style={[styles.notaTexto, { color: colors.primary }]}>✎ {a.nota}</Text> : null}
           </Pressable>
+          {onEscuchar && a.fraseInicio ? (
+            <BotonIcono
+              icono="auriculares"
+              etiqueta="Escuchar desde aquí"
+              onPress={() => onEscuchar(a.fraseInicio as string)}
+              testID={`escuchar-nota-${a.id}`}
+            />
+          ) : null}
           <BotonIcono
             icono="trash"
             etiqueta="Borrar esta nota"
@@ -1135,6 +1174,7 @@ const styles = StyleSheet.create({
   capTitulo: { flex: 1, fontFamily: fuentes.titulo, fontSize: fontSize.md, fontVariant: ['lining-nums'] },
   capMin: { fontFamily: fuentes.ui, fontSize: fontSize.xs },
   lista: { gap: 10 },
+  copiarTodas: { alignSelf: 'flex-end' },
   nota: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderRadius: 6, padding: 10, gap: 6 },
   notaTipo: { fontFamily: fuentes.ui, fontSize: fontSize.xs },
   cita: { fontFamily: fuentes.lectura, fontSize: fontSize.sm, lineHeight: 22, marginTop: 4 },

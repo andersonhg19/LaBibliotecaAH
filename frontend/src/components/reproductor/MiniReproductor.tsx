@@ -6,6 +6,7 @@ import Icono from '@componentes/atoms/Icono'
 import { ALTO_MINI, SALA_ESCUCHA } from '@componentes/lector/disenoLector'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
 import { OndaVoz } from '@componentes/reproductor/ControlesVoz'
+import { TEXTOS_GUARDAR_FRASE, useGuardarFrase } from '@componentes/reproductor/GuardarFrase'
 import { avisoDeVoz } from '@componentes/reproductor/estadoVoz'
 import { useAhora } from '@componentes/reproductor/useAhora'
 import { useTheme } from '@contextos/ThemeContext'
@@ -27,6 +28,8 @@ const MiniReproductor: React.FC<{ onAbrir: (ejemplarId: string) => void }> = ({ 
   const { width } = useWindowDimensions()
   const esperando = v.fase === 'preparando' || !!v.vozPendiente
   const ahora = useAhora(esperando)
+  /* 0.6.2: «Guardar frase» también desde aquí (la voz sigue sonando mientras recorres la biblioteca). */
+  const frase = useGuardarFrase(v.libro?.ejemplarId ?? null, v.libro?.archivoId ?? null)
   if (!v.libro || v.fase === 'inactivo') return null
   const cap = v.libro.capitulos.find((c) => c.indice === v.capitulo)
   const sonando = v.fase === 'reproduciendo'
@@ -37,6 +40,9 @@ const MiniReproductor: React.FC<{ onAbrir: (ejemplarId: string) => void }> = ({ 
   const aviso = avisoDeVoz(v, ahora)
   const subtitulo = aviso?.texto ?? (cap ? cap.titulo : `Capítulo ${v.capitulo + 1}`)
   const etiquetaPlay = sonando ? 'Pausar' : enError ? 'Reintentar' : 'Reproducir'
+  const puedeGuardar = !!v.libro.archivoId && !!v.fraseId
+  /* En un teléfono estrecho no cabe todo: con «Guardar frase», el ⏩ cede su sitio (⏪ es el que más se usa). */
+  const conAdelante = !puedeGuardar || width >= 360
   return (
     <View
       testID="mini-reproductor"
@@ -58,6 +64,12 @@ const MiniReproductor: React.FC<{ onAbrir: (ejemplarId: string) => void }> = ({ 
       accessibilityRole="toolbar"
       accessibilityLabel="Reproductor"
     >
+      {frase.aviso ? (
+        <View style={styles.aviso} pointerEvents="box-none">
+          {frase.aviso}
+        </View>
+      ) : null}
+      {frase.hojaNota}
       {/* El hilo de latón: lo que va del capítulo. */}
       <View style={[styles.avance, { backgroundColor: 'rgba(201,162,39,0.18)' }]}>
         <View
@@ -125,7 +137,17 @@ const MiniReproductor: React.FC<{ onAbrir: (ejemplarId: string) => void }> = ({ 
             />
           )}
         </Pressable>
-        <BotonIcono icono="adelante15" etiqueta="Adelantar 15 segundos" onPress={motor.adelante15} />
+        {conAdelante ? (
+          <BotonIcono icono="adelante15" etiqueta="Adelantar 15 segundos" onPress={motor.adelante15} />
+        ) : null}
+        {puedeGuardar ? (
+          <BotonIcono
+            icono="bookmark"
+            etiqueta={TEXTOS_GUARDAR_FRASE.etiqueta}
+            onPress={() => void frase.guardar()}
+            testID="mini-guardar-frase"
+          />
+        ) : null}
         <BotonIcono
           icono="close"
           etiqueta="Cerrar el reproductor (deja de sonar)"
@@ -139,6 +161,7 @@ const MiniReproductor: React.FC<{ onAbrir: (ejemplarId: string) => void }> = ({ 
 
 const styles = StyleSheet.create({
   barra: { borderTopWidth: 1, minHeight: ALTO_MINI },
+  aviso: { position: 'absolute', left: 12, right: 12, bottom: '100%', marginBottom: 8 },
   avance: { height: 3 },
   hilo: { height: '100%' },
   fila: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, gap: 2 },
