@@ -149,7 +149,7 @@ const EstadisticasScreen: React.FC = () => {
     if (estado.tipo !== 'listo' || pedidos.current.has(rango.clave)) return
     pedidos.current.add(rango.clave)
     setTiempos((t) => ({ ...t, [rango.clave]: 'cargando' }))
-    pedirTiempo(rango)
+    void pedirTiempo(rango)
       .catch(() => null)
       .then((t) => setTiempos((ts) => ({ ...ts, [rango.clave]: t })))
   }, [estado.tipo, rango])
