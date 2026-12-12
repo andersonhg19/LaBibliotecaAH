@@ -134,7 +134,7 @@ describe('V-NUEVO-6 · antes de empezar se ve el capítulo que va a sonar', () =
     ;(librosService.detalle as jest.Mock).mockResolvedValue(ok({ ...LIBRO, capitulos: CAPS, progreso: null }))
     const r = render(pantalla(), { wrapper: Envoltura })
     await waitFor(() => expect(r.getByTestId('barra-controles')).toBeTruthy())
-    fireEvent.press(r.getByText('Escuchar este libro'))
+    fireEvent.press(r.getByTestId('boton-play'))
     expect(mockMotor.abrir).toHaveBeenCalledWith(
       expect.objectContaining({ ejemplarId: 'ej-guardian' }),
       expect.objectContaining({ capitulo: 1, posicion: 0, fraseId: null }),

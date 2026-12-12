@@ -37,10 +37,12 @@ interface Hecho {
  * durante unos segundos. Se usa el `save` de siempre; luego se refresca la
  * lista y se sincronizan las copias sin conexión (la del quitado se borra).
  *
+ * 0.6.0: en el atril, tocar el libro lo retoma; la ficha queda aquí («Ver la ficha», si se pasa `onVerFicha`).
+ *
  * Devuelve: `abrir(libro)` para el botón, `hoja` (el diálogo) y `aviso` (la
  * tira con «Deshacer», que cada pantalla pinta donde se vea).
  */
-export function useQuitarDeLeyendo(onCambio: () => void) {
+export function useQuitarDeLeyendo(onCambio: () => void, onVerFicha?: (l: EjemplarDTO) => void) {
   const { colors } = useTheme()
   const { prefs } = usePreferencias()
   const { showToast } = useToast()
@@ -127,6 +129,19 @@ export function useQuitarDeLeyendo(onCambio: () => void) {
           <Text style={[styles.libro, { color: colors.text }]} numberOfLines={2}>
             «{libro.titulo}»
           </Text>
+          {onVerFicha ? (
+            <Button
+              title="Ver la ficha"
+              icono="book"
+              size="small"
+              variant="secondary"
+              onPress={() => {
+                setLibro(null)
+                onVerFicha(libro)
+              }}
+              testID="quitar-ver-ficha"
+            />
+          ) : null}
           <AppText variant="caption">{MENSAJES.quitarDeLeyendoAviso}</AppText>
           <View style={styles.opciones}>
             {OPCIONES_QUITAR.map((o) => (

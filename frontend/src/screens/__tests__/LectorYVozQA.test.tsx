@@ -315,7 +315,8 @@ describe('UX-11 y QA LV-02 en el reproductor', () => {
     const r = abrir()
     await waitFor(() => expect(r.getByTestId('aviso-voz')).toBeTruthy())
     expect(r.getByText(/Preparando la voz de Álvaro… \(≈ 25 s\)/)).toBeTruthy()
-    expect(r.getByTestId('tiempo-restante').props.children).toBe('—:—')
+    // 0.6.0: sin audio no se pintan tiempos (ni «—:—», que parecía un fallo).
+    expect(r.queryByTestId('tiempo-restante')).toBeNull()
     expect(r.queryByText(/-0:00/)).toBeNull()
   })
 

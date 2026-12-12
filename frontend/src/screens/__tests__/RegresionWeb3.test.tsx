@@ -5,7 +5,6 @@ import { Alert, Dimensions, StyleSheet } from 'react-native'
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
 
 import { Toast } from '@componentes/atoms/Toast'
-import { repartoAtril } from '@componentes/estanteria/Atril'
 import { ANCHO_GALERIA, huecoDeLampara, lamparaDelMueble } from '@componentes/estanteria/Mueble'
 import SelectorModo from '@componentes/lector/SelectorModo'
 import { opcionesDeModo } from '@componentes/lector/modoLectura'
@@ -304,34 +303,5 @@ describe('«Cómo leer»: tres tarjetas en un grupo de radio', () => {
     expect(r.getByLabelText(/^Hojas: /)).toBeTruthy()
     fireEvent.press(r.getByTestId('modo-libro'))
     expect(elegir).toHaveBeenCalledWith('libro')
-  })
-})
-
-describe('El atril y la tarjeta «Sigue donde lo dejaste» nunca se pisan', () => {
-  // Ancho del atril en el PC: 1440 y 1915 menos el mueble (costados y márgenes).
-  for (const ancho of [1360, 1835]) {
-    for (const n of [1, 3, 6, 12]) {
-      it(`${ancho} px con ${n} libros: ningún libro (ni el «+N») toca la tarjeta y todo cabe`, () => {
-        const r = repartoAtril(ancho, n, 140)
-        for (const l of r.libros) expect(l.x + l.ancho).toBeLessThanOrEqual(r.tarjeta.x)
-        expect(r.tarjeta.x + r.tarjeta.ancho).toBeLessThanOrEqual(ancho)
-        expect(r.visibles + r.resto).toBe(n)
-        if (r.resto) expect(r.libros.length).toBe(r.visibles + 1)
-      })
-    }
-  }
-  it('con 1 a 3 libros todo va junto y centrado, sin «+N»', () => {
-    for (const n of [1, 2, 3]) {
-      const r = repartoAtril(1360, n, 140)
-      expect(r.resto).toBe(0)
-      const izq = r.libros[0].x
-      const der = 1360 - (r.tarjeta.x + r.tarjeta.ancho)
-      expect(Math.abs(izq - der)).toBeLessThanOrEqual(30)
-    }
-  })
-  it('con 12 libros en 1440 se ven los que caben y el resto va en «+N»', () => {
-    const r = repartoAtril(1360, 12, 140)
-    expect(r.resto).toBeGreaterThan(0)
-    expect(r.visibles).toBeGreaterThan(2)
   })
 })

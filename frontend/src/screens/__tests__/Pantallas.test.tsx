@@ -1,7 +1,7 @@
 import React from 'react'
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native'
 
 import { AuthProvider } from '@contextos/AuthContext'
 import * as Auth from '@contextos/AuthContext'
@@ -256,14 +256,36 @@ describe('El reproductor', () => {
       <ReproductorScreen navigation={nav} route={{ key: 'r', name: 'Escuchar', params: { id: 'ej-guardian' } }} />,
       { wrapper: Envoltura },
     )
-    await waitFor(() => expect(r.getByLabelText('0,5x')).toBeTruthy())
+    // 0.6.0: velocidad, temporizador y voz van en pastillas; cada una abre su hoja.
+    await waitFor(() => expect(r.getByTestId('pastilla-velocidad')).toBeTruthy())
+    expect(r.queryByLabelText('0,5x')).toBeNull()
+    fireEvent.press(r.getByTestId('pastilla-velocidad'))
+    expect(r.getByLabelText('0,5x')).toBeTruthy()
     expect(r.getByLabelText('5x')).toBeTruthy()
+    fireEvent.press(r.getByTestId('pastilla-temporizador'))
     expect(r.getByLabelText('Al final del capítulo')).toBeTruthy()
-    // Las voces van plegadas: se ve la elegida y la lista se abre al tocar (2026-11-12).
     expect(r.queryByLabelText('Álvaro, España, voz de la casa')).toBeNull()
-    fireEvent.press(r.getByTestId('acordeon-voz'))
+    fireEvent.press(r.getByTestId('pastilla-voz'))
     expect(r.getByLabelText('Álvaro, España, voz de la casa')).toBeTruthy()
     expect(r.getByLabelText('Escuchar una muestra de Elvira')).toBeTruthy()
+  })
+
+  it('0.6.0: limpio — cinco botones de transporte, un solo ▶ y sin tiempos ni ayudas antes de empezar', async () => {
+    const r = render(
+      <ReproductorScreen navigation={nav} route={{ key: 'r', name: 'Escuchar', params: { id: 'ej-guardian' } }} />,
+      { wrapper: Envoltura },
+    )
+    await waitFor(() => expect(r.getByTestId('barra-controles')).toBeTruthy())
+    const barra = within(r.getByTestId('barra-controles'))
+    for (const n of ['Capítulo anterior', 'Retroceder 15 segundos', 'Adelantar 15 segundos', 'Capítulo siguiente'])
+      expect(barra.getByLabelText(n)).toBeTruthy()
+    expect(barra.queryByLabelText('Frase anterior')).toBeNull()
+    expect(barra.queryByLabelText('Frase siguiente')).toBeNull()
+    expect(r.getByTestId('boton-play')).toBeTruthy()
+    expect(r.queryByText('Escuchar este libro')).toBeNull()
+    expect(r.queryByText('—:—')).toBeNull()
+    expect(r.queryByText('Se resalta la frase y la palabra.')).toBeNull()
+    expect(r.queryByText('Escuchando')).toBeNull()
   })
 })
 

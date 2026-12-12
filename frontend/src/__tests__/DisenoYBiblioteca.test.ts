@@ -392,9 +392,9 @@ describe('Pulido: el mueble se adapta al contenido', () => {
     expect(['globo', 'planta', 'reloj']).toContain(adornoDeBalda('recientes'))
     expect(adornoDeBalda('recientes')).toBe(adornoDeBalda('recientes'))
   })
-  it('la lámpara del PC es 1,5 veces la del teléfono', () => {
+  it('la lámpara del PC es grande (198) y la del teléfono algo menor desde la 0.6.0 (112)', () => {
     expect(anchoLampara(true, true)).toBe(198)
-    expect(anchoLampara(false, true)).toBe(132)
+    expect(anchoLampara(false, true)).toBe(112)
   })
 })
 
