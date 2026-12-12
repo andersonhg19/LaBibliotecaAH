@@ -128,3 +128,30 @@ export function describirPosicion(p: ProgresoDTO, capitulos?: CapituloResumen[])
   if (titulo && /^cap[ií]tulo\b/i.test(titulo)) return `«${titulo}» ${pct}`
   return `el capítulo ${p.capitulo + 1}${titulo ? ` «${titulo}»` : ''} ${pct}`
 }
+
+/**
+ * (0.6.0) El punto al principio de una relectura: capítulo y frase dados, 0 %, recién puesto. Se guarda antes de
+ * abrir el libro para que nada (tocar la portada, la copia del dispositivo, la red de seguridad de los terminados)
+ * lo devuelva al final de la lectura anterior.
+ */
+export function progresoAlPrincipio(
+  ejemplarId: string,
+  capitulo: number,
+  fraseId: string,
+  dispositivo: string | null,
+  ahora: Date = new Date(),
+): ProgresoDTO {
+  return {
+    ejemplarId,
+    capitulo,
+    fraseId,
+    cfi: null,
+    posicionAudioSeg: 0,
+    vozId: null,
+    velocidad: null,
+    porcentaje: 0,
+    modo: 'VISTA',
+    dispositivo,
+    actualizadoEn: ahora.toISOString(),
+  }
+}

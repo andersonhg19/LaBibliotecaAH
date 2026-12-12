@@ -800,3 +800,14 @@ la auditoría de UX (entrada y reproductor) y los informes de QA móvil (M6–M8
 Pruebas: `logica/__tests__/entrada060.test.ts` (retomar, pie del atril, sin repetir), «0.6.0» en `Leyendo050`
 (retomar por modo, la ficha en el «⋯», la marca en la esquina) y en `Pantallas` (reproductor limpio); ajustadas las
 que abrían la agrupación o la velocidad sin hoja. Se quitan las del reparto de la tarjeta retirada.
+
+### 0.6.0 — revisión de código (antes de desplegar)
+| Hallazgo | Arreglo |
+| --- | --- |
+| «Releer» como botón principal de un leído lo pasaba a «Leyendo» (y lo sacaba de «Tus lecturas») con solo querer consultar un pasaje | La acción principal es «Abrir» (no cambia nada); «Releer desde el principio» va aparte y se confirma en la hoja de la casa |
+| Releer dejaba el punto al final: tocar la portada luego reanudaba al final y la red de seguridad lo volvía a dar por leído | Antes de abrir se guarda el punto al principio de la historia (servidor y dispositivo); si no se pudo volver a «Leyendo», no abre |
+| `esRelectura` medía el día de margen con `fechaFin` (la red de seguridad y los registros ponen fines antiguos) | Se mide con `estado_cambiado_en` (cuándo se marcó); sin él (datos de antes de la 0.5.4), lectura cerrada |
+| Un leído que volvía a «por leer» guardaba su inicio viejo («ene 2024 → dic 2026») | Pasado el margen, salir de `LEIDO` a un estado sin empezar pone `fechaInicio` = null (contrato v1.12) |
+| Tocar la portada sin conexión mandaba al lector a quien escucha | `decidirRetomar`: progreso del dispositivo + el del servidor si llega en 1,5 s; gana el más reciente |
+| Dos toques seguidos podían navegar al primero, que llegaba tarde; sin aviso en la espera; un libro en conversión abría el lector vacío | Turno que invalida lo anterior (y al salir de la entrada), «Abriendo…» discreto, y a la ficha si no se puede abrir |
+| Buscando sin filtros no se decía cuántos coinciden; «Todo» pedía un año de sesiones desde el primer registro (2005 → ~20 peticiones); «Ver la ficha» escondida bajo «Quitar de «Leyendo»» | Cuenta también al buscar; «Todo» pide desde 2026 (no hay sesiones antes); la hoja del «⋯» se llama «Opciones del libro», con la ficha primero |

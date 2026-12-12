@@ -42,11 +42,18 @@ import {
   sinEmpezar,
 } from '@logica/formato'
 import { alEntrarEnLeyendo, capituloDeProgreso, esSoloRegistro, sincronizarLeyendo, tieneVoz } from '@logica/leyendo'
-import { fraseParaReleer, textoFechasFicha } from '@logica/rangoLecturas'
+import { progresoAlPrincipio } from '@logica/progreso'
+import { capituloParaReleer, fraseParaReleer, textoFechasFicha } from '@logica/rangoLecturas'
 import type { Rutas } from '@navegacion/linking'
 import SubirLibros from '@pantallas/biblioteca/SubirLibros'
 import IndiceLibro from '@pantallas/libro/IndiceLibro'
-import { anotacionesService, comentariosService, estantesService, librosService } from '@servicios/bibliotecaService'
+import {
+  anotacionesService,
+  comentariosService,
+  estantesService,
+  librosService,
+  progresoService,
+} from '@servicios/bibliotecaService'
 import { fontSize, fuentes, spacing } from '@tema'
 import { luzLampara } from '@tema/madera'
 import { placaActiva } from '@tema/materiales'
@@ -66,6 +73,7 @@ import { celebrarFin } from '@utils/confeti'
 import { confirmarAccion } from '@utils/confirmar'
 import { escucharLibro } from '@utils/escuchar'
 import { MENSAJES, mensajeDelServidor } from '@utils/mensajes'
+import { esteDispositivo, guardarProgresoLocal } from '@utils/progresoLocal'
 import { alMarcarLeido } from '@utils/terminarLibro'
 import { hayVueloPara, volarPortada } from '@utils/vuelo'
 import { esquemaComentario, esquemaDatosLibro, validar } from '@validaciones/index'
@@ -181,8 +189,8 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
    * (BI-07/08: quitar la calificación o vaciar el año se ignoraban y la app
    * decía "Guardado"). Con el contrato v1.2 el null explícito vacía el campo.
    */
-  const guardar = async (cambio: Omit<GuardarEjemplarDTO, 'id'>, aviso?: string) => {
-    if (!libro || enCurso.current) return
+  const guardar = async (cambio: Omit<GuardarEjemplarDTO, 'id'>, aviso?: string): Promise<boolean> => {
+    if (!libro || enCurso.current) return false
     enCurso.current = true
     setGuardando(true)
     const antes = libro
@@ -201,6 +209,7 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
         sincronizarLeyendo()
       }
       onCambio?.()
+      return seAplico(cambio, r.object)
     } catch (e) {
       setLibro(antes)
       /* 101 conflictoConcurrente (v1.2): otro cambio llegó a la vez; se recarga lo que quedó. */
@@ -208,6 +217,7 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
         showToast('warning', MENSAJES.conflicto)
         cargar()
       } else showToast('error', MENSAJES.errorGuardar, mensajeDelServidor(e, MENSAJES.errorGuardar))
+      return false
     } finally {
       enCurso.current = false
       setGuardando(false)
@@ -233,10 +243,9 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const anchoPortada = portadaAncha ? 220 : Math.min(200, ancho * 0.52)
   const legible = sePuedeLeer(libro)
   const fechasLeido = libro.estado === 'LEIDO' ? textoFechasFicha(libro) : null
-  /* 0.6.0: un leído no se «sigue»: se relee desde el principio de la historia y la lectura nueva cuenta desde hoy. */
-  const releyendo = libro.estado === 'LEIDO' && !esSoloRegistro(libro)
-  const textoLeer = releyendo ? 'Releer' : libro.porcentaje > 0 ? 'Seguir leyendo' : 'Leer'
-  const abrirLector = () => (releyendo ? releer() : leer())
+  /* 0.6.0: abrir un leído (consultar un pasaje) no cambia nada; releerlo es otra cosa, aparte y confirmada. */
+  const textoLeer = libro.estado === 'LEIDO' ? 'Abrir' : libro.porcentaje > 0 ? 'Seguir leyendo' : 'Leer'
+  const abrirLector = () => leer()
   /* v1.6: una hoja de cálculo no se lee ni se escucha: se abre en el visor de hojas. */
   const esHoja = esHojaDeCalculo(libro.formatoOriginal)
   const esDeseo = libro.tipo === 'DESEO'
@@ -244,10 +253,37 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const registro = esSoloRegistro(libro)
   const vistaPestana: Pestana = registro && (pestana === 'capitulos' || pestana === 'notas') ? 'diario' : pestana
   const leer = (frase?: string) => navigation.navigate('Leer', { id: libro.id, ...(frase ? { frase } : {}) })
+  const puedeReleer = libro.estado === 'LEIDO' && !esSoloRegistro(libro) && sePuedeLeer(libro)
+  /* Releer: vuelve a «Leyendo» y empieza por el principio de la historia. El punto se pone al principio ANTES de
+     abrir (en el servidor y en el dispositivo): si no, tocar la portada luego reanudaría al final y la red de
+     seguridad lo volvería a dar por leído. */
   const releer = async () => {
-    await guardar({ estado: 'LEYENDO' }, 'A releerlo: esta lectura cuenta desde hoy.')
-    leer(fraseParaReleer(libro.capitulos ?? []))
+    const capitulos = libro.capitulos ?? []
+    if (!(await guardar({ estado: 'LEYENDO' }, 'A releerlo: esta lectura cuenta desde hoy.'))) return
+    const inicio = progresoAlPrincipio(
+      libro.id,
+      capituloParaReleer(capitulos),
+      fraseParaReleer(capitulos),
+      esteDispositivo(),
+    )
+    await Promise.all([
+      Promise.resolve()
+        .then(() => progresoService.guardar(inicio))
+        .catch((e) => console.warn('[ficha] releer: el punto al principio', e)),
+      guardarProgresoLocal(inicio),
+    ])
+    leer(inicio.fraseId ?? undefined)
   }
+  const pedirReleer = () =>
+    confirmarAccion({
+      titulo: `¿Releer «${libro.titulo}»?`,
+      mensaje:
+        'Vuelve a «Leyendo» y empieza desde el principio. Hasta que lo termines otra vez, deja de contar como ' +
+        'terminado en «Tus lecturas».',
+      textoConfirmar: 'Releer',
+      destructiva: false,
+      onConfirmar: () => void releer(),
+    })
   const escuchar = (desdeFrase?: string) => {
     /* C10.3: empezar a escuchar un libro «Por leer» lo mete en «Leyendo» en cuanto avanza: se va preparando
        la voz entera desde donde vas. No se espera a nada: el capítulo pedido va por la cola urgente. */
@@ -409,6 +445,17 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
               {fechasLeido}
             </Text>
           ) : null}
+          {puedeReleer ? (
+            <Button
+              title="Releer desde el principio"
+              icono="libroAbierto"
+              variant="ghost"
+              onPress={pedirReleer}
+              disabled={guardando}
+              style={!portadaAncha ? styles.centrado : undefined}
+              testID="boton-releer"
+            />
+          ) : null}
           {libro.porcentaje > 0 && !registro && !fechasLeido ? (
             <View style={styles.avance}>
               <Barra porcentaje={libro.porcentaje} alto={6} etiqueta="Tu avance" />
@@ -480,7 +527,7 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           {!esDeseo && !esHoja && !registro && !conBarra ? (
             <View style={styles.botones}>
               <Button
-                title={releyendo ? 'Releer' : libro.porcentaje > 0 ? 'Seguir' : 'Leer'}
+                title={libro.estado === 'LEIDO' ? 'Abrir' : libro.porcentaje > 0 ? 'Seguir' : 'Leer'}
                 accessibilityLabel={textoLeer}
                 icono="libroAbierto"
                 onPress={abrirLector}

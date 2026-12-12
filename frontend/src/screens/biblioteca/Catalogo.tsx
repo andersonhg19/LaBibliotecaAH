@@ -446,33 +446,37 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
     />
   )
 
-  /* Con filtros puestos: cuántos quedan de cuántos, cada filtro quitable y «Limpiar». Sin filtros, la fila no existe. */
-  const filaActivos = chips.length ? (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.activos}
-      testID="filtros-activos"
-    >
-      {total != null ? (
-        <Text style={[styles.cuenta, { color: colors.textSecondary }]} numberOfLines={1} testID="cuenta-catalogo">
-          {enLaPestana != null && enLaPestana >= total ? `${total} de ${enLaPestana}` : plural(total, 'libro')}
-        </Text>
-      ) : null}
-      {chips.map((c) => (
-        <Chip key={c.clave} etiqueta={c.etiqueta} quitable onPress={() => setFiltros(c.quitar)} />
-      ))}
-      <Pressable
-        onPress={() => setFiltros(limpiarFiltros)}
-        accessibilityRole="button"
-        accessibilityLabel="Quitar todos los filtros"
-        testID="limpiar-filtros"
-        style={({ pressed }) => [styles.enlace, pressed && { opacity: 0.7 }, web({ cursor: 'pointer' })]}
+  /* Con filtros puestos (o buscando): cuántos quedan de cuántos, cada filtro quitable y «Limpiar». Sin filtros ni
+     búsqueda, la fila no existe. Buscando sin filtros solo se dice la cuenta (la búsqueda se borra en su campo). */
+  const filaActivos =
+    chips.length || (filtros.texto && total != null) ? (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.activos}
+        testID="filtros-activos"
       >
-        <Text style={[styles.enlaceTexto, { color: colors.primary }]}>Limpiar</Text>
-      </Pressable>
-    </ScrollView>
-  ) : null
+        {total != null ? (
+          <Text style={[styles.cuenta, { color: colors.textSecondary }]} numberOfLines={1} testID="cuenta-catalogo">
+            {enLaPestana != null && enLaPestana >= total ? `${total} de ${enLaPestana}` : plural(total, 'libro')}
+          </Text>
+        ) : null}
+        {chips.map((c) => (
+          <Chip key={c.clave} etiqueta={c.etiqueta} quitable onPress={() => setFiltros(c.quitar)} />
+        ))}
+        {chips.length ? (
+          <Pressable
+            onPress={() => setFiltros(limpiarFiltros)}
+            accessibilityRole="button"
+            accessibilityLabel="Quitar todos los filtros"
+            testID="limpiar-filtros"
+            style={({ pressed }) => [styles.enlace, pressed && { opacity: 0.7 }, web({ cursor: 'pointer' })]}
+          >
+            <Text style={[styles.enlaceTexto, { color: colors.primary }]}>Limpiar</Text>
+          </Pressable>
+        ) : null}
+      </ScrollView>
+    ) : null
 
   /*
    * En horizontal (alto < 500, UX-12 y diseño 3) todo va en UNA fila junto a la

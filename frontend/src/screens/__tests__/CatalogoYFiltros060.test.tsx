@@ -129,6 +129,13 @@ describe('El catálogo en dos filas', () => {
     await waitFor(() => expect(r.queryByTestId('filtros-activos')).toBeNull())
   })
 
+  it('buscando sin filtros también dice cuántos coinciden (sin «Limpiar»: la búsqueda se borra en su campo)', async () => {
+    const r = await alCatalogo()
+    fireEvent.changeText(r.getByTestId('buscar'), 'platero')
+    await waitFor(() => expect(r.getByTestId('cuenta-catalogo')).toBeTruthy())
+    expect(r.queryByTestId('limpiar-filtros')).toBeNull()
+  })
+
   it('mantener pulsado un libro empieza a elegir, con ese ya elegido', async () => {
     const r = await alCatalogo()
     const libro = LIBROS.find((l) => l.tipo === 'LIBRO')!

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
@@ -19,7 +19,7 @@ import { useTheme } from '@contextos/ThemeContext'
 import { motor } from '@contextos/VozContext'
 import { exigir } from '@hooks/useCarga'
 import { useAtrasCierra, useEscape } from '@hooks/useCerrarConTeclado'
-import { dondeRetomar } from '@logica/retomar'
+import { decidirRetomar } from '@logica/retomar'
 import type { Rutas } from '@navegacion/linking'
 import { Escudo } from '@pantallas/auth/LoginScreen'
 import ApuntarLeido from '@pantallas/biblioteca/ApuntarLeido'
@@ -35,7 +35,8 @@ import { fontSize, fuentes } from '@tema'
 import { textoLegibleSobre } from '@tema/contraste'
 import { laton } from '@tema/madera'
 import { web } from '@tema/web'
-import type { EjemplarDTO, ModoProgreso, Orden, Pestana } from '@tipos'
+import type { EjemplarDTO, Orden, Pestana } from '@tipos'
+import { leerProgresoLocal } from '@utils/progresoLocal'
 import { alMarcarLeido } from '@utils/terminarLibro'
 
 type Props = NativeStackScreenProps<Rutas, 'Biblioteca'>
@@ -192,24 +193,39 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
   )
 
   /* 0.6.0: tocar un libro del atril lo retoma (lector o reproductor, según lo último que usaste); la ficha va en
-     su «⋯». Si el modo no llega a tiempo (red lenta), se decide sin él antes que dejar el toque sin respuesta. */
+     su «⋯». Decide con el progreso del dispositivo y el del servidor si llega a tiempo (decidirRetomar). Un toque
+     nuevo, o salir de la entrada, invalida la espera anterior: nunca se navega a un libro que ya no se pidió. */
+  const turnoRetomar = useRef(0)
+  const enfocadaRef = useRef(true)
+  const [retomando, setRetomando] = useState<string | null>(null)
   const retomar = useCallback(
     async (l: EjemplarDTO) => {
-      const enElReproductor = motor.obtener().libro?.ejemplarId ?? null
-      let modo: ModoProgreso | null = null
-      if (dondeRetomar(l, { enElReproductor }) === 'Leer') {
-        const espera = new Promise<null>((r) => setTimeout(() => r(null), 1500))
-        const detalle = librosService
-          .detalle(l.id)
-          .then((d) => exigir(d)?.progreso?.modo ?? null)
-          .catch(() => null)
-        modo = await Promise.race([detalle, espera])
+      const turno = ++turnoRetomar.current
+      setRetomando(l.id)
+      try {
+        const donde = await decidirRetomar(l, {
+          enElReproductor: motor.obtener().libro?.ejemplarId ?? null,
+          local: () => leerProgresoLocal(l.id),
+          servidor: () => librosService.detalle(l.id).then((d) => exigir(d)?.progreso ?? null),
+        })
+        if (turno !== turnoRetomar.current || !enfocadaRef.current) return
+        if (donde === 'Libro') abrir(l)
+        else navigation.navigate(donde, { id: l.id })
+      } finally {
+        if (turno === turnoRetomar.current) setRetomando(null)
       }
-      const donde = dondeRetomar(l, { enElReproductor, modo })
-      if (donde === 'Libro') abrir(l)
-      else navigation.navigate(donde, { id: l.id })
     },
     [abrir, navigation],
+  )
+  useEffect(() => {
+    enfocadaRef.current = enfocada
+    if (!enfocada) turnoRetomar.current++
+  }, [enfocada])
+  useEffect(
+    () => () => {
+      turnoRetomar.current++
+    },
+    [],
   )
 
   const verCatalogo = useCallback((pestana: Pestana, orden: Orden) => {
@@ -468,6 +484,20 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
           {botonTraer(true)}
         </View>
       ) : null}
+      {retomando ? (
+        /* Mientras se decide adónde retomar (hasta 1,5 s con red lenta), un aviso discreto: el toque sí llegó. */
+        <View
+          style={[styles.retomando, { backgroundColor: colors.surface, borderColor: colors.primaryLight }]}
+          accessibilityRole="progressbar"
+          accessibilityLabel="Abriendo el libro"
+          accessibilityLiveRegion="polite"
+          pointerEvents="none"
+          testID="retomando"
+        >
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={[styles.retomandoTexto, { color: colors.textSecondary }]}>Abriendo…</Text>
+        </View>
+      ) : null}
       <Hoja visible={menu} titulo="Mi biblioteca" onCerrar={() => setMenu(false)} testID="hoja-menu">
         {opcionesMenu.map((o) => (
           <Pressable
@@ -510,6 +540,19 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  retomando: {
+    position: 'absolute',
+    top: 12,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  retomandoTexto: { fontFamily: fuentes.uiMedia, fontSize: fontSize.sm },
   fila: { flex: 1, flexDirection: 'row' },
   scroll: { paddingBottom: HUECO_FLOTANTE },
   cabecera: { paddingHorizontal: 16, paddingTop: 18, gap: 10, maxWidth: 1400, width: '100%', alignSelf: 'center' },

@@ -174,7 +174,8 @@ describe('C10.4 · «Quitar de En proceso» desde el atril de la estantería', (
     expect(r.getByLabelText(`Opciones de «${porId('ej-guardian').titulo}»`)).toBeTruthy()
     await act(async () => fireEvent.press(r.getByTestId('atril-opciones-ej-guardian')))
     expect(r.getByTestId('hoja-quitar-leyendo')).toBeTruthy()
-    // 0.6.0: tocar el libro lo retoma; la ficha queda aquí.
+    // 0.6.0: tocar el libro lo retoma; la ficha queda aquí, primero, en una hoja que se llama como su «⋯».
+    expect(r.getByText('Opciones del libro')).toBeTruthy()
     expect(r.getByTestId('quitar-ver-ficha')).toBeTruthy()
     expect(r.getByText('Lo dejo para después')).toBeTruthy()
     expect(r.getByText('Lo abandoné')).toBeTruthy()
@@ -541,6 +542,30 @@ describe('0.6.0 · tocar un libro del atril lo retoma', () => {
     )
     await tocarEnAtril('ej-guardian')
     expect(mockNavegar).toHaveBeenCalledWith('Leer', { id: 'ej-guardian' })
+  })
+
+  it('dos toques seguidos: solo cuenta el último (el primero, que llega tarde, no navega)', async () => {
+    let soltarPrimero: () => void = () => undefined
+    mLibros.detalle.mockImplementation((id) => {
+      const progreso = { capitulo: 1, modo: id === 'ej-guardian' ? 'VOZ' : 'VISTA', fraseId: null } as ProgresoDTO
+      const respuesta = ok({ ...porId(id), capitulos: CAPITULOS_DEMO, progreso })
+      if (id !== 'ej-guardian') return Promise.resolve(respuesta)
+      return new Promise((r) => {
+        soltarPrimero = () => r(respuesta)
+      })
+    })
+    const r = montarBiblioteca()
+    await waitFor(() => expect(r.getByTestId('estante-leyendo')).toBeTruthy())
+    const atril = within(r.getByTestId('estante-leyendo'))
+    await act(async () => {
+      fireEvent.press(atril.getByTestId('libro-ej-guardian'))
+      fireEvent.press(atril.getByTestId('libro-ej-quijote'))
+    })
+    await vaciar()
+    await act(async () => soltarPrimero())
+    await vaciar()
+    expect(mockNavegar).toHaveBeenCalledWith('Leer', { id: 'ej-quijote' })
+    expect(mockNavegar).not.toHaveBeenCalledWith('Escuchar', { id: 'ej-guardian' })
   })
 
   it('la ficha sigue a mano en el «⋯»', async () => {

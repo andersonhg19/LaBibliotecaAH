@@ -58,15 +58,19 @@ export function dentro(fecha: string | null, r: Rango): boolean {
   return fecha != null && fecha >= r.desde && fecha <= r.hasta
 }
 
+/** El tiempo de lectura se apunta (sesiones, V6) desde la 0.4.0, de noviembre de 2026: antes no hay nada que pedir. */
+export const PRIMER_ANIO_CON_SESIONES = 2026
+
 /**
  * Los tramos que hay que pedirle a `/sesiones/resumen` (C4 admite hasta 366 días por petición): uno en los rangos de
- * mes o año; en «Todo», uno por año desde `primerAnio` hasta hoy.
+ * mes o año; en «Todo», uno por año desde que hay sesiones hasta hoy (no desde el primer libro apuntado como leído:
+ * un «solo registro» de 2005 haría ~20 peticiones vacías).
  */
-export function tramosDelRango(r: Rango, primerAnio: number): { desde: string; hasta: string }[] {
+export function tramosDelRango(r: Rango): { desde: string; hasta: string }[] {
   if (r.desde != null) return [{ desde: r.desde, hasta: r.hasta }]
   const anio = Number(r.hasta.slice(0, 4))
   const tramos: { desde: string; hasta: string }[] = []
-  for (let a = Math.min(primerAnio, anio); a <= anio; a++) {
+  for (let a = Math.min(PRIMER_ANIO_CON_SESIONES, anio); a <= anio; a++) {
     tramos.push({ desde: `${a}-01-01`, hasta: a === anio ? r.hasta : `${a}-12-31` })
   }
   return tramos
@@ -275,14 +279,18 @@ export function textoFechasFicha(l: { fechaInicio?: string | null; fechaFin?: st
   return `Empezado el ${diaCorto(lec.inicio, Number(lec.fin.slice(0, 4)))} · terminado el ${fin}`
 }
 
+type CapituloReleer = { indice: number; region?: 'antes' | 'cuerpo' | 'despues' | null; enVoz?: boolean }
+
 /**
- * Por dónde se empieza a releer: la primera frase del primer capítulo de la historia (región `cuerpo`, con voz), o
- * del primer capítulo si el libro no tiene estructura. El lector salta a ese capítulo aunque la frase no exista.
+ * Por dónde se empieza a releer: el primer capítulo de la historia (región `cuerpo`, con voz), o el primero si el
+ * libro no tiene estructura.
  */
-export function fraseParaReleer(
-  capitulos: readonly { indice: number; region?: 'antes' | 'cuerpo' | 'despues' | null; enVoz?: boolean }[],
-): string {
+export function capituloParaReleer(capitulos: readonly CapituloReleer[]): number {
   const historia = capitulos.find((c) => c.region === 'cuerpo' && c.enVoz !== false)
-  const indice = historia?.indice ?? capitulos[0]?.indice ?? 0
-  return idDeFrase(indice, 1)
+  return historia?.indice ?? capitulos[0]?.indice ?? 0
+}
+
+/** La primera frase de ese capítulo. El lector salta a ese capítulo aunque la frase no exista. */
+export function fraseParaReleer(capitulos: readonly CapituloReleer[]): string {
+  return idDeFrase(capituloParaReleer(capitulos), 1)
 }

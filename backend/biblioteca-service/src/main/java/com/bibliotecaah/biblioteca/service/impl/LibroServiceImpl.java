@@ -441,9 +441,15 @@ public class LibroServiceImpl implements LibroService {
     static void cambiarEstado(Ejemplar e, EstadoLectura nuevo) {
         EstadoLectura antes = e.getEstado();
         Instant ahora = Instant.now();
+        /* Antes de apuntar el cambio nuevo: cuando se marco LEIDO decide si salir de el es deshacer o releer. */
+        boolean lecturaCerrada = esRelectura(e, antes, ahora);
         if (nuevo != antes) e.setEstadoCambiadoEn(ahora);
-        if (nuevo == EstadoLectura.LEYENDO && (e.getFechaInicio() == null || esRelectura(e, antes, ahora))) {
+        if (nuevo == EstadoLectura.LEYENDO && (e.getFechaInicio() == null || lecturaCerrada)) {
             e.setFechaInicio(ahora);
+        }
+        if (nuevo.sinEmpezar() && lecturaCerrada) {
+            /* (0.6.0) Un leido que vuelve a «por leer» ya no tiene lectura en curso: la proxima apunta su inicio. */
+            e.setFechaInicio(null);
         }
         if (nuevo == EstadoLectura.LEIDO && antes != EstadoLectura.LEIDO) {
             e.setFechaFin(ahora);
@@ -458,13 +464,15 @@ public class LibroServiceImpl implements LibroService {
     }
 
     /**
-     * (0.6.0) Volver a LEYENDO un libro LEIDO es releerlo: la lectura nueva empieza hoy («Tus lecturas» la cuenta
-     * de su inicio a su fin). Si se termino hace menos de un dia es deshacer un «Leido» puesto sin querer: el inicio
-     * de verdad se queda.
+     * (0.6.0) Sacar de LEIDO un libro es cerrar esa lectura: la siguiente empieza de nuevo («Tus lecturas» la cuenta
+     * de su inicio a su fin). Si se MARCO leido hace menos de un dia (estado_cambiado_en, no fecha_fin: la red de
+     * seguridad y los «solo registro» ponen fines antiguos) es deshacer un «Leido» puesto sin querer: el inicio de
+     * verdad se queda. Sin fecha de marcado (datos de antes de la 0.5.4) se toma como lectura cerrada.
      */
     static boolean esRelectura(Ejemplar e, EstadoLectura antes, Instant ahora) {
+        Instant marcado = e.getEstadoCambiadoEn();
         return antes == EstadoLectura.LEIDO
-                && (e.getFechaFin() == null || e.getFechaFin().isBefore(ahora.minus(MARGEN_DESHACER_LEIDO)));
+                && (marcado == null || marcado.isBefore(ahora.minus(MARGEN_DESHACER_LEIDO)));
     }
 
     // ------------------------------------------------------------------ retirar

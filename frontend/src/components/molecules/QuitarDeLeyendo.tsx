@@ -119,7 +119,8 @@ export function useQuitarDeLeyendo(onCambio: () => void, onVerFicha?: (l: Ejempl
   const hoja = (
     <Hoja
       visible={!!libro}
-      titulo="Quitar de «Leyendo»"
+      /* 0.6.0: desde el atril es el «⋯» del libro (Opciones de «…»): la ficha primero y a la vista, luego quitar. */
+      titulo={onVerFicha ? 'Opciones del libro' : 'Quitar de «Leyendo»'}
       onCerrar={() => (ocupado ? undefined : setLibro(null))}
       ancho={480}
       testID="hoja-quitar-leyendo"
@@ -133,7 +134,6 @@ export function useQuitarDeLeyendo(onCambio: () => void, onVerFicha?: (l: Ejempl
             <Button
               title="Ver la ficha"
               icono="book"
-              size="small"
               variant="secondary"
               onPress={() => {
                 setLibro(null)
@@ -142,6 +142,7 @@ export function useQuitarDeLeyendo(onCambio: () => void, onVerFicha?: (l: Ejempl
               testID="quitar-ver-ficha"
             />
           ) : null}
+          {onVerFicha ? <AppText variant="label">Quitar de «Leyendo»</AppText> : null}
           <AppText variant="caption">{MENSAJES.quitarDeLeyendoAviso}</AppText>
           <View style={styles.opciones}>
             {OPCIONES_QUITAR.map((o) => (

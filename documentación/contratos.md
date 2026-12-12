@@ -11,9 +11,11 @@ Sin Flyway nuevo: la columna `fecha_inicio` existe desde V1.
   la ficha y en todas las listas (`/libros/all`, estantes, carpetas). `null` = no se sabe (apuntado como leído sin
   pasar por `LEYENDO`, o un `/registro`). La web cuenta cada leído de su inicio a su fin y lo agrupa por rangos
   (este mes, este año, años anteriores, todo) con `/libros/all` `LEIDOS`/`TERMINADO` y `/sesiones/resumen`.
-- **Releer**: pasar de `LEIDO` a `LEYENDO` pone `fechaInicio` = ahora (la lectura nueva empieza hoy), salvo si el
-  `fechaFin` es de hace menos de 1 día (deshacer un «Leído» puesto sin querer: el inicio de verdad se queda). El resto
-  de BI-27 (limpia `fechaFin`) no cambia.
+- **Releer**: pasar de `LEIDO` a `LEYENDO` pone `fechaInicio` = ahora (la lectura nueva empieza hoy), salvo si se
+  MARCÓ leído hace menos de 1 día (`estado_cambiado_en`, no `fechaFin`: la red de seguridad y los `/registro` ponen
+  fines antiguos): es deshacer un «Leído» puesto sin querer y el inicio de verdad se queda. Pasado ese día, sacarlo de
+  `LEIDO` a un estado sin empezar (`POR_LEER`, `PARA_DESPUES`, sin estado) pone `fechaInicio` = null: la próxima
+  lectura apunta su propio inicio. El resto de BI-27 (limpia `fechaFin`) no cambia.
 
 ### v1.11 — 2026-12-11 (0.5.5: «Para después» y una pestaña por cada estado; todo aditivo)
 Sin Flyway nuevo (sin DDL ni cambio de datos): el valor nuevo cabe en el `varchar(20)` de `estado`, que no tiene CHECK.

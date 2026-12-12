@@ -7,6 +7,7 @@ import { PreferenciasProvider } from '@contextos/PreferenciasContext'
 import { ThemeProvider } from '@contextos/ThemeContext'
 import { diaLegible, fechaCasa, rellenarDias, textoRacha } from '@logica/estadisticas'
 import { anioCasa } from '@logica/metaAnual'
+import { PRIMER_ANIO_CON_SESIONES } from '@logica/rangoLecturas'
 import EstadisticasScreen, { pedirLeidos } from '@pantallas/estadisticas/EstadisticasScreen'
 import { librosService } from '@servicios/bibliotecaService'
 import { obtenerResumen } from '@servicios/sesionesService'
@@ -148,7 +149,7 @@ describe('la pantalla', () => {
     expect(librosService.detalle).not.toHaveBeenCalledWith('e9')
   })
 
-  it('cambiar de rango pide su tiempo una sola vez y filtra lo leído; «Todo» pide un año cada vez', async () => {
+  it('cambiar de rango pide su tiempo una sola vez y filtra lo leído; «Todo» pide desde que hay sesiones', async () => {
     mResumen.mockResolvedValue(resumen())
     mTodos.mockResolvedValue(
       leidos(
@@ -167,10 +168,14 @@ describe('la pantalla', () => {
     expect(r.getByText('1 mar → 4 mar · 3 días')).toBeTruthy()
     expect(r.queryByText('Del año en curso')).toBeNull()
 
+    const antesDeTodo = mResumen.mock.calls.length
     fireEvent.press(r.getByTestId('rango-todo-elegir'))
     await waitFor(() => expect(r.getByText('3 libros en total')).toBeTruthy())
-    for (let a = anio - 2; a <= anio; a++)
-      expect(mResumen).toHaveBeenCalledWith(`${a}-01-01`, a === anio ? hoy : `${a}-12-31`)
+    /* «Todo» pide el tiempo solo desde que hay sesiones, no desde el libro más viejo: ningún año vacío. */
+    const deTodo = mResumen.mock.calls.slice(antesDeTodo).map(([desde]) => desde)
+    expect(deTodo[0]).toBe(`${PRIMER_ANIO_CON_SESIONES}-01-01`)
+    expect(deTodo).toHaveLength(anio - PRIMER_ANIO_CON_SESIONES + 1)
+    expect(mResumen).toHaveBeenLastCalledWith(`${anio}-01-01`, hoy)
     expect(r.getByText('Sin fecha')).toBeTruthy()
 
     const llamadas = mResumen.mock.calls.length

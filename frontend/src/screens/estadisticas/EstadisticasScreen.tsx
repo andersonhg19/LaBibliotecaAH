@@ -73,9 +73,9 @@ export async function pedirLeidos(): Promise<Leido[] | null> {
 }
 
 /** El tiempo de un rango (los tramos de «Todo», juntos). Un 404/405 sube: el servidor aún no tiene C4. */
-async function pedirTiempo(r: Rango, primerAnio: number): Promise<ResumenSesionesDTO | null> {
+async function pedirTiempo(r: Rango): Promise<ResumenSesionesDTO | null> {
   const partes = await Promise.all(
-    tramosDelRango(r, primerAnio).map(async (t) => {
+    tramosDelRango(r).map(async (t) => {
       const res = await obtenerResumen(t.desde, t.hasta)
       if (!res.correct) throw new Error(res.message)
       return res.object
@@ -126,7 +126,7 @@ const EstadisticasScreen: React.FC = () => {
     setTiempos({})
     const inicial = rangosDisponibles([]).find((r) => r.clave === RANGO_INICIAL)!
     try {
-      const [l, t] = await Promise.all([pedirLeidos(), pedirTiempo(inicial, anio)])
+      const [l, t] = await Promise.all([pedirLeidos(), pedirTiempo(inicial)])
       pedidos.current.add(RANGO_INICIAL)
       setTiempos({ [RANGO_INICIAL]: t })
       setEstado({
@@ -138,7 +138,7 @@ const EstadisticasScreen: React.FC = () => {
       if (sinRuta(e)) setEstado({ tipo: 'sinServidor' })
       else setEstado({ tipo: 'error', mensaje: mensajeDelServidor(e, 'No se pudieron cargar tus lecturas.') })
     }
-  }, [anio])
+  }, [])
 
   useEffect(() => {
     void cargar()
@@ -149,10 +149,10 @@ const EstadisticasScreen: React.FC = () => {
     if (estado.tipo !== 'listo' || pedidos.current.has(rango.clave)) return
     pedidos.current.add(rango.clave)
     setTiempos((t) => ({ ...t, [rango.clave]: 'cargando' }))
-    pedirTiempo(rango, primerAnio)
+    pedirTiempo(rango)
       .catch(() => null)
       .then((t) => setTiempos((ts) => ({ ...ts, [rango.clave]: t })))
-  }, [estado.tipo, rango, primerAnio])
+  }, [estado.tipo, rango])
 
   /* Servidores anteriores a C4 con título: el de los libros con más tiempo se pide a la ficha. */
   /* null = se pidió y falló (no «cargando»). */

@@ -48,12 +48,15 @@ describe('los rangos', () => {
     expect(dentro(null, rango('mes'))).toBe(false)
     expect(dentro(null, rango('todo'))).toBe(true)
   })
-  it('el tiempo se pide en tramos de un año como mucho: «Todo» pide un año cada vez', () => {
-    expect(tramosDelRango(rango('mes'), 2024)).toEqual([{ desde: '2026-12-01', hasta: '2026-12-11' }])
-    expect(tramosDelRango(rango('todo'), 2024)).toEqual([
-      { desde: '2024-01-01', hasta: '2024-12-31' },
-      { desde: '2025-01-01', hasta: '2025-12-31' },
-      { desde: '2026-01-01', hasta: '2026-12-11' },
+  it('el tiempo se pide en tramos de un año como mucho; «Todo», solo desde que hay sesiones (2026)', () => {
+    expect(tramosDelRango(rango('mes'))).toEqual([{ desde: '2026-12-01', hasta: '2026-12-11' }])
+    expect(tramosDelRango(rango('todo'))).toEqual([{ desde: '2026-01-01', hasta: '2026-12-11' }])
+    const dentroDeTresAnios = { ...rango('todo'), hasta: '2029-03-01' }
+    expect(tramosDelRango(dentroDeTresAnios).map((t) => t.desde)).toEqual([
+      '2026-01-01',
+      '2027-01-01',
+      '2028-01-01',
+      '2029-01-01',
     ])
   })
   it('los titulares', () => {

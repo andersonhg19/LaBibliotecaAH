@@ -1,7 +1,7 @@
 import { textoPieAtril } from '@componentes/estanteria/Atril'
-import { dondeRetomar } from '@logica/retomar'
+import { decidirRetomar, dondeRetomar } from '@logica/retomar'
 import { sinRepetir } from '@pantallas/biblioteca/Estanteria'
-import type { EjemplarDTO } from '@tipos'
+import type { EjemplarDTO, ProgresoDTO } from '@tipos'
 
 /*
  * 0.6.0 · LA ENTRADA MÁS LIMPIA: un toque para retomar, una sola línea bajo
@@ -13,6 +13,7 @@ const libro = (o: Partial<EjemplarDTO> = {}) =>
     tipo: 'LIBRO',
     archivoId: 'f',
     sinArchivo: false,
+    estadoConversion: 'LISTO',
     porcentaje: 34,
     minutosEstimados: 10,
     ...o,
@@ -31,6 +32,46 @@ describe('Retomar desde el atril', () => {
   it('un libro solo registro (o sin archivo) no se lee: su ficha', () => {
     expect(dondeRetomar(libro({ sinArchivo: true }), { modo: 'VOZ' })).toBe('Libro')
     expect(dondeRetomar(libro({ archivoId: null }), { modo: 'VOZ' })).toBe('Libro')
+  })
+  it('un libro que aún se convierte (o falló) va a su ficha, que explica qué le pasa', () => {
+    expect(dondeRetomar(libro({ estadoConversion: 'PENDIENTE' }), { modo: 'VOZ' })).toBe('Libro')
+    expect(dondeRetomar(libro({ estadoConversion: 'ERROR' }), {})).toBe('Libro')
+  })
+})
+
+const progreso = (modo: ProgresoDTO['modo'], actualizadoEn: string) =>
+  ({ ejemplarId: 'a', modo, actualizadoEn }) as ProgresoDTO
+const nunca = () => new Promise<ProgresoDTO | null>(() => {})
+
+describe('Retomar con lo que se sepa a tiempo', () => {
+  it('sin conexión, el progreso del dispositivo decide: quien escuchaba vuelve al reproductor', async () => {
+    const donde = await decidirRetomar(libro(), {
+      local: async () => progreso('VOZ', '2026-12-12T10:00:00Z'),
+      servidor: () => Promise.reject(new Error('sin red')),
+    })
+    expect(donde).toBe('Escuchar')
+  })
+  it('si el servidor no contesta a tiempo, decide con lo del dispositivo sin esperar más', async () => {
+    const donde = await decidirRetomar(libro(), {
+      local: async () => progreso('VOZ', '2026-12-12T10:00:00Z'),
+      servidor: nunca,
+      esperaMs: 10,
+    })
+    expect(donde).toBe('Escuchar')
+  })
+  it('gana el progreso más reciente (aquí, leer en otro dispositivo)', async () => {
+    const donde = await decidirRetomar(libro(), {
+      local: async () => progreso('VOZ', '2026-12-10T10:00:00Z'),
+      servidor: async () => progreso('VISTA', '2026-12-12T10:00:00Z'),
+    })
+    expect(donde).toBe('Leer')
+  })
+  it('sin ningún progreso, al lector; un libro sin abrir todavía, a su ficha sin preguntar', async () => {
+    const servidor = jest.fn(async () => null)
+    expect(await decidirRetomar(libro(), { local: async () => null, servidor })).toBe('Leer')
+    servidor.mockClear()
+    expect(await decidirRetomar(libro({ sinArchivo: true }), { local: async () => null, servidor })).toBe('Libro')
+    expect(servidor).not.toHaveBeenCalled()
   })
 })
 
