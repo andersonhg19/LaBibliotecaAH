@@ -61,9 +61,13 @@ const terminada = (a: Animation | null): Promise<void> =>
     : Promise.resolve()
 
 export interface HojaQueGira {
-  /** Pasa la página con el giro; `cambiar` hace el cambio real (foliate) y se llama SIEMPRE una vez. */
-  pasar: (dir: 1 | -1, cambiar: () => Promise<unknown>) => Promise<void>
-  /** Corta lo que esté en marcha y esconde la hoja (al desmontar). */
+  /**
+   * Pasa la página con el giro; `cambiar` hace el cambio real (foliate) y se llama SIEMPRE una vez.
+   * `hayPagina` (opcional) dice, justo antes de girar, si queda página en esa dirección: en la última
+   * página del libro (o en la primera, hacia atrás) no hay hoja que pasar y no se anima nada.
+   */
+  pasar: (dir: 1 | -1, cambiar: () => Promise<unknown>, hayPagina?: () => boolean | Promise<boolean>) => Promise<void>
+  /** Corta lo que esté en marcha y esconde la hoja (al desmontar o cambiar de libro): lo pendiente ya no gira. */
   cortar: () => void
 }
 
@@ -78,7 +82,7 @@ export function crearHojaQueGira(capa: () => Animable | null, sombra: () => Anim
     c.style.visibility = 'hidden'
     c.style.willChange = 'auto'
   }
-  const cortar = () => {
+  const detener = () => {
     for (const a of vivas)
       try {
         a.cancel()
@@ -97,8 +101,14 @@ export function crearHojaQueGira(capa: () => Animable | null, sombra: () => Anim
   const cambiarSinColgarse = (cambiar: () => Promise<unknown>) =>
     Promise.race([cambiar().catch(() => undefined), esperar(ESPERA_MAXIMA_CAMBIO)])
 
-  const girar = async (mio: number, dir: 1 | -1, cambiar: () => Promise<unknown>) => {
-    const c = capa()
+  const girar = async (
+    mio: number,
+    dir: 1 | -1,
+    cambiar: () => Promise<unknown>,
+    hayPagina?: () => boolean | Promise<boolean>,
+  ) => {
+    const queda = hayPagina ? await Promise.resolve(hayPagina()).catch(() => true) : true
+    const c = mio === turno && queda ? capa() : null
     if (!c) {
       await cambiarSinColgarse(cambiar)
       return
@@ -156,17 +166,26 @@ export function crearHojaQueGira(capa: () => Animable | null, sombra: () => Anim
         )
     animar(s, adelante ? [{ opacity: 0.15 }, { opacity: 0.6 }] : [{ opacity: 0 }, { opacity: 0 }], irse, 'ease-in')
     await terminada(fuera)
-    if (mio === turno) cortar()
+    if (mio === turno) detener()
   }
 
-  const pasar = (dir: 1 | -1, cambiar: () => Promise<unknown>): Promise<void> => {
+  const pasar = (
+    dir: 1 | -1,
+    cambiar: () => Promise<unknown>,
+    hayPagina?: () => boolean | Promise<boolean>,
+  ): Promise<void> => {
     const mio = ++turno
-    cortar() // el giro anterior termina ya: su cambio de página sigue en la cadena
+    detener() // el giro anterior termina ya: su cambio de página sigue en la cadena
     const hecho = cadena.then(() =>
-      mio === turno ? girar(mio, dir, cambiar) : cambiarSinColgarse(cambiar).then(() => undefined),
+      mio === turno ? girar(mio, dir, cambiar, hayPagina) : cambiarSinColgarse(cambiar).then(() => undefined),
     )
     cadena = hecho.catch(() => undefined)
     return hecho
+  }
+
+  const cortar = () => {
+    turno++ // lo que quede en la cadena cambia de página sin volver a enseñar la hoja
+    detener()
   }
 
   return { pasar, cortar }

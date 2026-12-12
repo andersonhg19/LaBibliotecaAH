@@ -155,6 +155,60 @@ describe('La hoja que gira', () => {
     expect(capa.style.visibility).toBe('hidden')
   })
 
+  it('en la última página (o la primera, hacia atrás) no gira: no hay hoja que pasar', async () => {
+    const { capa, sombra, animaciones } = dobles()
+    const hoja = crearHojaQueGira(
+      () => capa,
+      () => sombra,
+    )
+    const cambiar = jest.fn(() => Promise.resolve())
+    const fin = hoja.pasar(1, cambiar, () => false)
+    await jest.advanceTimersByTimeAsync(DURACION_HOJA + 20)
+    await fin
+    expect(animaciones).toHaveLength(0)
+    expect(capa.style.visibility).toBe('hidden')
+    expect(cambiar).toHaveBeenCalledTimes(1) // foliate decide (y rechaza en el final del libro)
+  })
+
+  it('si queda página, gira como siempre (la comprobación puede ser asíncrona)', async () => {
+    const { capa, sombra, animaciones } = dobles()
+    const hoja = crearHojaQueGira(
+      () => capa,
+      () => sombra,
+    )
+    const fin = hoja.pasar(
+      -1,
+      () => Promise.resolve(),
+      () => Promise.resolve(true),
+    )
+    await jest.advanceTimersByTimeAsync(10)
+    expect(capa.style.visibility).toBe('visible')
+    await jest.advanceTimersByTimeAsync(DURACION_HOJA + 20)
+    await fin
+    expect(animaciones.length).toBeGreaterThan(0)
+    expect(capa.style.visibility).toBe('hidden')
+  })
+
+  it('cortar (cerrar el lector o cambiar de libro) a mitad de giro esconde la hoja y lo pendiente ya no gira', async () => {
+    const { capa, sombra, animaciones } = dobles()
+    const hoja = crearHojaQueGira(
+      () => capa,
+      () => sombra,
+    )
+    const primero = jest.fn(() => Promise.resolve())
+    const fin = hoja.pasar(1, primero)
+    await jest.advanceTimersByTimeAsync(20)
+    expect(capa.style.visibility).toBe('visible')
+    hoja.cortar()
+    expect(capa.style.visibility).toBe('hidden')
+    const hechas = animaciones.length
+    await jest.advanceTimersByTimeAsync(DURACION_HOJA + 20)
+    await fin
+    expect(primero).toHaveBeenCalledTimes(1) // el cambio de página no se pierde
+    expect(animaciones).toHaveLength(hechas) // pero la hoja no vuelve a salir
+    expect(capa.style.visibility).toBe('hidden')
+  })
+
   it('sin capa (aún no montada) solo cambia la página', async () => {
     const hoja = crearHojaQueGira(
       () => null,

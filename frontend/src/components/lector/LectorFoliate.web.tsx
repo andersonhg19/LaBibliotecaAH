@@ -467,28 +467,40 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
     /* 0.6.3: la página cambia DEBAJO de la hoja, sin el deslizamiento de foliate. La hoja sigue en cuanto
        foliate se recoloca (no espera su pausa de 100 ms); el pase siguiente sí espera a que foliate acabe,
        porque mientras tanto ignora otro next(). */
-    void hojaQueGira.current.pasar(dir, async () => {
-      await foliateLibre.current
-      const r = v.renderer
-      r?.removeAttribute('animated')
-      paseHasta.current = Date.now() + 1500
-      /* Se espera a ver una página DE VERDAD: al cruzar de capítulo foliate pasa antes por su página de
-         relleno (en blanco) mientras carga el siguiente; la hoja no se retira sobre esa página vacía. */
-      let recolocado: () => void = () => {}
-      const visto = new Promise<void>((res) => {
-        recolocado = () => {
-          const rr = r as Renderer & { page?: number; pages?: number }
-          if (rr.page == null || rr.pages == null || (rr.page > 0 && rr.page < rr.pages - 1)) res()
-        }
-      })
-      r?.addEventListener('relocate', recolocado)
-      const hecho = cambiar().finally(() => {
-        r?.removeEventListener('relocate', recolocado)
-        if (efectoAhora() !== 'nada') r?.setAttribute('animated', '')
-      })
-      foliateLibre.current = hecho
-      await Promise.race([visto, hecho])
-    })
+    void hojaQueGira.current.pasar(
+      dir,
+      async () => {
+        await foliateLibre.current
+        const r = v.renderer
+        r?.removeAttribute('animated')
+        paseHasta.current = Date.now() + 1500
+        /* Se espera a ver una página DE VERDAD: al cruzar de capítulo foliate pasa antes por su página de
+         relleno (en blanco) mientras carga el siguiente, y al entrar en una sección hace primero una
+         recolocación 'navigation' con la maqueta aún a medias (hacia atrás, en el principio del capítulo
+         antes de irse a su final); la hoja no se retira sobre ninguna de las dos. */
+        let recolocado: (e: Event) => void = () => {}
+        const visto = new Promise<void>((res) => {
+          recolocado = (e: Event) => {
+            if ((e as CustomEvent<{ reason?: string }>).detail?.reason === 'navigation') return
+            const rr = r as Renderer & { page?: number; pages?: number }
+            if (rr.page == null || rr.pages == null || (rr.page > 0 && rr.page < rr.pages - 1)) res()
+          }
+        })
+        r?.addEventListener('relocate', recolocado)
+        const hecho = cambiar().finally(() => {
+          r?.removeEventListener('relocate', recolocado)
+          if (efectoAhora() !== 'nada') r?.setAttribute('animated', '')
+        })
+        foliateLibre.current = hecho
+        await Promise.race([visto, hecho])
+      },
+      async () => {
+        /* En la última página (o la primera, hacia atrás) no hay hoja que pasar: ni giro ni nada. */
+        await foliateLibre.current
+        const r = v.renderer as (Renderer & { atStart?: boolean; atEnd?: boolean }) | undefined
+        return !(dir === 1 ? r?.atEnd : r?.atStart)
+      },
+    )
   }
 
   /** ¿Hay texto elegido en alguna sección cargada? (antes de que el menú llegue a la pantalla). */
@@ -1015,6 +1027,11 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
       modo: props.prefs.modo,
       dosColumnas,
     }) === 'hoja'
+  /* Si deja de tocar la hoja (preferencia cambiada en caliente, giro de pantalla a dos columnas…), lo que
+     estuviera girando se corta: la página cambia igual, la hoja no se queda a medias. */
+  useEffect(() => {
+    if (!conHoja) hojaQueGira.current.cortar()
+  }, [conHoja])
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: papel.fondo }}>
       <div

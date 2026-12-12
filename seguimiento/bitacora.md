@@ -877,9 +877,14 @@ librerías, sin tocar el paginador de foliate).
 | Cruzar de capítulo | La hoja espera a una página de verdad (foliate pasa antes por su página de relleno, en blanco) |
 | Ajuste | «Pasar página: Hoja · Deslizar · Sin efecto» en «Leer a tu manera» (solo a una página), guardado como las demás preferencias. Por defecto, Hoja |
 | Se apaga solo | Con «reducir movimiento» (nada), en Hojas y a dos columnas (desliza como siempre) y cuando la que pasa la página es la VOZ (no pasa por aquí) |
+| Final y principio del libro | En la última página (o la primera, hacia atrás) no hay hoja que pasar: antes de girar se mira `atEnd`/`atStart` de foliate (tras el pase anterior) y no se anima nada |
+| Cortar | Cerrar el lector, cambiar de libro o dejar de usar la hoja (preferencia en caliente, pasar a dos columnas) corta el giro: la página cambia igual y lo que quedara en la fila ya no enseña la hoja |
 | Lo que no cambia | El arrastre con el dedo sigue deslizando (seguirlo con la hoja exigiría tocar el paginador; fase 2 si se quiere). El motivo `page` de foliate llega igual: pasar a los anexos sigue marcando leído. La selección (0.5.6) y el sonido de página (uno por pase) siguen igual |
 
 Pruebas: `paseDeHoja.test.ts` (cuándo gira, la preferencia, cambio una sola vez a mitad del giro, atrás, ráfaga de 5,
 corte y encadenado, foliate que no responde, sin capa). Demo en Chromium (390, 768, 1366; claro y oscuro): giro medido
 ~330–350 ms, ráfaga 0→5 en 390 y 1366, sin hoja con «reducir movimiento» ni con la voz pasando páginas, selección con
-menú intacta.
+menú intacta. Los 6 fallos de la primera verificación (ráfaga 0→3 a 768 y el pase siguiente parado a 768 y 1366)
+eran el FINAL DEL LIBRO, comprobado registrando cada recolocación (`qa-063/diag.js`): el libro de la demo tiene 3
+capítulos y, con la página ancha, solo 4 (768) o 6 (1366) páginas de verdad. La verificación ajusta la ráfaga a ese
+largo y comprueba además que en la última y en la primera página la hoja no gira.
