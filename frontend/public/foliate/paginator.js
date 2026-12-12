@@ -828,11 +828,17 @@ export class Paginator extends HTMLElement {
             vx: 0, xy: 0,
         }
     }
+    // BAH 0.5.6: ¿hay texto elegido? Entonces el dedo ajusta la selección, no arrastra la página.
+    #hasSelection() {
+        const sel = this.#view?.document?.getSelection?.()
+        return !!sel && !sel.isCollapsed
+    }
     #onTouchMove(e) {
         const state = this.#touchState
         if (state.pinched) return
         state.pinched = globalThis.visualViewport.scale > 1
         if (this.scrolled || state.pinched) return
+        if (this.#hasSelection()) return // BAH 0.5.6
         if (e.touches.length > 1) {
             if (this.#touchScrolled) e.preventDefault()
             return
@@ -851,8 +857,10 @@ export class Paginator extends HTMLElement {
         this.scrollBy(dx, dy)
     }
     #onTouchEnd() {
+        const moved = this.#touchScrolled // BAH 0.5.6
         this.#touchScrolled = false
         if (this.scrolled) return
+        if (!moved && this.#hasSelection()) return // BAH 0.5.6: sin arrastre y con selección, no hay snap
 
         // XXX: Firefox seems to report scale as 1... sometimes...?
         // at this point I'm basically throwing `requestAnimationFrame` at

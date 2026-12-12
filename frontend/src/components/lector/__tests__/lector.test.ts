@@ -228,6 +228,19 @@ describe('El menú de la selección nunca tapa el texto elegido', () => {
     expect(p.top).toBeGreaterThanOrEqual(56)
     expect(p.top + menu.alto).toBeLessThanOrEqual(844)
   })
+  it('0.5.6: en pantalla táctil va debajo si cabe (arriba está el globo de iOS)', () => {
+    const sel = { x: 40, y: 360, ancho: 300, alto: 50 }
+    const p = posicionMenu(sel, menu, pantalla, true)
+    expect(p.debajo).toBe(true)
+    expect(p.top).toBeGreaterThanOrEqual(sel.y + sel.alto + 8)
+    expect(solapa(sel, p)).toBe(false)
+  })
+  it('0.5.6: en pantalla táctil, si debajo no cabe, va encima', () => {
+    const sel = { x: 40, y: 700, ancho: 300, alto: 60 }
+    const p = posicionMenu(sel, menu, pantalla, true)
+    expect(p.debajo).toBe(false)
+    expect(solapa(sel, p)).toBe(false)
+  })
 })
 
 describe('Sin ríos de espacios en el texto', () => {
@@ -318,5 +331,33 @@ describe('Hojas: seguir desplazando al acabar el capítulo pasa al siguiente', (
     expect(pasoDeCapitulo(caja(1500), 120)).toBe(0)
     expect(pasoDeCapitulo(caja(3200), -120)).toBe(0)
     expect(pasoDeCapitulo(caja(0), 120)).toBe(0)
+  })
+})
+
+describe('0.5.6: marcar una cita con la voz sonando', () => {
+  const lector = () => fs.readFileSync(path.join(__dirname, '..', 'LectorFoliate.web.tsx'), 'utf8')
+  it('la voz no mueve la página mientras hay texto elegido o la cita está a medio marcar', () => {
+    const f = lector()
+    expect(f).toMatch(/if \(cambio && siguiendo\.current && !paginaRetenida\(\)\)/)
+    expect(f).toMatch(/navegandoA\.current !== fraseId && !paginaRetenida\(\)/)
+    expect(f).toMatch(/propsRef\.current\.retenerPagina === true \|\| haySeleccionViva\(\)/)
+  })
+  it('antes de abrir el libro (sin renderer) la voz no rompe la página', () => {
+    const f = lector()
+    expect(f).not.toMatch(/renderer\.getContents\(\)/)
+    expect(f).not.toMatch(/vista\.current\?\.renderer\.scrollToAnchor/)
+  })
+  it('el menú sale al soltar el dedo, no a mitad del arrastre', () => {
+    const f = lector()
+    expect(f).toMatch(/doc\.addEventListener\('touchend', soltar\)/)
+    expect(f).toMatch(/informarLuego\(dedo \? 1500 : 280\)/)
+  })
+  it('con texto elegido el dedo no arrastra la página (parche BAH del paginador)', () => {
+    const pag = fs.readFileSync(
+      path.join(__dirname, '..', '..', '..', '..', 'public', 'foliate', 'paginator.js'),
+      'utf8',
+    )
+    expect(pag).toMatch(/if \(this\.#hasSelection\(\)\) return \/\/ BAH 0\.5\.6/)
+    expect(pag).toMatch(/if \(!moved && this\.#hasSelection\(\)\) return/)
   })
 })

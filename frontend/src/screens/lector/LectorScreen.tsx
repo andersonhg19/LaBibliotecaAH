@@ -51,7 +51,7 @@ import { guardarProgresoAlSalir } from '@servicios/progresoAlSalir'
 import { fontSize, fuentes } from '@tema'
 import { FUENTES_LECTOR } from '@tema/fuentes'
 import { PAPELES } from '@tema/papel'
-import { reducirMovimiento, web } from '@tema/web'
+import { pantallaTactil, reducirMovimiento, web } from '@tema/web'
 import type { AnotacionDTO, EjemplarDetalleDTO, ProgresoDTO } from '@tipos'
 import { estadoElegible } from '@utils/aria'
 import { celebrarFin } from '@utils/confeti'
@@ -64,6 +64,31 @@ import { marcarLeidoAlTerminar } from '@utils/terminarLibro'
 import { esquemaNota, validar } from '@validaciones/index'
 
 type Props = NativeStackScreenProps<Rutas, 'Leer'>
+/** 0.5.6: una acción del menú de la selección, con su rótulo corto debajo del icono (se entienden sin adivinar). */
+const AccionMenu: React.FC<{ icono: string; rotulo: string; etiqueta: string; onPress: () => void }> = ({
+  icono,
+  rotulo,
+  etiqueta,
+  onPress,
+}) => {
+  const { colors } = useTheme()
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      style={({ pressed }) => [
+        styles.accionMenu,
+        pressed && styles.presionado,
+        web({ cursor: 'pointer', transition: 'transform 120ms ease' }),
+      ]}
+    >
+      <Icono nombre={icono} color={colors.text} tamano={20} />
+      <Text style={[styles.accionRotulo, { color: colors.textSecondary }]}>{rotulo}</Text>
+    </Pressable>
+  )
+}
+
 type HojaAbierta = 'indice' | 'ajustes' | 'buscar' | 'nota' | 'anotacion' | 'traducir' | 'mas' | null
 /** F10: dónde quedó lo último que leíste. */
 /** 'otro' (H19): el servidor ya tenía un punto más reciente (otro dispositivo) y no guardó este. */
@@ -131,6 +156,7 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
   const { showToast } = useToast()
   /* H13: solo lo que el lector usa de la voz (qué libro suena): no se re-pinta con cada avance del audio. */
   const libroDeLaVoz = useVozSel((v) => (v.libro && v.fase !== 'inactivo' ? v.libro.ejemplarId : null))
+  const vozSonandoAqui = useVozSel((v) => v.libro?.ejemplarId === id && v.fase === 'reproduciendo')
   const { width, height } = useWindowDimensions()
   const [tamMenu, setTamMenu] = useState({ ancho: 344, alto: 108 })
   const control = useRef<ControlLector>(null)
@@ -250,11 +276,12 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   }, [])
   useEffect(() => {
-    if (!listo || cromo || !pistaPendiente) return
+    /* 0.5.6: no se enseña sobre una selección ni al llegar con la voz sonando (se guarda para otra vez). */
+    if (!listo || cromo || !pistaPendiente || seleccion || vozSonandoAqui) return
     setPistaPendiente(false)
     setVerPista(true)
     marcarPistaVista()
-  }, [listo, cromo, pistaPendiente])
+  }, [listo, cromo, pistaPendiente, seleccion, vozSonandoAqui])
   const cerrarPista = useCallback(() => setVerPista(false), [])
 
   /* UX5-04: escondidas, las barras no reciben el foco del teclado; mientras el foco está dentro, no se van. */
@@ -352,7 +379,9 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
         void marcarLeidoAlTerminar(id)
       }
       setUbic(u)
-      setSeleccion(null)
+      /* 0.5.6: solo un movimiento de la persona quita el menú de la selección. La voz no
+         mueve la página con texto elegido, y foliate recoloca al ampliar la selección (`selection`). */
+      if (u.porUsuario && u.motivo !== 'selection') setSeleccion(null)
       const ahora = { cfi: u.cfi, fraccion: u.fraccion }
       // QA RW-02: el «snap» de foliate tras un toque quieto no es pasar página; solo un cambio de lugar esconde la barra.
       const seMovio = debeOcultarBarra(u.motivo, u.porUsuario, lugar.current, ahora)
@@ -677,12 +706,17 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
   const suave = reducirMovimiento() ? {} : { transition: 'transform 280ms ease, opacity 280ms ease' }
   const pieAbajo = hayMini ? ALTO_MINI : 0
   const posMenu = seleccion
-    ? posicionMenu(seleccion, tamMenu, {
-        ancho: width,
-        alto: height,
-        arriba: cromo ? ALTO_BARRA_LECTOR : 0,
-        abajo: pieAbajo + (cromo ? ALTO_BARRA_ABAJO : ALTO_INDICADOR),
-      })
+    ? posicionMenu(
+        seleccion,
+        tamMenu,
+        {
+          ancho: width,
+          alto: height,
+          arriba: cromo ? ALTO_BARRA_LECTOR : 0,
+          abajo: pieAbajo + (cromo ? ALTO_BARRA_ABAJO : ALTO_INDICADOR),
+        },
+        pantallaTactil(),
+      )
     : null
 
   if (error) {
@@ -736,6 +770,7 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
             onSiguiendoVoz={setSiguiendoVoz}
             onPuedeVolver={setPuedeVolver}
             onError={setError}
+            retenerPagina={!!seleccion || hoja === 'nota' || hoja === 'traducir'}
             onToqueCentro={() => {
               setVerPista(false)
               setCromo((c) => {
@@ -1025,10 +1060,11 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
               </Pressable>
             ))}
           </View>
-          <View style={styles.fila}>
-            <BotonIcono icono="nota" etiqueta="Añadir una nota" onPress={() => setHoja('nota')} />
-            <BotonIcono
+          <View style={[styles.fila, styles.filaAcciones]}>
+            <AccionMenu icono="nota" rotulo="Nota" etiqueta="Añadir una nota" onPress={() => setHoja('nota')} />
+            <AccionMenu
               icono="copiar"
+              rotulo="Copiar"
               etiqueta="Copiar"
               onPress={() => {
                 navigator.clipboard
@@ -1037,8 +1073,9 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
                   .catch(() => {})
               }}
             />
-            <BotonIcono
+            <AccionMenu
               icono="auriculares"
+              rotulo="Escuchar"
               etiqueta="Escuchar desde aquí"
               onPress={() => escucharDesde(seleccion.fraseInicio)}
             />
@@ -1058,8 +1095,9 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
                 <Text style={[styles.pastillaTexto, { color: colors.text }]}>A→es Traducir</Text>
               </Pressable>
             ) : null}
-            <BotonIcono
+            <AccionMenu
               icono="close"
+              rotulo="Cerrar"
               etiqueta="Cerrar el menú"
               onPress={() => {
                 control.current?.limpiarSeleccion()
@@ -1119,7 +1157,7 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
         />
       ) : null}
 
-      <PistaLector visible={verPista} papel={papel} onCerrar={cerrarPista} />
+      <PistaLector visible={verPista && !seleccion} papel={papel} onCerrar={cerrarPista} />
 
       {/* Barra de abajo: el capítulo (‹ anterior · dónde vas · siguiente ›) y el avance del libro. También se va sola. */}
       <View
@@ -1558,6 +1596,9 @@ const styles = StyleSheet.create({
   avisoTexto: { fontFamily: fuentes.ui, fontSize: fontSize.sm, lineHeight: 21 },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   menuSel: { borderWidth: 1, borderRadius: 16, padding: 6, gap: 2, width: 344 },
+  filaAcciones: { justifyContent: 'space-around' },
+  accionMenu: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 12, gap: 1 },
+  accionRotulo: { fontFamily: fuentes.ui, fontSize: fontSize.xs, lineHeight: 17 },
   color: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, marginHorizontal: 4 },
   colorElegido: { borderWidth: 3 },
   flotantes: { alignItems: 'center', gap: 8, zIndex: 25 },

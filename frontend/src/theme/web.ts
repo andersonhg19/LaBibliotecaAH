@@ -19,3 +19,12 @@ export const reducirMovimiento = (): boolean => {
     return false
   }
 }
+
+/** Pantalla que se maneja con el dedo (teléfono, tableta): ahí el menú de la selección va debajo. */
+export const pantallaTactil = (): boolean => {
+  try {
+    return esWeb && typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches
+  } catch {
+    return false
+  }
+}

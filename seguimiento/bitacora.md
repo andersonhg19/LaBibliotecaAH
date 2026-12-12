@@ -689,3 +689,13 @@ Pedido del dueño: un estado aparte para lo pendiente que interesa menos, y pode
 | Balda «Para después» en la entrada | No | El dueño lo describe como de menor interés; la entrada es para lo que se va a leer |
 | «Lo dejo para después» (salir de «Leyendo») | Va a «Para después»; se suma «Lo retomo pronto» → «Por leer» | El nombre ya es un estado propio: la hoja ofrece las dos salidas |
 | Nombre de la pestaña de abandonados | `ABANDONADOS` | Como `LEIDOS`: la pestaña es la lista, el estado es `ABANDONADO` |
+
+## 2026-12-12 — 0.5.6: marcar una cita con la voz sonando (rama `fix/056-citas`, sin desplegar)
+
+| Hallazgo (QA 0.5.5) | Arreglo |
+| --- | --- |
+| Con la voz sonando, la selección y su menú se borraban en < 5 s (la voz movía la página) | Con texto elegido, el menú o la nota abiertos, la página no sigue a la voz (que sigue sonando); al soltar vuelve a la frase que suena. Solo un movimiento de la persona quita el menú |
+| `reading 'getContents'` al entrar al lector con la voz sonando | `renderer?.` antes de que foliate abra el libro |
+| La pista «Toca el centro…» tapaba la selección | No sale con selección ni al llegar con la voz sonando (queda para otra vez) |
+| El menú salía a mitad del arrastre y arriba, donde iOS pone su globo | Sale al soltar; en pantallas táctiles va debajo si cabe; rótulos cortos bajo los iconos |
+| En páginas, ampliar la selección con el dedo arrastraba la página | Parche mínimo `BAH 0.5.6` en `public/foliate/paginator.js` (anotado en `VERSION.txt`) |

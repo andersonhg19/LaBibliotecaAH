@@ -53,13 +53,11 @@ jest.mock('@componentes/lector/LectorFoliate', () => {
   })
   return { __esModule: true, default: Doble }
 })
+let mockVoz: Record<string, unknown> = { libro: null, fase: 'inactivo' }
 jest.mock('@contextos/VozContext', () => ({
-  motor: new Proxy(
-    {},
-    { get: (_t, k: string) => (k === 'obtener' ? () => ({ libro: null, fase: 'inactivo' }) : () => {}) },
-  ),
-  useVoz: () => ({ libro: null, fase: 'inactivo' }),
-  useVozSel: (elegir: (e: unknown) => unknown) => elegir({ libro: null, fase: 'inactivo' }),
+  motor: new Proxy({}, { get: (_t, k: string) => (k === 'obtener' ? () => mockVoz : () => {}) }),
+  useVoz: () => mockVoz,
+  useVozSel: (elegir: (e: unknown) => unknown) => elegir(mockVoz),
 }))
 
 const ok = <T,>(object: T) => ({ correct: true, message: 'OK', errorCode: 0, object })
@@ -108,6 +106,7 @@ const getItem = AsyncStorage.getItem as jest.Mock
 beforeEach(() => {
   jest.clearAllMocks()
   mockProps = null
+  mockVoz = { libro: null, fase: 'inactivo' }
   getItem.mockImplementation(() => Promise.resolve(null))
   jest.spyOn(Auth, 'useAuth').mockReturnValue({
     user: { userId: '1', name: 'Anderson', email: 'a@casa', roles: [] },
@@ -233,6 +232,20 @@ describe('La pista de la primera vez', () => {
     // Tocar el centro (como pide la pista) la cierra.
     act(() => mockProps!.onToqueCentro?.())
     expect(r.queryByTestId('pista-lector')).toBeNull()
+    r.unmount()
+    jest.useRealTimers()
+  })
+
+  it('0.5.6: al llegar con la voz sonando no sale (no tapa el texto que se va a marcar); queda para otra vez', async () => {
+    jest.useFakeTimers()
+    mockVoz = { libro: { ejemplarId: 'ej-guardian' }, fase: 'reproduciendo' }
+    const r = render(
+      <LectorScreen navigation={nav as never} route={{ key: 'l', name: 'Leer', params: { id: 'ej-guardian' } }} />,
+      { wrapper: Envoltura },
+    )
+    await act(() => jest.advanceTimersByTimeAsync(6_000))
+    expect(r.queryByTestId('pista-lector')).toBeNull()
+    expect(AsyncStorage.setItem).not.toHaveBeenCalledWith(CLAVE_PISTA, '1')
     r.unmount()
     jest.useRealTimers()
   })
