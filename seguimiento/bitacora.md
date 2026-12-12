@@ -743,3 +743,21 @@ Del QA en el móvil (320–430 px) y en el PC (768–1920 px), solo defectos; el
 | Una selección viva fuera de la vista dejaba la página sin seguir a la voz ni deslizarse | Pasar página suelta lo elegido (no al desplazarse en «Hojas»); solo retiene lo elegido que se ve (`seVe`); «Volver a la voz» lo suelta |
 | Esc en otra pantalla cerraba el panel de debajo (y dejaba una entrada huérfana en el historial); un Esc cerraba panel y «Elegir» a la vez | `useEscape` con pila (un Esc, lo de más arriba) y solo con la biblioteca enfocada |
 | «Siguiente» por partes, con la duración estimada, marcaba leído antes de tiempo | Solo con la duración de verdad, y «casi al final» es como mucho el último décimo del capítulo |
+
+## 2026-12-12 — 0.6.0 (parte D): el catálogo en dos filas y los filtros plegados (rama `feat/060-d`)
+
+Pedido del dueño: que los filtros tengan «ese toque de calidad», limpio y sin saturar; acordeones y hojas para
+minimizar. Auditoría UX: en un iPhone 13 los controles del catálogo ocupaban 288 px antes del primer libro (seis
+franjas); la hoja de filtros, tres pantallas con el botón al final.
+
+| Antes | Ahora |
+|---|---|
+| Búsqueda; «TU LECTURA» + pestañas; «MÁS» + pestañas; fila Filtros · Orden · Elegir · vista; «15 libros» | Búsqueda con embudo (insignia de latón con el número), orden y vista al lado; UNA fila de estados con un filete de latón antes de Favoritos · Deseos · Documentos. 106 px en el iPhone 13 |
+| «15 libros» suelto (la cuenta iba también en la pestaña) | La cuenta solo en la pestaña; con filtros, una fila «7 de 15» + fichas quitables + «Limpiar» (sin filtros no existe) |
+| «Elegir» y rejilla/lista en la fila de herramientas | Botón de la vista (su icono es la vista actual) → hoja «La lista»: «Ver como» (Portadas/Fichas) y «Elegir varios»; mantener pulsado un libro también empieza a elegir, con ese elegido |
+| Hoja de filtros plana: Formato primero, 12 géneros, 30 autores, botón al final | Acordeones (`Acordeon`) con lo elegido en la cabecera, en orden Género → Autor → Etiqueta → Calificación y notas → Año → Formato; seis valores y «Ver los N» (lo elegido siempre a la vista); buscador en Autor con más de 12; pie FIJO de la `Hoja` (prop `pie`) con «Limpiar» y «Ver N libros» (la cuenta de la lista, que ya se filtra en vivo) |
+| Orden en fichas sueltas | Una columna de opciones por grupo (`FilaOpcion`), la elegida con la placa |
+| Tres lenguajes de «elegido» (placa en pestañas, relleno miel con ✓ en los chips) | Uno: la placa de latón (también el `Chip`, con su ✓ y texto en seminegrita). Contraste medido en la prueba |
+
+Pruebas: `CatalogoYFiltros060.test.tsx` (nueva); ajustadas `PorLeerYLote054`, `ParaDespues055`, `ArreglosVisuales056`,
+`BibliotecaDeLujo` y `lote.test.ts` (ayuda común `elegirVarios` en `pruebas/entornoDePantallas.tsx`).

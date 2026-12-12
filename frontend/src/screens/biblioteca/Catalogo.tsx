@@ -15,9 +15,11 @@ import AppText from '@componentes/atoms/Text'
 import Portada from '@componentes/estanteria/Portada'
 import { etiquetaLibro } from '@componentes/estanteria/tiposLibro'
 import { ALTO_MINI } from '@componentes/lector/disenoLector'
+import Acordeon from '@componentes/molecules/Acordeon'
 import EmptyState from '@componentes/molecules/EmptyState'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
 import EstadoError from '@componentes/molecules/EstadoError'
+import FilaOpcion from '@componentes/molecules/FilaOpcion'
 import Hoja from '@componentes/molecules/Hoja'
 import MarcaSinConexion from '@componentes/molecules/MarcaSinConexion'
 import { useQuitarDeLeyendo } from '@componentes/molecules/QuitarDeLeyendo'
@@ -35,7 +37,6 @@ import {
   EstadoFiltros,
   FILTROS_INICIALES,
   GRUPOS_ORDEN,
-  GRUPOS_PESTANA,
   ORDENES,
   PESTANAS,
   TAMANO_PAGINA,
@@ -51,6 +52,9 @@ import {
   paginasTrasRefresco,
   pestanasVisibles,
   refrescoDePaginas,
+  resumenAnios,
+  resumenValoracion,
+  textoVerLibros,
 } from '@logica/filtros'
 import { autoresTexto, cuentaDePestana, duracion, fechaCorta, nombreEstado, plural } from '@logica/formato'
 import { alEntrarEnLeyendo, esSoloRegistro, sincronizarLeyendo, tieneVoz } from '@logica/leyendo'
@@ -59,7 +63,7 @@ import { HUECO_FLOTANTE, esApaisado } from '@pantallas/biblioteca/flotante'
 import { librosService } from '@servicios/bibliotecaService'
 import { fontSize, fuentes } from '@tema'
 import { textoLegibleSobre } from '@tema/contraste'
-import { placaActiva } from '@tema/materiales'
+import { LATON_PLANO, TINTA_LATON, placaActiva } from '@tema/materiales'
 import { web } from '@tema/web'
 import type { EjemplarDTO, EstadoLectura, FacetasDTO, Orden, Pestana } from '@tipos'
 import { estadoElegible } from '@utils/aria'
@@ -119,14 +123,13 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [rejilla, setRejilla] = useState(true)
-  const [hoja, setHoja] = useState<'filtros' | 'orden' | null>(null)
+  const [hoja, setHoja] = useState<'filtros' | 'orden' | 'opciones' | null>(null)
   const [facetas, setFacetas] = useState<FacetasDTO | null>(null)
   /* 0.5.4: elegir varios libros para cambiarles el estado a la vez. null = no se está eligiendo. */
   const [seleccion, setSeleccion] = useState<string[] | null>(null)
   const [hojaLote, setHojaLote] = useState(false)
   const [aplicando, setAplicando] = useState<EstadoLectura | null>(null)
   const [turnoCuentas, setTurnoCuentas] = useState(0)
-  const [anchoHerramientas, setAnchoHerramientas] = useState(0)
   const { showToast } = useToast()
   const { prefs } = usePreferencias()
   const hayMini = useVozSel((v) => !!v.libro && v.fase !== 'inactivo')
@@ -315,11 +318,10 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
   const anchoPortada = rejilla ? Math.floor((Math.min(width, 1400) - 24) / columnas) - 24 : 56
   const chips = chipsActivos(filtros)
   const nFiltros = contarFiltros(filtros)
-  /* Por debajo de este ancho «Elegir» no cabe como ficha con texto junto a filtros, orden y vista. */
-  const elegirCompacto = anchoHerramientas > 0 && anchoHerramientas < 400
   const ordenActual = ORDENES.find((o) => o.clave === filtros.orden)?.nombre ?? ''
   /* 0.5.5: las pestañas de estado ocasionales (Para después, Abandonados, Sin estado) solo si tienen algo. */
   const visibles = pestanasVisibles(facetas?.pestanas, filtros.pestana)
+  const enLaPestana = cuentaDe(facetas?.pestanas, filtros.pestana)
 
   /* Una pestaña: su nombre y, aparte y más suave, cuántos hay (0.5.4). */
   const pestana = (p: (typeof PESTANAS)[number]) => {
@@ -358,42 +360,33 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
     )
   }
 
-  /* La fila de pestañas se desvanece por la derecha SOLO si sigue (QA RW-05): con una máscara, no con un bloque de color. */
-  /* En horizontal (poco alto) todas las pestañas van en UNA fila que se desplaza, junto a las herramientas. */
-  const filaUnica = (
+  /*
+   * 0.6.0 · UNA SOLA FILA DE ESTADOS, sin rótulos («TU LECTURA», «MÁS» parecían un panel de administración): primero
+   * el estado de tus libros y, tras un filete de latón, las otras listas (Favoritos · Deseos · Documentos). La fila
+   * se desvanece por la derecha solo si sigue (QA RW-05), y la pestaña activa se lleva a la vista sola (UX-01).
+   */
+  const deLectura = visibles.filter((p) => p.grupo === 'lectura')
+  const otrasListas = visibles.filter((p) => p.grupo === 'listas')
+  const filaEstados = (
     <ScrollView
       ref={filaPestanas}
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.pestanas}
       accessibilityRole="tablist"
+      accessibilityLabel="Qué libros ver"
       {...propsFila}
       style={[styles.flex, estiloMascara]}
       testID="fila-pestanas"
     >
-      {visibles.map(pestana)}
+      {deLectura.map(pestana)}
+      <View
+        style={[styles.filete, { backgroundColor: colors.primaryLight }]}
+        accessible={false}
+        testID="filete-listas"
+      />
+      {otrasListas.map(pestana)}
     </ScrollView>
-  )
-  /* 0.5.4: de pie, dos grupos con su rótulo: el estado de tus libros y las otras listas. */
-  const gruposPestanas = (
-    <View style={styles.grupos} testID="fila-pestanas">
-      {GRUPOS_PESTANA.map((g) => (
-        <View key={g.clave} style={styles.grupo}>
-          <Text style={[styles.rotuloGrupo, { color: colors.textSecondary }]} accessibilityRole="header">
-            {g.nombre}
-          </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.pestanas}
-            accessibilityRole="tablist"
-            accessibilityLabel={g.nombre}
-          >
-            {visibles.filter((p) => p.grupo === g.clave).map(pestana)}
-          </ScrollView>
-        </View>
-      ))}
-    </View>
   )
 
   const campoBusqueda = (
@@ -402,41 +395,84 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
       accessibilityLabel="Buscar en tu biblioteca"
       value={texto}
       onChangeText={setTexto}
-      placeholder="Buscar por título, autor, etiqueta…"
+      placeholder={apaisado ? 'Buscar por título, autor, etiqueta…' : width < 360 ? 'Buscar…' : 'Buscar título, autor…'}
       testID="buscar"
       autoFocus={apaisado}
       compacto
     />
   )
 
-  const cuenta =
-    total != null ? (
-      <Text style={[styles.cuenta, { color: colors.textSecondary }]} numberOfLines={1} testID="cuenta-catalogo">
-        {cuentaDePestana(filtros.pestana, total)}
-      </Text>
-    ) : null
+  /* Filtros: el embudo con su cuenta en una placa de latón pequeña, solo si hay alguno puesto. */
+  const botonFiltros = (
+    <View style={styles.conInsignia}>
+      <BotonIcono
+        icono="filtro"
+        etiqueta={`Filtros${nFiltros ? `, ${nFiltros} activos` : ''}`}
+        activo={nFiltros > 0}
+        onPress={() => setHoja('filtros')}
+        testID="abrir-filtros"
+      />
+      {nFiltros ? (
+        <View
+          style={[styles.insignia, { backgroundColor: LATON_PLANO, borderColor: colors.surface }]}
+          pointerEvents="none"
+          accessible={false}
+          testID="insignia-filtros"
+        >
+          <Text style={[styles.insigniaTexto, { color: TINTA_LATON }]}>{nFiltros}</Text>
+        </View>
+      ) : null}
+    </View>
+  )
+  const botonOrden = (
+    <BotonIcono
+      icono="orden"
+      etiqueta={`Ordenar: ${ordenActual}`}
+      onPress={() => setHoja('orden')}
+      testID="abrir-orden"
+    />
+  )
+  /*
+   * «Ver como» y «Elegir varios» se usan poco: van en una hoja (y elegir, también manteniendo pulsado un libro). El
+   * botón lleva el icono de la vista actual (no otro «⋯»: el de la cabecera queda justo encima).
+   */
+  const botonOpciones = (
+    <BotonIcono
+      icono={rejilla ? 'rejilla' : 'lista'}
+      etiqueta={seleccionando ? 'Vista y elegir (eligiendo)' : 'Vista y elegir varios'}
+      activo={seleccionando ? true : undefined}
+      onPress={() => setHoja('opciones')}
+      testID="opciones-catalogo"
+    />
+  )
 
-  const chipsFiltros = chips.length ? (
-    <View style={styles.chips}>
+  /* Con filtros puestos: cuántos quedan de cuántos, cada filtro quitable y «Limpiar». Sin filtros, la fila no existe. */
+  const filaActivos = chips.length ? (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.activos}
+      testID="filtros-activos"
+    >
+      {total != null ? (
+        <Text style={[styles.cuenta, { color: colors.textSecondary }]} numberOfLines={1} testID="cuenta-catalogo">
+          {enLaPestana != null && enLaPestana >= total ? `${total} de ${enLaPestana}` : plural(total, 'libro')}
+        </Text>
+      ) : null}
       {chips.map((c) => (
         <Chip key={c.clave} etiqueta={c.etiqueta} quitable onPress={() => setFiltros(c.quitar)} />
       ))}
-      <Chip
-        etiqueta="Limpiar"
-        quitable
-        accessibilityLabel="Quitar todos los filtros"
+      <Pressable
         onPress={() => setFiltros(limpiarFiltros)}
-      />
-    </View>
+        accessibilityRole="button"
+        accessibilityLabel="Quitar todos los filtros"
+        testID="limpiar-filtros"
+        style={({ pressed }) => [styles.enlace, pressed && { opacity: 0.7 }, web({ cursor: 'pointer' })]}
+      >
+        <Text style={[styles.enlaceTexto, { color: colors.primary }]}>Limpiar</Text>
+      </Pressable>
+    </ScrollView>
   ) : null
-
-  const botonVista = (
-    <BotonIcono
-      icono={rejilla ? 'lista' : 'rejilla'}
-      etiqueta={rejilla ? 'Ver como lista' : 'Ver como rejilla'}
-      onPress={() => setRejilla((r) => !r)}
-    />
-  )
 
   /*
    * En horizontal (alto < 500, UX-12 y diseño 3) todo va en UNA fila junto a la
@@ -464,89 +500,31 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
         ) : (
           <>
             <BotonIcono icono="search" etiqueta="Buscar" onPress={() => setLupaAbierta(true)} testID="abrir-busqueda" />
-            {filaUnica}
-            <BotonIcono
-              icono="filtro"
-              etiqueta={`Filtros${nFiltros ? `, ${nFiltros} activos` : ''}`}
-              activo={nFiltros > 0}
-              onPress={() => setHoja('filtros')}
-              testID="abrir-filtros"
-            />
-            <BotonIcono
-              icono="orden"
-              etiqueta={`Ordenar: ${ordenActual}`}
-              onPress={() => setHoja('orden')}
-              testID="abrir-orden"
-            />
-            {puedeElegir ? (
-              <BotonIcono
-                icono="check"
-                etiqueta={seleccionando ? 'Terminar de elegir' : 'Elegir varios libros'}
-                activo={seleccionando}
-                onPress={() => setSeleccion((s) => (s ? null : []))}
-                testID="seleccionar"
-              />
-            ) : null}
-            {botonVista}
+            {filaEstados}
+            {botonFiltros}
+            {botonOrden}
+            {botonOpciones}
           </>
         )}
       </View>
-      {chipsFiltros}
+      {filaActivos}
     </View>
   ) : (
+    /*
+     * 0.6.0 · DE PIE, DOS FILAS (antes seis franjas: 288 px de controles en un iPhone antes del primer libro):
+     * la búsqueda con filtros, orden y «⋯» al lado, y la fila de estados. La tercera, solo con filtros puestos.
+     */
     <>
       {cabecera}
-      <View style={styles.controles}>
-        {campoBusqueda}
-        {gruposPestanas}
-        {/* 0.5.6: la fila no se sale de la pantalla. Filtros y orden se estrechan (el orden corta su nombre con «…»)
-            y, si aun así no cabe, «Elegir» queda en un botón con su icono. Antes medía 433 px fijos y el botón de
-            la vista quedaba fuera en cualquier teléfono. */}
-        <View
-          style={[styles.herramientas, { borderTopColor: colors.border }]}
-          onLayout={(ev) => setAnchoHerramientas(ev.nativeEvent.layout.width)}
-          testID="herramientas-catalogo"
-        >
-          <View style={styles.herramientasIzquierda}>
-            <Chip
-              etiqueta={nFiltros ? `Filtros (${nFiltros})` : 'Filtros'}
-              icono="filtro"
-              activo={nFiltros > 0}
-              onPress={() => setHoja('filtros')}
-              accessibilityLabel={`Filtros${nFiltros ? `, ${nFiltros} activos` : ''}`}
-              testID="abrir-filtros"
-            />
-            <Chip
-              etiqueta={ordenActual}
-              icono="orden"
-              encoger
-              onPress={() => setHoja('orden')}
-              accessibilityLabel={`Ordenar: ${ordenActual}`}
-              testID="abrir-orden"
-            />
-          </View>
-          {puedeElegir && elegirCompacto ? (
-            <BotonIcono
-              icono="check"
-              etiqueta={seleccionando ? 'Terminar de elegir libros' : 'Elegir varios libros'}
-              activo={seleccionando}
-              onPress={() => setSeleccion((s) => (s ? null : []))}
-              testID="seleccionar"
-            />
-          ) : puedeElegir ? (
-            <Chip
-              etiqueta="Elegir"
-              icono={seleccionando ? undefined : 'check'}
-              activo={seleccionando}
-              onPress={() => setSeleccion((s) => (s ? null : []))}
-              accessibilityLabel={seleccionando ? 'Terminar de elegir libros' : 'Elegir varios libros'}
-              testID="seleccionar"
-            />
-          ) : null}
-          {botonVista}
+      <View style={styles.controles} testID="controles-catalogo">
+        <View style={styles.filaBusqueda}>
+          <View style={styles.flex}>{campoBusqueda}</View>
+          {botonFiltros}
+          {botonOrden}
+          {botonOpciones}
         </View>
-        {chipsFiltros}
-        {cuenta}
+        <View style={styles.filaPestanas}>{filaEstados}</View>
+        {filaActivos}
       </View>
     </>
   )
@@ -554,6 +532,9 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
   /* 0.5.4: eligiendo, tocar un libro lo marca o lo desmarca (casilla) en vez de abrir su ficha. */
   const tocarLibro = (item: EjemplarDTO) =>
     seleccionando ? setSeleccion((s) => alternarSeleccion(s ?? [], item.id)) : onAbrir(item)
+  /* 0.6.0: mantener pulsado un libro empieza a elegir, con ese ya elegido (como en las fotos del teléfono). */
+  const mantenerLibro = (item: EjemplarDTO) =>
+    puedeElegir && item.tipo === 'LIBRO' && !seleccionando ? () => setSeleccion([item.id]) : undefined
   const comoBoton = (item: EjemplarDTO) =>
     seleccionando
       ? estadoElegible('checkbox', !!seleccion?.includes(item.id))
@@ -584,6 +565,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
       <View style={{ width: anchoPortada + 24 }}>
         <Pressable
           onPress={() => tocarLibro(item)}
+          onLongPress={mantenerLibro(item)}
           {...comoBoton(item)}
           accessibilityLabel={etiquetaLibro(item)}
           testID={`catalogo-${item.id}`}
@@ -613,6 +595,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
       <View style={[styles.fichaFila, { borderColor: colors.border, backgroundColor: colors.card }]}>
         <Pressable
           onPress={() => tocarLibro(item)}
+          onLongPress={mantenerLibro(item)}
           {...comoBoton(item)}
           accessibilityLabel={etiquetaLibro(item)}
           testID={`catalogo-${item.id}`}
@@ -796,48 +779,123 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
           ))}
         </View>
       </Hoja>
-      <Hoja visible={hoja === 'orden'} titulo="Ordenar por" onCerrar={() => setHoja(null)}>
+      <Hoja visible={hoja === 'orden'} titulo="Ordenar por" onCerrar={() => setHoja(null)} ancho={440}>
+        {/* 0.6.0: una columna de opciones por grupo (antes, fichas sueltas): la elegida, con la placa de latón. */}
         {GRUPOS_ORDEN.map((g) => (
           <View key={g.clave} style={styles.grupoOrden} accessibilityRole="radiogroup" accessibilityLabel={g.nombre}>
             <AppText variant="label">{g.nombre}</AppText>
-            <View style={styles.chips}>
-              {ORDENES.filter((o) => o.grupo === g.clave).map((o) => (
-                <Chip
-                  key={o.clave}
-                  rol="radio"
-                  etiqueta={o.nombre}
-                  activo={filtros.orden === o.clave}
-                  onPress={() => {
-                    setFiltros((f) => ({ ...f, orden: o.clave }))
-                    setHoja(null)
-                  }}
-                  testID={`orden-${o.clave}`}
-                />
-              ))}
-            </View>
+            {ORDENES.filter((o) => o.grupo === g.clave).map((o) => (
+              <FilaOpcion
+                key={o.clave}
+                titulo={o.nombre}
+                elegida={filtros.orden === o.clave}
+                onPress={() => {
+                  setFiltros((f) => ({ ...f, orden: o.clave }))
+                  setHoja(null)
+                }}
+                testID={`orden-${o.clave}`}
+              />
+            ))}
           </View>
         ))}
       </Hoja>
 
-      <Hoja visible={hoja === 'filtros'} titulo="Filtros" onCerrar={() => setHoja(null)} testID="hoja-filtros">
+      <Hoja
+        visible={hoja === 'opciones'}
+        titulo="La lista"
+        onCerrar={() => setHoja(null)}
+        ancho={440}
+        testID="hoja-opciones-catalogo"
+      >
+        <View accessibilityRole="radiogroup" accessibilityLabel="Ver como" style={styles.grupoOrden}>
+          <AppText variant="label">Ver como</AppText>
+          {(
+            [
+              [true, 'rejilla', 'Portadas', 'Las cubiertas, en estantes.'],
+              [false, 'lista', 'Fichas', 'Con autor, año, estado y notas de cada libro.'],
+            ] as const
+          ).map(([esRejilla, icono, titulo, detalle]) => (
+            <FilaOpcion
+              key={icono}
+              icono={icono}
+              titulo={titulo}
+              detalle={detalle}
+              elegida={rejilla === esRejilla}
+              onPress={() => {
+                setHoja(null)
+                setRejilla(esRejilla)
+              }}
+              testID={`vista-${icono}`}
+            />
+          ))}
+        </View>
+        {puedeElegir ? (
+          <View style={styles.grupoOrden}>
+            <AppText variant="label">Varios a la vez</AppText>
+            <FilaOpcion
+              icono={seleccionando ? 'close' : 'check'}
+              titulo={seleccionando ? 'Terminar de elegir' : 'Elegir varios libros'}
+              detalle={
+                seleccionando ? undefined : 'Para cambiarles el estado a la vez. También manteniendo pulsado uno.'
+              }
+              onPress={() => {
+                setHoja(null)
+                setSeleccion((s) => (s ? null : []))
+              }}
+              testID="seleccionar"
+            />
+          </View>
+        ) : null}
+      </Hoja>
+
+      {/*
+       * 0.6.0 · LA HOJA DE FILTROS, PLEGADA: cada sección es un acordeón que dice en su cabecera lo que llevas
+       * elegido; enseña los seis valores con más libros y «Ver los N»; Autor trae su buscador cuando son muchos. El
+       * pie queda fijo con «Limpiar» y «Ver N libros» (la lista de detrás ya se filtró en vivo: es su cuenta).
+       */}
+      <Hoja
+        visible={hoja === 'filtros'}
+        titulo="Filtros"
+        onCerrar={() => setHoja(null)}
+        testID="hoja-filtros"
+        pie={
+          <>
+            <Button
+              title="Limpiar"
+              variant="secondary"
+              onPress={() => setFiltros(limpiarFiltros)}
+              disabled={!nFiltros}
+              style={styles.flex}
+              testID="filtros-limpiar"
+            />
+            <Button
+              title={textoVerLibros(total)}
+              onPress={() => setHoja(null)}
+              style={styles.flexDoble}
+              testID="filtros-ver"
+            />
+          </>
+        }
+      >
         {!facetas ? (
           <Spinner />
         ) : (
-          <>
-            {/* 0.5.4: de lo más corto a lo más largo (formato, género, etiqueta, autor), cada valor con su cuenta. */}
-            <SeccionFacetas
-              titulo="Formato"
-              valores={facetas.formatos.map((x) => x.nombre)}
-              cuentas={facetas.formatos}
-              activos={filtros.formatos}
-              onAlternar={(v) => setFiltros((f) => ({ ...f, formatos: alternar(f.formatos, v) }))}
-            />
+          <View>
             <SeccionFacetas
               titulo="Género"
               valores={facetas.generos.map((x) => x.nombre)}
               cuentas={facetas.generos}
               activos={filtros.generos}
               onAlternar={(v) => setFiltros((f) => ({ ...f, generos: alternar(f.generos, v) }))}
+              plegable={{ abierta: true, testID: 'faceta-genero' }}
+            />
+            <SeccionFacetas
+              titulo="Autor"
+              valores={facetas.autores.map((x) => x.nombre)}
+              cuentas={facetas.autores}
+              activos={filtros.autores}
+              onAlternar={(v) => setFiltros((f) => ({ ...f, autores: alternar(f.autores, v) }))}
+              plegable={{ buscable: true, testID: 'faceta-autor' }}
             />
             <SeccionFacetas
               titulo="Etiqueta"
@@ -845,67 +903,78 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
               cuentas={facetas.etiquetas}
               activos={filtros.etiquetas}
               onAlternar={(v) => setFiltros((f) => ({ ...f, etiquetas: alternar(f.etiquetas, v) }))}
+              plegable={{ testID: 'faceta-etiqueta' }}
             />
-            <SeccionFacetas
-              titulo="Autor"
-              valores={facetas.autores.slice(0, 30).map((x) => x.nombre)}
-              cuentas={facetas.autores}
-              activos={filtros.autores}
-              onAlternar={(v) => setFiltros((f) => ({ ...f, autores: alternar(f.autores, v) }))}
-            />
-            <AppText variant="label">Año</AppText>
-            {filtros.anioDesde != null && filtros.anioHasta != null && filtros.anioDesde > filtros.anioHasta ? (
-              <Text style={[styles.aviso, { color: colors.warning }]}>⚠ {MENSAJES.rangoAniosInvertido}</Text>
-            ) : null}
-            <View style={styles.anios}>
-              <View style={styles.flex}>
-                <Input
-                  label="Desde"
-                  keyboardType="number-pad"
-                  value={filtros.anioDesde != null ? String(filtros.anioDesde) : ''}
-                  onChangeText={(t) => setFiltros((f) => ({ ...f, anioDesde: /^\d{1,4}$/.test(t) ? Number(t) : null }))}
-                  placeholder={extremosDeAnios(facetas.anios).min}
-                />
+            <Acordeon
+              titulo="Calificación y notas"
+              resumen={resumenValoracion(filtros)}
+              abierta={filtros.calificacionMin != null || filtros.conNotas}
+              testID="faceta-valoracion"
+            >
+              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Calificación mínima">
+                {[3, 3.5, 4, 4.5, 5].map((c) => (
+                  <Chip
+                    key={c}
+                    rol="radio"
+                    etiqueta={`${String(c).replace('.', ',')}★`}
+                    accessibilityLabel={`${String(c).replace('.', ',')} estrellas o más`}
+                    activo={filtros.calificacionMin === c}
+                    onPress={() => setFiltros((f) => ({ ...f, calificacionMin: f.calificacionMin === c ? null : c }))}
+                  />
+                ))}
               </View>
-              <View style={styles.flex}>
-                <Input
-                  label="Hasta"
-                  keyboardType="number-pad"
-                  value={filtros.anioHasta != null ? String(filtros.anioHasta) : ''}
-                  onChangeText={(t) => setFiltros((f) => ({ ...f, anioHasta: /^\d{1,4}$/.test(t) ? Number(t) : null }))}
-                  placeholder={extremosDeAnios(facetas.anios).max}
-                />
-              </View>
-            </View>
-            <AppText variant="label">Calificación mínima</AppText>
-            <View style={styles.chips}>
-              {[3, 3.5, 4, 4.5, 5].map((c) => (
+              <View style={styles.chips}>
                 <Chip
-                  key={c}
-                  etiqueta={`${String(c).replace('.', ',')}★`}
-                  activo={filtros.calificacionMin === c}
-                  onPress={() => setFiltros((f) => ({ ...f, calificacionMin: f.calificacionMin === c ? null : c }))}
+                  etiqueta="Con notas"
+                  icono="nota"
+                  activo={filtros.conNotas}
+                  onPress={() => setFiltros((f) => ({ ...f, conNotas: !f.conNotas }))}
                 />
-              ))}
-            </View>
-            <View style={styles.chips}>
-              <Chip
-                etiqueta="Con notas"
-                icono="nota"
-                activo={filtros.conNotas}
-                onPress={() => setFiltros((f) => ({ ...f, conNotas: !f.conNotas }))}
-              />
-            </View>
-            <View style={styles.anios}>
-              <Button
-                title="Limpiar"
-                variant="secondary"
-                onPress={() => setFiltros(limpiarFiltros)}
-                style={styles.flex}
-              />
-              <Button title="Ver libros" onPress={() => setHoja(null)} style={styles.flex} />
-            </View>
-          </>
+              </View>
+            </Acordeon>
+            <Acordeon
+              titulo="Año"
+              resumen={resumenAnios(filtros)}
+              abierta={filtros.anioDesde != null || filtros.anioHasta != null}
+              testID="faceta-anio"
+            >
+              {filtros.anioDesde != null && filtros.anioHasta != null && filtros.anioDesde > filtros.anioHasta ? (
+                <Text style={[styles.aviso, { color: colors.warning }]}>⚠ {MENSAJES.rangoAniosInvertido}</Text>
+              ) : null}
+              <View style={styles.anios}>
+                <View style={styles.flex}>
+                  <Input
+                    label="Desde"
+                    keyboardType="number-pad"
+                    value={filtros.anioDesde != null ? String(filtros.anioDesde) : ''}
+                    onChangeText={(t) =>
+                      setFiltros((f) => ({ ...f, anioDesde: /^\d{1,4}$/.test(t) ? Number(t) : null }))
+                    }
+                    placeholder={extremosDeAnios(facetas.anios).min}
+                  />
+                </View>
+                <View style={styles.flex}>
+                  <Input
+                    label="Hasta"
+                    keyboardType="number-pad"
+                    value={filtros.anioHasta != null ? String(filtros.anioHasta) : ''}
+                    onChangeText={(t) =>
+                      setFiltros((f) => ({ ...f, anioHasta: /^\d{1,4}$/.test(t) ? Number(t) : null }))
+                    }
+                    placeholder={extremosDeAnios(facetas.anios).max}
+                  />
+                </View>
+              </View>
+            </Acordeon>
+            <SeccionFacetas
+              titulo="Formato"
+              valores={facetas.formatos.map((x) => x.nombre)}
+              cuentas={facetas.formatos}
+              activos={filtros.formatos}
+              onAlternar={(v) => setFiltros((f) => ({ ...f, formatos: alternar(f.formatos, v) }))}
+              plegable={{ testID: 'faceta-formato' }}
+            />
+          </View>
         )}
       </Hoja>
     </>
@@ -915,7 +984,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   contenido: { paddingBottom: HUECO_FLOTANTE, maxWidth: 1400, width: '100%', alignSelf: 'center' },
-  controles: { paddingHorizontal: 16, paddingTop: 8, gap: 4 },
+  controles: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, gap: 4 },
   pestanas: { gap: 6, paddingBottom: 4, paddingRight: 28 },
   pestana: {
     minHeight: 44,
@@ -927,26 +996,31 @@ const styles = StyleSheet.create({
   },
   aviso: { fontFamily: fuentes.ui, fontSize: fontSize.xs },
   pestanaTexto: { fontSize: fontSize.sm },
-  herramientas: {
-    flexDirection: 'row',
+  /* 0.6.0: la búsqueda con filtros, orden y «⋯» al lado; debajo, la fila de estados. */
+  filaBusqueda: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  filaPestanas: { flexDirection: 'row', marginTop: 2 },
+  /* El filete de latón que separa el estado de tus libros de las otras listas (hace el trabajo de los rótulos). */
+  filete: { width: 1, height: 24, alignSelf: 'center', marginHorizontal: 6, opacity: 0.7 },
+  conInsignia: { position: 'relative' },
+  insignia: {
+    position: 'absolute',
+    top: 2,
+    right: 0,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    borderWidth: 1.5,
     alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
-    paddingTop: 8,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
   },
-  herramientasIzquierda: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  /* 0.5.4: los dos grupos de pestañas, cada uno con su rótulo pequeño encima. */
-  grupos: { gap: 6, marginTop: 4 },
-  grupo: { gap: 2 },
-  rotuloGrupo: {
-    fontFamily: fuentes.uiSemi,
-    fontSize: fontSize.xs,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-  },
+  insigniaTexto: { fontFamily: fuentes.uiSemi, fontSize: fontSize.xs, lineHeight: 16, fontVariant: ['tabular-nums'] },
+  activos: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 4, paddingBottom: 4, paddingRight: 16 },
+  enlace: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  enlaceTexto: { fontFamily: fuentes.uiSemi, fontSize: fontSize.sm, textDecorationLine: 'underline' },
+  flexDoble: { flex: 2 },
   pestanaCuenta: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['tabular-nums'] },
-  grupoOrden: { gap: 2, marginBottom: 8 },
+  grupoOrden: { gap: 4, marginBottom: 8 },
   opcionesLote: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8 },
   marcaElegido: {
     position: 'absolute',
@@ -978,13 +1052,7 @@ const styles = StyleSheet.create({
   },
   textoSeleccion: { flex: 1, minWidth: 120, fontFamily: fuentes.uiMedia, fontSize: fontSize.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
-  cuenta: {
-    fontFamily: fuentes.ui,
-    fontSize: fontSize.xs,
-    fontVariant: ['lining-nums'],
-    marginTop: 6,
-    marginBottom: 2,
-  },
+  cuenta: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums'] },
   controlesApaisado: { paddingHorizontal: 8, paddingTop: 4, paddingBottom: 4 },
   filaApaisada: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   cabeceraApaisada: { flexShrink: 0 },

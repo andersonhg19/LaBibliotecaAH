@@ -130,10 +130,12 @@ describe('El catálogo', () => {
   })
 
   it('UX-19: la pestaña Deseos cuenta deseos, no libros', async () => {
-    const r = await alCatalogo()
-    await act(async () => fireEvent.press(r.getByTestId('pestana-DESEOS')))
+    /* 0.6.0: la cuenta va en la pestaña (la línea suelta «2 deseos» se quitó: repetía lo mismo). */
     const n = LIBROS.filter((l) => l.tipo === 'DESEO').length
-    await waitFor(() => expect(r.getByText(n === 1 ? '1 deseo' : `${n} deseos`)).toBeTruthy())
+    const vacias = { autores: [], generos: [], anios: [], formatos: [], etiquetas: [] }
+    mockLibros.facetas.mockResolvedValue(ok({ ...vacias, pestanas: [{ nombre: 'DESEOS', n }] }))
+    const r = await alCatalogo()
+    await waitFor(() => expect(r.getByLabelText(`Deseos, ${n === 1 ? '1 deseo' : `${n} deseos`}`)).toBeTruthy())
   })
 
   it('UX-22: una búsqueda sin resultados lo dice y ofrece limpiarla', async () => {

@@ -1,5 +1,7 @@
 import React from 'react'
 
+import { type RenderResult, fireEvent } from '@testing-library/react-native'
+
 import * as Auth from '@contextos/AuthContext'
 import { PreferenciasProvider } from '@contextos/PreferenciasContext'
 import { ThemeProvider } from '@contextos/ThemeContext'
@@ -40,3 +42,12 @@ export const conSesionAbierta = () =>
     logout: jest.fn(),
     updateUser: jest.fn(),
   })
+
+/**
+ * 0.6.0: «Elegir varios» del catálogo vive en su menú «⋯» (antes era una ficha suelta de la fila de herramientas).
+ * Lo abre y toca «Elegir varios libros» (o «Terminar de elegir», si ya se estaba eligiendo).
+ */
+export const elegirVarios = (r: Pick<RenderResult, 'getByTestId'>) => {
+  fireEvent.press(r.getByTestId('opciones-catalogo'))
+  fireEvent.press(r.getByTestId('seleccionar'))
+}

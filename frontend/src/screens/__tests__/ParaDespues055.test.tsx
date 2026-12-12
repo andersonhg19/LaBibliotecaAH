@@ -16,7 +16,7 @@ import type { EjemplarDTO, Faceta, FiltroLibrosDTO } from '@tipos'
 import { elegirArchivos } from '@utils/elegirArchivos'
 import { MENSAJES } from '@utils/mensajes'
 
-import { Envoltura, conSesionAbierta, navDePrueba, ok } from '../../pruebas/entornoDePantallas'
+import { Envoltura, conSesionAbierta, elegirVarios, navDePrueba, ok } from '../../pruebas/entornoDePantallas'
 
 /**
  * ============================================================================
@@ -141,7 +141,7 @@ const alCatalogo = async () => {
 }
 
 describe('El catálogo', () => {
-  it('«Para después» sale en «Tu lectura» con su cuenta y abre solo esos libros', async () => {
+  it('«Para después» sale entre los estados con su cuenta y abre solo esos libros', async () => {
     const r = await alCatalogo()
     await waitFor(() => expect(r.getByLabelText(`Para después, ${paraDespues.length} libro`)).toBeTruthy())
     await act(async () => fireEvent.press(r.getByTestId('pestana-PARA_DESPUES')))
@@ -168,7 +168,7 @@ describe('El catálogo', () => {
     const r = await alCatalogo()
     const [a] = soloLibros
     await waitFor(() => expect(r.getByTestId(`catalogo-${a.id}`)).toBeTruthy())
-    fireEvent.press(r.getByTestId('seleccionar'))
+    elegirVarios(r)
     fireEvent.press(r.getByTestId(`catalogo-${a.id}`))
     fireEvent.press(r.getByTestId('cambiar-estado-lote'))
     await act(async () => fireEvent.press(r.getByTestId('lote-PARA_DESPUES')))

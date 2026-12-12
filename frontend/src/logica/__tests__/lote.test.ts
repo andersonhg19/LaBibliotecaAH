@@ -1,4 +1,4 @@
-import { GRUPOS_ORDEN, GRUPOS_PESTANA, ORDENES, PESTANAS, cuentaDe } from '@logica/filtros'
+import { GRUPOS_ORDEN, ORDENES, PESTANAS, cuentaDe } from '@logica/filtros'
 import {
   ELECCION_SUBIDA_INICIAL,
   ESTADOS_LOTE,
@@ -112,8 +112,7 @@ describe('Elegir varios en el catálogo', () => {
 })
 
 describe('La barra del catálogo, ordenada', () => {
-  it('las pestañas van en dos grupos: tu lectura (un estado por pestaña) y las otras listas', () => {
-    expect(GRUPOS_PESTANA.map((g) => g.nombre)).toEqual(['Tu lectura', 'Más'])
+  it('las pestañas van en dos grupos (a cada lado del filete): tu lectura (un estado por pestaña) y las otras listas', () => {
     expect(PESTANAS.filter((p) => p.grupo === 'lectura').map((p) => p.nombre)).toEqual([
       'Todo',
       'Leyendo',

@@ -14,7 +14,7 @@ import { CAPITULOS_DEMO, estantesIniciales, librosIniciales } from '@servicios/m
 import type { EjemplarDTO, FiltroLibrosDTO } from '@tipos'
 import type { ProgresoSinConexion } from '@utils/sinConexion'
 
-import { Envoltura, conSesionAbierta, navDePrueba, ok } from '../../pruebas/entornoDePantallas'
+import { Envoltura, conSesionAbierta, elegirVarios, navDePrueba, ok } from '../../pruebas/entornoDePantallas'
 
 /**
  * ============================================================================
@@ -59,7 +59,7 @@ const alCatalogo = async () => {
   })
   /* En el teléfono (cabecera compacta) el catálogo se abre con el botón que alterna la vista. */
   fireEvent.press(r.queryByTestId('vista-catalogo') ?? r.getByTestId('vista-alternar'))
-  await waitFor(() => expect(r.getByTestId('herramientas-catalogo')).toBeTruthy())
+  await waitFor(() => expect(r.getByTestId('controles-catalogo')).toBeTruthy())
   return r
 }
 
@@ -68,28 +68,22 @@ afterEach(() => act(() => Dimensions.set({ window: ventana, screen: ventana })))
 
 const anchoDe = (ancho: number) => ({ nativeEvent: { layout: { x: 0, y: 0, width: ancho, height: 44 } } })
 
-describe('La fila de herramientas del catálogo no se sale de la pantalla', () => {
-  it('en un teléfono estrecho «Elegir» queda en un botón con su icono, y elegir sigue funcionando', async () => {
+describe('La cabecera del catálogo no se sale de la pantalla', () => {
+  /* 0.6.0: ya no hay fila de herramientas: filtros, orden y «⋯» son botones de 44 px junto a la búsqueda. */
+  it('«Elegir varios» está en «⋯» y sigue funcionando', async () => {
     const r = await alCatalogo()
-    await act(async () => fireEvent(r.getByTestId('herramientas-catalogo'), 'layout', anchoDe(340)))
-    const elegir = r.getByTestId('seleccionar')
-    expect(elegir.props.accessibilityLabel).toBe('Elegir varios libros')
-    expect(r.queryByText('Elegir')).toBeNull()
-    await act(async () => fireEvent.press(elegir))
-    expect(r.getByTestId('seleccionar').props.accessibilityLabel).toBe('Terminar de elegir libros')
+    expect(r.queryByTestId('herramientas-catalogo')).toBeNull()
+    fireEvent.press(r.getByTestId('opciones-catalogo'))
+    expect(r.getByTestId('seleccionar').props.accessibilityLabel).toMatch(/^Elegir varios libros/)
+    await act(async () => fireEvent.press(r.getByTestId('seleccionar')))
+    expect(r.getByTestId('barra-seleccion')).toBeTruthy()
+    fireEvent.press(r.getByTestId('opciones-catalogo'))
+    expect(r.getByTestId('seleccionar').props.accessibilityLabel).toBe('Terminar de elegir')
   })
 
-  it('con sitio, «Elegir» es una ficha con su texto', async () => {
+  it('el orden es un icono que dice al lector de pantalla cuál es', async () => {
     const r = await alCatalogo()
-    await act(async () => fireEvent(r.getByTestId('herramientas-catalogo'), 'layout', anchoDe(700)))
-    expect(r.getByText('Elegir')).toBeTruthy()
-  })
-
-  it('el orden puede estrecharse (corta su nombre con «…») sin cortar lo que oye el lector de pantalla', async () => {
-    const r = await alCatalogo()
-    const orden = r.getByTestId('abrir-orden')
-    expect(StyleSheet.flatten(orden.props.style)).toEqual(expect.objectContaining({ flexShrink: 1, minWidth: 0 }))
-    expect(orden.props.accessibilityLabel).toMatch(/^Ordenar: /)
+    expect(r.getByTestId('abrir-orden').props.accessibilityLabel).toMatch(/^Ordenar: /)
   })
 
   it('mientras se eligen libros, el «+» flotante se esconde (tapaba «Todos» de la barra)', async () => {
@@ -98,9 +92,9 @@ describe('La fila de herramientas del catálogo no se sale de la pantalla', () =
     act(() => Dimensions.set({ window: telefono, screen: telefono }))
     const r = await alCatalogo()
     expect(r.getByTestId('flotante-traer')).toBeTruthy()
-    await act(async () => fireEvent.press(r.getByTestId('seleccionar')))
+    elegirVarios(r)
     expect(r.queryByTestId('flotante-traer')).toBeNull()
-    await act(async () => fireEvent.press(r.getByTestId('seleccionar')))
+    elegirVarios(r)
     expect(r.getByTestId('flotante-traer')).toBeTruthy()
   })
 })

@@ -12,6 +12,8 @@ import { estantesIniciales, librosIniciales } from '@servicios/mock/datos'
 import type { EjemplarDTO, FiltroLibrosDTO } from '@tipos'
 import { elegirArchivos } from '@utils/elegirArchivos'
 
+import { elegirVarios } from '../../pruebas/entornoDePantallas'
+
 /**
  * ============================================================================
  * 0.5.4 · «POR LEER», LA BARRA DEL CATÁLOGO Y EL MISMO CAMBIO PARA VARIOS LIBROS
@@ -137,8 +139,9 @@ describe('La barra del catálogo', () => {
   it('cada pestaña dice cuántos libros tiene, sin pedir abrir los filtros', async () => {
     const r = await alCatalogo()
     await waitFor(() => expect(r.getByLabelText(/^Por leer, 31/)).toBeTruthy())
-    expect(r.getByText('Tu lectura')).toBeTruthy()
-    expect(r.getByText('Más')).toBeTruthy()
+    /* 0.6.0: sin rótulos; un filete separa el estado de tus libros de las otras listas. */
+    expect(r.queryByText('Tu lectura')).toBeNull()
+    expect(r.getByTestId('filete-listas')).toBeTruthy()
   })
 
   it('la hoja de orden agrupa los órdenes y elegir uno la cierra', async () => {
@@ -157,7 +160,7 @@ describe('Elegir varios libros en el catálogo', () => {
     const r = await alCatalogo()
     const [a, b] = soloLibros
     await waitFor(() => expect(r.getByTestId(`catalogo-${a.id}`)).toBeTruthy())
-    fireEvent.press(r.getByTestId('seleccionar'))
+    elegirVarios(r)
     expect(r.getByTestId('barra-seleccion')).toBeTruthy()
     expect(r.getByTestId('cambiar-estado-lote').props.accessibilityState.disabled).toBe(true)
     fireEvent.press(r.getByTestId(`catalogo-${a.id}`))
@@ -175,7 +178,7 @@ describe('Elegir varios libros en el catálogo', () => {
     const r = await alCatalogo()
     const [a] = soloLibros
     await waitFor(() => expect(r.getByTestId(`catalogo-${a.id}`)).toBeTruthy())
-    fireEvent.press(r.getByTestId('seleccionar'))
+    elegirVarios(r)
     fireEvent.press(r.getByTestId(`catalogo-${a.id}`))
     fireEvent.press(r.getByTestId(`catalogo-${a.id}`))
     expect(r.getByTestId(`catalogo-${a.id}`).props.accessibilityState.checked).toBe(false)
@@ -193,7 +196,7 @@ describe('Elegir varios libros en el catálogo', () => {
     const r = await alCatalogo()
     const [a] = soloLibros
     await waitFor(() => expect(r.getByTestId(`catalogo-${a.id}`)).toBeTruthy())
-    fireEvent.press(r.getByTestId('seleccionar'))
+    elegirVarios(r)
     fireEvent.press(r.getByTestId(`catalogo-${a.id}`))
     fireEvent.press(r.getByTestId('cambiar-estado-lote'))
     await act(async () => fireEvent.press(r.getByTestId('lote-LEIDO')))
@@ -204,7 +207,9 @@ describe('Elegir varios libros en el catálogo', () => {
   it('en Deseos no se eligen libros', async () => {
     const r = await alCatalogo()
     await act(async () => fireEvent.press(r.getByTestId('pestana-DESEOS')))
+    fireEvent.press(r.getByTestId('opciones-catalogo'))
     expect(r.queryByTestId('seleccionar')).toBeNull()
+    expect(r.getByTestId('vista-lista')).toBeTruthy()
   })
 })
 

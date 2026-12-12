@@ -38,6 +38,9 @@ export const FILTROS_INICIALES: EstadoFiltros = {
 }
 
 /*
+ * 0.6.0 · Ya sin rótulos: UNA fila, el estado de tus libros y, tras un filete de latón, las otras listas (los grupos
+ * siguen aquí: deciden de qué lado del filete va cada pestaña).
+ *
  * 0.5.4 · LA BARRA DEL CATÁLOGO, ORDENADA. Dos grupos de pestañas, cada uno en su fila y con su rótulo:
  *  · «Tu lectura» (el estado de los libros): Todo, Leyendo, Por leer, Para después, Leídos, Abandonados, Sin estado;
  *  · «Más» (otras listas, no estados): Favoritos, Deseos, Documentos.
@@ -61,11 +64,6 @@ export const PESTANAS: { clave: Pestana; nombre: string; grupo: GrupoPestana; oc
   { clave: 'FAVORITOS', nombre: 'Favoritos', grupo: 'listas' },
   { clave: 'DESEOS', nombre: 'Deseos', grupo: 'listas' },
   { clave: 'DOCUMENTOS', nombre: 'Documentos', grupo: 'listas' },
-]
-
-export const GRUPOS_PESTANA: { clave: GrupoPestana; nombre: string }[] = [
-  { clave: 'lectura', nombre: 'Tu lectura' },
-  { clave: 'listas', nombre: 'Más' },
 ]
 
 /** Los órdenes, agrupados en la hoja «Ordenar por» (0.5.4): por fecha, por los datos del libro y por tu lectura. */
@@ -244,4 +242,49 @@ export function leerFiltrosGuardados(json: string | null | undefined): EstadoFil
   } catch {
     return FILTROS_INICIALES
   }
+}
+
+/*
+ * 0.6.0 · LA HOJA DE FILTROS, PLEGADA. Cada sección enseña pocos valores (los de más libros, que ya vienen primero)
+ * y «Ver los N» despliega el resto; lo elegido se ve SIEMPRE aunque esté más abajo. Con texto en el buscador de la
+ * sección salen todos los que coinciden (sin tildes ni mayúsculas).
+ */
+const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+export function valoresALaVista(
+  valores: readonly string[],
+  activos: readonly string[],
+  { limite, todos = false, busca = '' }: { limite: number; todos?: boolean; busca?: string },
+): { valores: string[]; ocultos: number } {
+  const q = sinTildes(busca.trim())
+  if (q) return { valores: valores.filter((v) => sinTildes(v).includes(q)), ocultos: 0 }
+  if (todos || valores.length <= limite) return { valores: [...valores], ocultos: 0 }
+  const primeros = new Set(valores.slice(0, limite))
+  const vista = valores.filter((v) => primeros.has(v) || activos.includes(v))
+  return { valores: vista, ocultos: valores.length - vista.length }
+}
+
+/** Lo elegido en «Año», para la cabecera de su sección (vacío si nada). */
+export function resumenAnios(e: Pick<EstadoFiltros, 'anioDesde' | 'anioHasta'>): string {
+  if (e.anioDesde == null && e.anioHasta == null) return ''
+  if (e.anioDesde != null && e.anioDesde === e.anioHasta) return String(e.anioDesde)
+  return `${e.anioDesde ?? '…'}–${e.anioHasta ?? '…'}`
+}
+
+/** Lo elegido en «Calificación y notas». */
+export function resumenValoracion(e: Pick<EstadoFiltros, 'calificacionMin' | 'conNotas'>): string {
+  const partes: string[] = []
+  if (e.calificacionMin != null) partes.push(`${String(e.calificacionMin).replace('.', ',')}★ o más`)
+  if (e.conNotas) partes.push('con notas')
+  return partes.join(' · ')
+}
+
+/**
+ * El botón del pie de la hoja de filtros: cuántos libros vas a ver. La lista de detrás ya se filtra en vivo, así que
+ * la cuenta es la suya (mientras llega la nueva se queda la anterior: no parpadea).
+ */
+export function textoVerLibros(total: number | null): string {
+  if (total == null) return 'Ver libros'
+  if (total === 0) return 'Ningún libro coincide'
+  return total === 1 ? 'Ver 1 libro' : `Ver ${total} libros`
 }

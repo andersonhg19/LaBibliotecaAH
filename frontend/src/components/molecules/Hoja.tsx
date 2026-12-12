@@ -18,6 +18,8 @@ interface Props {
   testID?: string
   /** Opcional: la ref del cuerpo desplazable (para llevar a la vista lo elegido al abrir). */
   refScroll?: React.Ref<ScrollView>
+  /** 0.6.0: lo que queda FIJO al pie, fuera del desplazamiento (p. ej. «Limpiar» y «Ver 7 libros» de los filtros). */
+  pie?: React.ReactNode
 }
 
 /*
@@ -55,7 +57,7 @@ export function useFocoInicial(visible: boolean, id: string) {
     return () => clearTimeout(t)
   }, [visible, id])
 }
-const Hoja: React.FC<Props> = ({ visible, titulo, onCerrar, children, ancho = 560, testID, refScroll }) => {
+const Hoja: React.FC<Props> = ({ visible, titulo, onCerrar, children, ancho = 560, testID, refScroll, pie }) => {
   const { colors, isDark } = useTheme()
   const { width, height } = useWindowDimensions()
   const escritorio = width >= 820
@@ -105,6 +107,18 @@ const Hoja: React.FC<Props> = ({ visible, titulo, onCerrar, children, ancho = 56
           <ScrollView ref={refScroll} contentContainerStyle={styles.cuerpo} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
+          {pie ? (
+            <View
+              style={[
+                styles.pie,
+                { borderTopColor: colors.border },
+                web({ paddingBottom: 'calc(12px + env(safe-area-inset-bottom, 0px))' }),
+              ]}
+              testID={testID ? `${testID}-pie` : undefined}
+            >
+              {pie}
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -117,6 +131,7 @@ const styles = StyleSheet.create({
   cabecera: { flexDirection: 'row', alignItems: 'center', paddingLeft: 20, paddingRight: 8, paddingTop: 10 },
   titulo: { flex: 1 },
   cuerpo: { padding: 20, paddingTop: 8, gap: 12 },
+  pie: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingVertical: 12, borderTopWidth: 1 },
 })
 
 export default Hoja
