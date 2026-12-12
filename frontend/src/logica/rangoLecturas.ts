@@ -100,7 +100,9 @@ const diaUtc = (f: string): number => Date.parse(`${f}T12:00:00Z`)
 
 /** La racha más larga de días seguidos con lectura dentro de los días dados (la del rango, no la de siempre). */
 export function rachaMasLarga(dias: readonly { fecha: string; minutos: number }[]): number {
-  const conLectura = [...new Set(dias.filter((d) => (d.minutos || 0) > 0).map((d) => d.fecha))].sort((a, b) => a.localeCompare(b))
+  const conLectura = [...new Set(dias.filter((d) => (d.minutos || 0) > 0).map((d) => d.fecha))].sort((a, b) =>
+    a.localeCompare(b),
+  )
   let mejor = 0
   let actual = 0
   let anterior: number | null = null
