@@ -16,13 +16,6 @@ const fmtDia = new Intl.DateTimeFormat('en-CA', {
 /** AAAA-MM-DD de un instante en la hora de la casa. */
 export const fechaCasa = (d: Date): string => fmtDia.format(d)
 
-/** Los últimos `n` días que terminan hoy (hora de la casa): desde, hasta. */
-export function periodo(n: number, ahora: Date = new Date()): { desde: string; hasta: string } {
-  const hasta = fechaCasa(ahora)
-  const desde = fechaCasa(new Date(ahora.getTime() - (n - 1) * 86_400_000))
-  return { desde, hasta }
-}
-
 /** Todos los días del periodo, en orden, con sus minutos (0 si el servidor no lo trae). */
 export function rellenarDias(
   dias: readonly { fecha: string; minutos: number }[],
@@ -41,12 +34,12 @@ export function rellenarDias(
 }
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+export const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
 /** «lun 3 nov» de un AAAA-MM-DD. */
 export function diaLegible(fecha: string): string {
   const d = new Date(`${fecha}T12:00:00Z`)
-  return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`
+  return `${DIAS[d.getUTCDay()]} ${d.getUTCDate()} ${MESES_CORTOS[d.getUTCMonth()]}`
 }
 
 /** «7 días seguidos», «1 día», «Sin racha todavía». */

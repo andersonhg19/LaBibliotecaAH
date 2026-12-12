@@ -42,6 +42,7 @@ import {
   sinEmpezar,
 } from '@logica/formato'
 import { alEntrarEnLeyendo, capituloDeProgreso, esSoloRegistro, sincronizarLeyendo, tieneVoz } from '@logica/leyendo'
+import { fraseParaReleer, textoFechasFicha } from '@logica/rangoLecturas'
 import type { Rutas } from '@navegacion/linking'
 import SubirLibros from '@pantallas/biblioteca/SubirLibros'
 import IndiceLibro from '@pantallas/libro/IndiceLibro'
@@ -231,6 +232,11 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const portadaAncha = ancho >= 720
   const anchoPortada = portadaAncha ? 220 : Math.min(200, ancho * 0.52)
   const legible = sePuedeLeer(libro)
+  const fechasLeido = libro.estado === 'LEIDO' ? textoFechasFicha(libro) : null
+  /* 0.6.0: un leído no se «sigue»: se relee desde el principio de la historia y la lectura nueva cuenta desde hoy. */
+  const releyendo = libro.estado === 'LEIDO' && !esSoloRegistro(libro)
+  const textoLeer = releyendo ? 'Releer' : libro.porcentaje > 0 ? 'Seguir leyendo' : 'Leer'
+  const abrirLector = () => (releyendo ? releer() : leer())
   /* v1.6: una hoja de cálculo no se lee ni se escucha: se abre en el visor de hojas. */
   const esHoja = esHojaDeCalculo(libro.formatoOriginal)
   const esDeseo = libro.tipo === 'DESEO'
@@ -238,6 +244,10 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const registro = esSoloRegistro(libro)
   const vistaPestana: Pestana = registro && (pestana === 'capitulos' || pestana === 'notas') ? 'diario' : pestana
   const leer = (frase?: string) => navigation.navigate('Leer', { id: libro.id, ...(frase ? { frase } : {}) })
+  const releer = async () => {
+    await guardar({ estado: 'LEYENDO' }, 'A releerlo: esta lectura cuenta desde hoy.')
+    leer(fraseParaReleer(libro.capitulos ?? []))
+  }
   const escuchar = (desdeFrase?: string) => {
     /* C10.3: empezar a escuchar un libro «Por leer» lo mete en «Leyendo» en cuanto avanza: se va preparando
        la voz entera desde donde vas. No se espera a nada: el capítulo pedido va por la cola urgente. */
@@ -390,7 +400,16 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
               })}
             </View>
           ) : null}
-          {libro.porcentaje > 0 && !registro ? (
+          {/* 0.6.0: un leído dice cuándo se empezó y se terminó (en lugar de «Vas por el 100 %»). */}
+          {fechasLeido ? (
+            <Text
+              style={[styles.fechasLeido, { color: colors.textSecondary }, !portadaAncha && styles.textoCentrado]}
+              testID="ficha-fechas-lectura"
+            >
+              {fechasLeido}
+            </Text>
+          ) : null}
+          {libro.porcentaje > 0 && !registro && !fechasLeido ? (
             <View style={styles.avance}>
               <Barra porcentaje={libro.porcentaje} alto={6} etiqueta="Tu avance" />
               <Text style={[styles.avanceTexto, { color: colors.textSecondary }]}>
@@ -410,11 +429,6 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
             >
               <Text style={[styles.registroRotulo, { color: colors.primary }]}>Solo registro</Text>
               <Text style={[styles.registroTexto, { color: colors.textSecondary }]}>{MENSAJES.soloRegistro}</Text>
-              {libro.fechaFin && libro.estado === 'LEIDO' ? (
-                <Text style={[styles.registroTexto, { color: colors.text }]}>
-                  Lo terminaste el {fechaCorta(libro.fechaFin)}.
-                </Text>
-              ) : null}
               {libro.nota ? <Text style={[styles.notaDeseoTexto, { color: colors.text }]}>{libro.nota}</Text> : null}
             </View>
           ) : null}
@@ -466,10 +480,10 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           {!esDeseo && !esHoja && !registro && !conBarra ? (
             <View style={styles.botones}>
               <Button
-                title={libro.porcentaje > 0 ? 'Seguir' : 'Leer'}
-                accessibilityLabel={libro.porcentaje > 0 ? 'Seguir leyendo' : 'Leer'}
+                title={releyendo ? 'Releer' : libro.porcentaje > 0 ? 'Seguir' : 'Leer'}
+                accessibilityLabel={textoLeer}
                 icono="libroAbierto"
-                onPress={() => leer()}
+                onPress={abrirLector}
                 disabled={!legible}
                 size="large"
                 style={styles.flex}
@@ -651,10 +665,10 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
         testID="barra-acciones-ficha"
       >
         <Button
-          title={libro.porcentaje > 0 ? 'Seguir leyendo' : 'Leer'}
-          accessibilityLabel={libro.porcentaje > 0 ? 'Seguir leyendo' : 'Leer'}
+          title={textoLeer}
+          accessibilityLabel={textoLeer}
           icono="libroAbierto"
-          onPress={() => leer()}
+          onPress={abrirLector}
           disabled={!legible}
           size="large"
           style={styles.flex}
@@ -1023,6 +1037,7 @@ const styles = StyleSheet.create({
   segmentoTexto: { fontFamily: fuentes.uiMedia, fontSize: fontSize.xs },
   segmentoActivo: { fontFamily: fuentes.uiSemi },
   avance: { gap: 6, marginTop: 4 },
+  fechasLeido: { fontFamily: fuentes.uiMedia, fontSize: fontSize.sm, fontVariant: ['lining-nums'] },
   avanceTexto: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums', 'tabular-nums'] },
   botones: { flexDirection: 'row', gap: 10, marginTop: 8 },
   deseo: { gap: 4 },

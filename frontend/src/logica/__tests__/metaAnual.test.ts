@@ -2,7 +2,6 @@ import {
   META_MAX,
   META_POR_DEFECTO,
   acotarMeta,
-  agruparPorMes,
   anioCasa,
   anioDeFin,
   diaDelAnio,
@@ -108,25 +107,11 @@ describe('tu año en libros', () => {
   })
 })
 
-describe('lo leído por meses', () => {
+describe('el día de fin', () => {
   it('el día de fin: a mano (00:00 UTC) vale tal cual; uno real, en la hora de la casa', () => {
     expect(fechaDeFin('2026-03-01T00:00:00Z')).toBe('2026-03-01')
     expect(fechaDeFin('2026-03-01T03:00:00Z')).toBe('2026-02-28')
     expect(fechaDeFin(null)).toBeNull()
     expect(fechaDeFin('nunca')).toBeNull()
-  })
-  it('agrupa por mes, de lo último a lo primero, y lo que no tiene fecha va al final', () => {
-    const meses = agruparPorMes([
-      { id: 'x', titulo: 'Sin fecha', fechaFin: null },
-      { id: 'a', titulo: 'A', autores: ['Ana'], fechaFin: '2026-03-02T15:00:00Z' },
-      { id: 'b', titulo: 'B', fechaFin: '2025-12-24T15:00:00Z' },
-      { id: 'c', titulo: 'C', fechaFin: '2026-03-28T15:00:00Z' },
-    ])
-    expect(meses.map((m) => m.titulo)).toEqual(['marzo de 2026', 'diciembre de 2025', 'Sin fecha'])
-    expect(meses[0].libros.map((l) => l.id)).toEqual(['c', 'a'])
-    expect(meses[0].anio).toBe(2026)
-    expect(meses[0].libros[1]).toEqual({ id: 'a', titulo: 'A', autores: ['Ana'], fecha: '2026-03-02' })
-    expect(meses[2]).toMatchObject({ clave: 'sin-fecha', anio: null })
-    expect(agruparPorMes([])).toEqual([])
   })
 })

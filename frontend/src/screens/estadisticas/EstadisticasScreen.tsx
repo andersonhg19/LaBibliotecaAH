@@ -1,25 +1,33 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 
 import CifraViva from '@componentes/atoms/CifraViva'
 import Esqueleto from '@componentes/atoms/Esqueleto'
-import AppText from '@componentes/atoms/Text'
 import EmptyState from '@componentes/molecules/EmptyState'
 import Encabezado from '@componentes/molecules/Encabezado'
 import EstadoError from '@componentes/molecules/EstadoError'
 import Sala from '@componentes/molecules/Sala'
+import Segmentos from '@componentes/molecules/Segmentos'
 import { useTheme } from '@contextos/ThemeContext'
-import { diaLegible, periodo, rellenarDias, textoRacha } from '@logica/estadisticas'
-import { duracion } from '@logica/formato'
-import { acotarMeta, agruparPorMes, anioCasa, librosDelAnio } from '@logica/metaAnual'
+import { textoRacha } from '@logica/estadisticas'
+import { acotarMeta, anioCasa, fechaDeFin, librosDelAnio } from '@logica/metaAnual'
+import {
+  type Rango,
+  agruparLeidos,
+  aniosConLibros,
+  barrasDelRango,
+  juntarResumenes,
+  rangosDisponibles,
+  tramosDelRango,
+} from '@logica/rangoLecturas'
 import type { Rutas } from '@navegacion/linking'
 import LoLeido from '@pantallas/estadisticas/LoLeido'
 import MetaDelAnio from '@pantallas/estadisticas/MetaDelAnio'
-import TuAnio, { type DatosAnio, hayAnio } from '@pantallas/estadisticas/TuAnio'
+import ResumenDelRango from '@pantallas/estadisticas/ResumenDelRango'
 import { librosService } from '@servicios/bibliotecaService'
 import { obtenerResumen } from '@servicios/sesionesService'
 import { fontSize, fuentes } from '@tema'
@@ -30,30 +38,20 @@ import { mensajeDelServidor } from '@utils/mensajes'
 import { guardarMeta, leerMeta } from '@utils/metaGuardada'
 
 /*
- * TUS LECTURAS (F12, contrato C4): la racha de días seguidos leyendo o
- * escuchando, los minutos de cada día del último mes y los libros con más
- * tiempo. Una sola serie (minutos por día) en barras de latón: no necesita
- * leyenda; cada barra dice su día y sus minutos al pasar el ratón y al lector
- * de pantalla, y el mejor día va destacado y escrito. Las barras crecen al llegar (CSS `bah-crece`; con «Reducir
- * movimiento», quietas).
+ * TUS LECTURAS (F12, contrato C4; 0.6.0 por rangos). Arriba lo de ahora: la meta del año y la racha. Debajo, un
+ * rango a elegir —«Este mes», «Este año», cada año anterior con libros terminados y «Todo»— y, para él, los libros
+ * terminados, el tiempo leyendo y escuchando con sus barras (días, meses o años), y lo leído de su inicio a su fin
+ * («3 sep → 21 oct · 48 días»). Los libros salen de la pestaña «Leídos» (`fechaInicio`, v1.12, y `fechaFin`); el
+ * tiempo, de `/sesiones/resumen` (hasta 366 días por petición: «Todo» pide un año cada vez).
  */
 
-export const DIAS_PERIODO = 30
-/** Páginas de «Leídos» (de 200) que se miran para contar los libros del año: hasta 2000 libros. */
+/** Páginas de «Leídos» (de 200) que se miran: hasta 2000 libros. */
 const MAX_PAGINAS_LEIDOS = 10
+/** El rango con el que se abre la sala. */
+export const RANGO_INICIAL = 'anio'
 
-/** El resumen del 1 de enero a hoy (C4 admite hasta 366 días). Si falla, null: el resto de la pantalla sigue. */
-export async function pedirResumenDelAnio(anio: number, hasta: string): Promise<ResumenSesionesDTO | null> {
-  try {
-    const r = await obtenerResumen(`${anio}-01-01`, hasta)
-    return r?.correct ? r.object : null
-  } catch {
-    return null
-  }
-}
-
-/** Lo que hace falta de cada leído: para contar el año y para la lista de «Lo que has leído». */
-export type Leido = Pick<EjemplarDTO, 'id' | 'titulo' | 'autores' | 'fechaFin'>
+/** Lo que hace falta de cada leído: para contar, agrupar y fechar «Lo que has leído». */
+export type Leido = Pick<EjemplarDTO, 'id' | 'titulo' | 'autores' | 'fechaInicio' | 'fechaFin'>
 
 /**
  * Los libros de «Leídos», en su orden (`TERMINADO`: lo último primero, sin fecha al final), página a página
@@ -74,24 +72,37 @@ export async function pedirLeidos(): Promise<Leido[] | null> {
   }
 }
 
+/** El tiempo de un rango (los tramos de «Todo», juntos). Un 404/405 sube: el servidor aún no tiene C4. */
+async function pedirTiempo(r: Rango, primerAnio: number): Promise<ResumenSesionesDTO | null> {
+  const partes = await Promise.all(
+    tramosDelRango(r, primerAnio).map(async (t) => {
+      const res = await obtenerResumen(t.desde, t.hasta)
+      if (!res.correct) throw new Error(res.message)
+      return res.object
+    }),
+  )
+  return juntarResumenes(partes)
+}
+
+const sinRuta = (e: unknown): boolean => {
+  const st = (e as { response?: { status?: number } } | null)?.response?.status
+  return st === 404 || st === 405
+}
+
 type Estado =
   | { tipo: 'cargando' }
   | { tipo: 'sinServidor' }
   | { tipo: 'error'; mensaje: string }
-  | {
-      tipo: 'listo'
-      datos: ResumenSesionesDTO
-      titulos: Record<string, string>
-      anio: DatosAnio | null
-      leidos: Leido[] | null
-    }
+  | { tipo: 'listo'; leidos: Leido[] | null; racha: { actual: number; maxima: number } }
 
 const EstadisticasScreen: React.FC = () => {
   const { colors, isDark } = useTheme()
   const navigation = useNavigation<NativeStackNavigationProp<Rutas>>()
   const { width } = useWindowDimensions()
   const [estado, setEstado] = useState<Estado>({ tipo: 'cargando' })
-  const { desde, hasta } = periodo(DIAS_PERIODO)
+  const [clave, setClave] = useState(RANGO_INICIAL)
+  const [tiempos, setTiempos] = useState<Record<string, ResumenSesionesDTO | null | 'cargando'>>({})
+  const [titulos, setTitulos] = useState<Record<string, string>>({})
   const anio = anioCasa()
   const [meta, setMeta] = useState<number | null>(null)
   useEffect(() => {
@@ -103,59 +114,74 @@ const EstadisticasScreen: React.FC = () => {
     void guardarMeta(v)
   }, [])
 
+  const leidos = estado.tipo === 'listo' ? estado.leidos : null
+  const rangos = useMemo(() => rangosDisponibles(aniosConLibros(leidos ?? [])), [leidos])
+  const rango = rangos.find((r) => r.clave === clave) ?? rangos[1]
+  const primerAnio = useMemo(() => Math.min(anio, ...aniosConLibros(leidos ?? [])), [anio, leidos])
+  const pedidos = useRef(new Set<string>())
+
   const cargar = useCallback(async () => {
     setEstado({ tipo: 'cargando' })
+    pedidos.current.clear()
+    setTiempos({})
+    const inicial = rangosDisponibles([]).find((r) => r.clave === RANGO_INICIAL)!
     try {
-      const [r, delAnio, leidos] = await Promise.all([
-        obtenerResumen(desde, hasta),
-        pedirResumenDelAnio(anio, hasta),
-        pedirLeidos(),
-      ])
-      if (!r.correct) throw new Error(r.message)
-      const top = [...(r.object.libros ?? [])].sort((a, b) => b.minutos - a.minutos).slice(0, 5)
-      const topAnio = [...(delAnio?.libros ?? [])].sort((a, b) => b.minutos - a.minutos)[0] ?? null
-      const titulos: Record<string, string> = {}
-      const conTitulo = topAnio && !top.some((l) => l.ejemplarId === topAnio.ejemplarId) ? [...top, topAnio] : top
-      await Promise.all(
-        conTitulo.map(async (l) => {
-          try {
-            const d = await librosService.detalle(l.ejemplarId)
-            if (d.correct) titulos[l.ejemplarId] = d.object.titulo
-          } catch {
-            /* un libro borrado: queda sin título */
-          }
-        }),
-      )
-      const datosAnio: DatosAnio | null = delAnio
-        ? {
-            anio,
-            libros: leidos ? librosDelAnio(leidos, anio) : 0,
-            minutos: (delAnio.minutosLectura ?? 0) + (delAnio.minutosVoz ?? 0),
-            dias: delAnio.dias ?? [],
-            rachaMaxima: delAnio.rachaMaxima ?? 0,
-            libroTop:
-              topAnio && titulos[topAnio.ejemplarId]
-                ? { titulo: titulos[topAnio.ejemplarId], minutos: topAnio.minutos }
-                : null,
-          }
-        : null
-      setEstado({ tipo: 'listo', datos: { ...r.object, libros: top }, titulos, anio: datosAnio, leidos })
+      const [l, t] = await Promise.all([pedirLeidos(), pedirTiempo(inicial, anio)])
+      pedidos.current.add(RANGO_INICIAL)
+      setTiempos({ [RANGO_INICIAL]: t })
+      setEstado({
+        tipo: 'listo',
+        leidos: l,
+        racha: { actual: t?.rachaActual ?? 0, maxima: t?.rachaMaxima ?? 0 },
+      })
     } catch (e) {
-      const st = (e as { response?: { status?: number } } | null)?.response?.status
-      if (st === 404 || st === 405) setEstado({ tipo: 'sinServidor' })
+      if (sinRuta(e)) setEstado({ tipo: 'sinServidor' })
       else setEstado({ tipo: 'error', mensaje: mensajeDelServidor(e, 'No se pudieron cargar tus lecturas.') })
     }
-  }, [desde, hasta, anio])
+  }, [anio])
 
   useEffect(() => {
-    cargar()
+    void cargar()
   }, [cargar])
+
+  /* El tiempo de cada rango se pide la primera vez que se elige y se guarda para volver a él sin esperar. */
+  useEffect(() => {
+    if (estado.tipo !== 'listo' || pedidos.current.has(rango.clave)) return
+    pedidos.current.add(rango.clave)
+    setTiempos((t) => ({ ...t, [rango.clave]: 'cargando' }))
+    pedirTiempo(rango, primerAnio)
+      .catch(() => null)
+      .then((t) => setTiempos((ts) => ({ ...ts, [rango.clave]: t })))
+  }, [estado.tipo, rango, primerAnio])
+
+  /* Servidores anteriores a C4 con título: el de los libros con más tiempo se pide a la ficha. */
+  /* null = se pidió y falló (no «cargando»). */
+  const tiempo = rango.clave in tiempos ? tiempos[rango.clave] : 'cargando'
+  useEffect(() => {
+    if (tiempo === 'cargando' || tiempo == null) return
+    const faltan = (tiempo.libros ?? []).slice(0, 5).filter((l) => !l.titulo && !titulos[l.ejemplarId])
+    if (!faltan.length) return
+    void Promise.all(
+      faltan.map(async (l) => {
+        try {
+          const d = await librosService.detalle(l.ejemplarId)
+          return d.correct ? ([l.ejemplarId, d.object.titulo] as const) : null
+        } catch {
+          return null /* un libro borrado: queda sin título */
+        }
+      }),
+    ).then((pares) => {
+      const nuevos = Object.fromEntries(pares.filter((p): p is readonly [string, string] => p != null))
+      if (Object.keys(nuevos).length) setTitulos((t) => ({ ...t, ...nuevos }))
+    })
+  }, [tiempo, titulos])
 
   const tarjeta = [
     styles.tarjeta,
     { backgroundColor: colors.surface, borderColor: colors.border },
     web(panel(isDark, colors)),
   ]
+  const abrir = useCallback((id: string) => navigation.navigate('Libro', { id }), [navigation])
 
   let cuerpo: React.ReactNode
   if (estado.tipo === 'cargando') cuerpo = <Esqueleto variante="ficha" ancho={Math.min(width, 720)} />
@@ -169,168 +195,89 @@ const EstadisticasScreen: React.FC = () => {
     )
   else if (estado.tipo === 'error') cuerpo = <EstadoError mensaje={estado.mensaje} onReintentar={cargar} />
   else {
-    const d = estado.datos
-    const dias = rellenarDias(d.dias ?? [], desde, hasta)
-    const max = Math.max(1, ...dias.map((x) => x.minutos))
-    const total = (d.minutosLectura ?? 0) + (d.minutosVoz ?? 0)
-    const mejor = dias.reduce<(typeof dias)[number] | null>((m, x) => (x.minutos > (m?.minutos ?? 0) ? x : m), null)
-    const altoGrafico = 140
+    const { racha } = estado
+    const grupos = leidos ? agruparLeidos(leidos, rango) : []
+    const enRango = grupos.reduce((n, g) => n + g.libros.length, 0)
+    const ultimoLeido = leidos?.find((l) => fechaDeFin(l.fechaFin))
+    const ultimo = ultimoLeido ? { titulo: ultimoLeido.titulo, fin: fechaDeFin(ultimoLeido.fechaFin)! } : null
+    const barras = tiempo !== 'cargando' && tiempo ? barrasDelRango(tiempo.dias ?? [], rango, primerAnio) : []
     /* La racha de hoy es la mejor de siempre (y ya son unos días): se celebra con un sello que brilla. */
-    const record = d.rachaActual >= 3 && d.rachaActual >= d.rachaMaxima
-    const metaVista =
-      estado.leidos && meta != null ? (
-        <View style={tarjeta}>
-          <MetaDelAnio anio={anio} hechos={estado.anio?.libros ?? 0} meta={meta} onCambiarMeta={cambiarMeta} />
-        </View>
-      ) : null
-    const anioVista =
-      estado.anio && hayAnio(estado.anio) ? (
-        <View style={tarjeta}>
-          <TuAnio datos={estado.anio} />
-        </View>
-      ) : null
-    const leidoVista = estado.leidos?.length ? (
-      <View style={tarjeta}>
-        <LoLeido
-          meses={agruparPorMes(estado.leidos)}
-          anio={anio}
-          onAbrir={(id) => navigation.navigate('Libro', { id })}
-        />
-      </View>
-    ) : null
-    const ultimos =
-      total <= 0 && !d.rachaActual ? (
-        <EmptyState
-          title="Aún no hay lecturas"
-          message="Lee o escucha un rato y aquí verás tus minutos de cada día y tu racha."
-          icon="barras"
-        />
-      ) : (
-        <>
-          <View style={styles.cifras}>
-            <View style={[tarjeta, styles.cifra]} accessible accessibilityLabel={`Racha: ${textoRacha(d.rachaActual)}`}>
-              <CifraViva valor={d.rachaActual || 0} style={[styles.numero, { color: colors.text }]} />
-              <Text style={[styles.rotulo, { color: colors.textSecondary }]}>
-                {d.rachaActual === 1 ? 'día de racha' : 'días de racha'}
-              </Text>
-              {record ? (
-                <Text
-                  testID="racha-record"
-                  style={[
-                    styles.record,
-                    { color: colors.primary, borderColor: colors.primary },
-                    web({
-                      backgroundImage:
-                        'linear-gradient(100deg, rgba(0,0,0,0) 35%, rgba(255,236,190,0.35) 50%, rgba(0,0,0,0) 65%)',
-                      backgroundSize: '220% 100%',
-                      backgroundRepeat: 'no-repeat',
-                      animationName: 'bah-destello',
-                      animationDuration: '2.6s',
-                      animationIterationCount: '3',
-                    }),
-                  ]}
-                >
-                  ★ ¡Tu mejor racha!
-                </Text>
-              ) : null}
-              <Text style={[styles.detalle, { color: colors.textMuted }]}>
-                Tu mejor racha: {textoRacha(d.rachaMaxima)}
-              </Text>
-            </View>
-            <View
-              style={[tarjeta, styles.cifra]}
-              accessible
-              accessibilityLabel={`En ${DIAS_PERIODO} días: ${duracion(d.minutosLectura)} leyendo y ${duracion(d.minutosVoz)} escuchando`}
-            >
-              <CifraViva valor={total} formato={duracion} style={[styles.numero, { color: colors.text }]} />
-              <Text style={[styles.rotulo, { color: colors.textSecondary }]}>en {DIAS_PERIODO} días</Text>
-              <Text style={[styles.detalle, { color: colors.textMuted }]}>
-                {duracion(d.minutosLectura)} leyendo · {duracion(d.minutosVoz)} escuchando
-              </Text>
-            </View>
-          </View>
-
-          <View style={tarjeta}>
-            <AppText variant="subtitle" nivel={2}>
-              Minutos por día
-            </AppText>
-            <Text style={[styles.detalle, { color: colors.textSecondary }]} accessibilityLiveRegion="polite">
-              {mejor ? `Tu mejor día: ${diaLegible(mejor.fecha)}, ${duracion(mejor.minutos)}.` : ' '}
-            </Text>
-            <View
-              style={[styles.grafico, { height: altoGrafico, borderBottomColor: colors.border }]}
-              testID="grafico-dias"
-            >
-              {dias.map((x, i) => {
-                const alto = x.minutos > 0 ? Math.max(4, Math.round((x.minutos / max) * altoGrafico)) : 0
-                return (
-                  <View
-                    key={x.fecha}
-                    accessible
-                    accessibilityRole="image"
-                    accessibilityLabel={`${diaLegible(x.fecha)}: ${x.minutos ? duracion(x.minutos) : 'sin lectura'}`}
-                    style={styles.columna}
-                    testID={`dia-${x.fecha}`}
-                    {...({
-                      title: `${diaLegible(x.fecha)}: ${x.minutos ? duracion(x.minutos) : 'sin lectura'}`,
-                    } as object)}
-                  >
-                    <View
-                      style={[
-                        styles.barra,
-                        {
-                          height: alto,
-                          backgroundColor: x.fecha === mejor?.fecha ? colors.primary : colors.primaryLight,
-                        },
-                        web({
-                          transformOrigin: 'bottom',
-                          animationName: 'bah-crece',
-                          animationDuration: '520ms',
-                          animationDelay: `${i * 12}ms`,
-                          animationFillMode: 'both',
-                          animationTimingFunction: 'cubic-bezier(.2,.8,.2,1)',
-                        }),
-                      ]}
-                    />
-                  </View>
-                )
-              })}
-            </View>
-            <View style={styles.ejes}>
-              <Text style={[styles.detalle, { color: colors.textMuted }]}>{diaLegible(dias[0].fecha)}</Text>
-              <Text style={[styles.detalle, { color: colors.textMuted }]}>hoy</Text>
-            </View>
-          </View>
-
-          {d.libros?.length ? (
-            <View style={tarjeta}>
-              <AppText variant="subtitle" nivel={2}>
-                Con más tiempo
-              </AppText>
-              {d.libros.map((l) => (
-                <Pressable
-                  key={l.ejemplarId}
-                  onPress={() => navigation.navigate('Libro', { id: l.ejemplarId })}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${estado.titulos[l.ejemplarId] ?? 'Un libro'}: ${duracion(l.minutos)}. Abrir la ficha`}
-                  style={[styles.libro, { borderBottomColor: colors.border }, web({ cursor: 'pointer' })]}
-                >
-                  <Text style={[styles.libroTitulo, { color: colors.text }]} numberOfLines={2}>
-                    {estado.titulos[l.ejemplarId] ?? 'Un libro que ya no está'}
-                  </Text>
-                  <Text style={[styles.detalle, { color: colors.textSecondary }]}>{duracion(l.minutos)}</Text>
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-        </>
-      )
+    const record = racha.actual >= 3 && racha.actual >= racha.maxima
     cuerpo = (
       <>
-        {metaVista}
-        {ultimos}
-        {anioVista}
-        {leidoVista}
+        <View style={tarjeta}>
+          {leidos && meta != null ? (
+            <MetaDelAnio anio={anio} hechos={librosDelAnio(leidos, anio)} meta={meta} onCambiarMeta={cambiarMeta} />
+          ) : null}
+          <View
+            style={[styles.racha, leidos && meta != null && { borderTopColor: colors.border, ...styles.rachaConMeta }]}
+            accessible
+            accessibilityLabel={`Racha: ${textoRacha(racha.actual)}. Tu mejor racha: ${textoRacha(racha.maxima)}`}
+            testID="racha"
+          >
+            <CifraViva valor={racha.actual} style={[styles.rachaNumero, { color: colors.text }]} />
+            <View style={styles.rachaTextos}>
+              <Text style={[styles.rotulo, { color: colors.textSecondary }]}>
+                {racha.actual === 1 ? 'día de racha' : 'días de racha'}
+              </Text>
+              <Text style={[styles.detalle, { color: colors.textMuted }]}>
+                Tu mejor racha: {textoRacha(racha.maxima)}
+              </Text>
+            </View>
+            {record ? (
+              <Text
+                testID="racha-record"
+                style={[
+                  styles.record,
+                  { color: colors.primary, borderColor: colors.primary },
+                  web({
+                    backgroundImage:
+                      'linear-gradient(100deg, rgba(0,0,0,0) 35%, rgba(255,236,190,0.35) 50%, rgba(0,0,0,0) 65%)',
+                    backgroundSize: '220% 100%',
+                    backgroundRepeat: 'no-repeat',
+                    animationName: 'bah-destello',
+                    animationDuration: '2.6s',
+                    animationIterationCount: '3',
+                  }),
+                ]}
+              >
+                ★ ¡Tu mejor racha!
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.rangos}
+          style={styles.rangosFila}
+        >
+          <Segmentos
+            opciones={rangos.map((r) => ({ clave: r.clave, nombre: r.nombre, testID: `rango-${r.clave}-elegir` }))}
+            valor={rango.clave}
+            onCambiar={setClave}
+            etiqueta="Qué tiempo mirar"
+            testID="rangos"
+          />
+        </ScrollView>
+
+        <View style={tarjeta}>
+          <ResumenDelRango
+            rango={rango}
+            libros={leidos ? enRango : null}
+            resumen={tiempo}
+            barras={barras}
+            titulos={titulos}
+            onAbrir={abrir}
+          />
+        </View>
+
+        {leidos ? (
+          <View style={tarjeta}>
+            <LoLeido grupos={grupos} rango={rango} ultimo={ultimo} anioHoy={anio} onAbrir={abrir} />
+          </View>
+        ) : null}
       </>
     )
   }
@@ -345,13 +292,14 @@ const EstadisticasScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   contenido: { padding: 16, gap: 16, paddingBottom: 120, maxWidth: 760, width: '100%', alignSelf: 'center' },
-  tarjeta: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 10 },
-  cifras: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
-  cifra: { flexGrow: 1, flexBasis: 220, gap: 4 },
-  numero: { fontFamily: fuentes.tituloNegrita, fontSize: 44, lineHeight: 48, fontVariant: ['lining-nums'] },
+  tarjeta: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 12 },
+  racha: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 },
+  rachaConMeta: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12 },
+  rachaNumero: { fontFamily: fuentes.tituloNegrita, fontSize: 34, lineHeight: 38, fontVariant: ['lining-nums'] },
+  rachaTextos: { flex: 1, minWidth: 120, gap: 2 },
   rotulo: { fontFamily: fuentes.uiMedia, fontSize: fontSize.sm },
   record: {
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     fontFamily: fuentes.uiMedia,
     fontSize: fontSize.xs,
     borderWidth: 1,
@@ -361,18 +309,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   detalle: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums', 'tabular-nums'] },
-  grafico: { flexDirection: 'row', alignItems: 'flex-end', gap: 2, borderBottomWidth: 1 },
-  columna: { flex: 1, height: '100%', justifyContent: 'flex-end', minWidth: 6 },
-  barra: { width: '100%', borderTopLeftRadius: 4, borderTopRightRadius: 4 },
-  ejes: { flexDirection: 'row', justifyContent: 'space-between' },
-  libro: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 48,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  libroTitulo: { flex: 1, fontFamily: fuentes.titulo, fontSize: fontSize.md, fontVariant: ['lining-nums'] },
+  rangosFila: { flexGrow: 0, marginVertical: -4 },
+  rangos: { paddingVertical: 4 },
 })
 
 export default EstadisticasScreen

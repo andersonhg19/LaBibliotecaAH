@@ -90,7 +90,7 @@ export function ritmoMeta(hechos: number, meta: number, ahora: Date = new Date()
   return { esperado, diferencia, cumplida, fraccion, texto }
 }
 
-const MESES_LARGOS = [
+export const MESES_LARGOS = [
   'enero',
   'febrero',
   'marzo',
@@ -124,54 +124,3 @@ export function mesConMasMinutos(
 /** Cuántos días del resumen tuvieron lectura o escucha. */
 export const diasConLectura = (dias: readonly { minutos: number }[]): number =>
   dias.filter((d) => (d.minutos || 0) > 0).length
-
-export interface LibroLeido {
-  id: string
-  titulo: string
-  autores: string[]
-  /** AAAA-MM-DD (criterio de `fechaDeFin`) o null si no se sabe. */
-  fecha: string | null
-}
-
-export interface MesLeido {
-  /** AAAA-MM, o «sin-fecha». */
-  clave: string
-  /** «noviembre de 2026», o «Sin fecha». */
-  titulo: string
-  anio: number | null
-  libros: LibroLeido[]
-}
-
-/**
- * Lo leído, por meses (lo último primero; dentro de cada mes, del más reciente al más antiguo) y los que no tienen
- * fecha al final, como la pestaña «Leídos» con el orden `TERMINADO`.
- */
-export function agruparPorMes(
-  leidos: readonly { id: string; titulo?: string; autores?: string[]; fechaFin?: string | null }[],
-): MesLeido[] {
-  const grupos = new Map<string, MesLeido>()
-  for (const l of leidos) {
-    const fecha = fechaDeFin(l.fechaFin)
-    const clave = fecha ? fecha.slice(0, 7) : 'sin-fecha'
-    let g = grupos.get(clave)
-    if (!g) {
-      g = fecha
-        ? {
-            clave,
-            titulo: `${MESES_LARGOS[Number(fecha.slice(5, 7)) - 1]} de ${fecha.slice(0, 4)}`,
-            anio: Number(fecha.slice(0, 4)),
-            libros: [],
-          }
-        : { clave, titulo: 'Sin fecha', anio: null, libros: [] }
-      grupos.set(clave, g)
-    }
-    g.libros.push({ id: l.id, titulo: l.titulo ?? '', autores: l.autores ?? [], fecha })
-  }
-  const lista = [...grupos.values()]
-  for (const g of lista) g.libros.sort((a, b) => (b.fecha ?? '').localeCompare(a.fecha ?? ''))
-  return lista.sort((a, b) => {
-    if (a.anio == null) return 1
-    if (b.anio == null) return -1
-    return b.clave.localeCompare(a.clave)
-  })
-}

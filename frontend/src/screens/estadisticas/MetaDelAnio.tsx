@@ -24,8 +24,9 @@ import { tocaCelebrarMeta } from '@utils/metaGuardada'
  * movimiento», quieto).
  */
 
-export const LADO_ANILLO = 132
-const GROSOR = 12
+/* 0.6.0: anillo de 96 px y el texto a su lado también en un móvil de 320 (antes se partía en dos filas). */
+export const LADO_ANILLO = 96
+const GROSOR = 9
 
 interface Props {
   anio: number
@@ -138,17 +139,17 @@ const MetaDelAnio: React.FC<Props> = ({ anio, hechos, meta, onCambiarMeta, ahora
 }
 
 const styles = StyleSheet.create({
-  fila: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 20 },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   centro: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  numero: { fontFamily: fuentes.tituloNegrita, fontSize: 40, lineHeight: 44, fontVariant: ['lining-nums'] },
+  numero: { fontFamily: fuentes.tituloNegrita, fontSize: 30, lineHeight: 34, fontVariant: ['lining-nums'] },
   de: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums'] },
-  datos: { flex: 1, minWidth: 180, gap: 8 },
+  datos: { flex: 1, minWidth: 0, gap: 4 },
   texto: { fontFamily: fuentes.uiMedia, fontSize: fontSize.sm, fontVariant: ['lining-nums'] },
-  mandos: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mandos: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: -10 },
   metaTexto: {
     fontFamily: fuentes.uiMedia,
     fontSize: fontSize.sm,
-    minWidth: 76,
+    minWidth: 64,
     textAlign: 'center',
     fontVariant: ['lining-nums', 'tabular-nums'],
   },
