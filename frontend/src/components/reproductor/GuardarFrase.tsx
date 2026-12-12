@@ -11,7 +11,7 @@ import { useTheme } from '@contextos/ThemeContext'
 import { useToastOpcional } from '@contextos/ToastContext'
 import { motor } from '@contextos/VozContext'
 import { mensajeDeError } from '@hooks/useCarga'
-import { anotacionDeFrase } from '@logica/guardarFrase'
+import { anotacionDeFrase, fraseGuardable } from '@logica/guardarFrase'
 import { capituloDeFrase } from '@logica/tiempos'
 import { anotacionesService } from '@servicios/bibliotecaService'
 import { fontSize, fuentes } from '@tema'
@@ -36,6 +36,8 @@ export const TEXTOS_GUARDAR_FRASE = {
   guardada: 'Frase guardada',
   marcador: 'Marcador guardado',
   error: 'No se pudo guardar la frase',
+  aunNo: 'Aún no suena ninguna frase que guardar',
+  yaEsta: 'Esa frase ya está guardada',
   quitada: 'Quitada.',
   nota: 'Nota',
   tituloNota: 'Tu nota',
@@ -52,6 +54,8 @@ export function useGuardarFrase(ejemplarId: string | null, archivoId: string | n
   const [nota, setNota] = useState<string | null>(null)
   const [errorNota, setErrorNota] = useState<string | undefined>()
   const enCurso = useRef(false)
+  /** La última frase guardada desde aquí (se olvida al deshacerla). */
+  const ultima = useRef<string | null>(null)
 
   /* La tira se va sola (no mientras se escribe la nota). */
   useEffect(() => {
@@ -64,14 +68,36 @@ export function useGuardarFrase(ejemplarId: string | null, archivoId: string | n
   const guardar = useCallback(
     async (fraseId?: string): Promise<boolean> => {
       if (!ejemplarId || enCurso.current) return false
-      const oida = fraseId ? { fraseId, capitulo: capituloDeFrase(fraseId) } : motor.fraseOida()
-      if (!oida || oida.capitulo < 0) return false
+      const oida = fraseId ? { fraseId, actualId: fraseId, capitulo: capituloDeFrase(fraseId) } : motor.fraseOida()
+      /* Mientras carga el capítulo no hay frase sonando: se dice, en vez de un botón que no hace nada. */
+      if (!oida || oida.capitulo < 0) {
+        showToast('info', TEXTOS_GUARDAR_FRASE.aunNo)
+        return false
+      }
       enCurso.current = true
       setOcupado(true)
       try {
         const frases = archivoId ? await cargarFrasesCapitulo(archivoId, oida.capitulo).catch(() => null) : null
-        const r = await anotacionesService.guardar(anotacionDeFrase(ejemplarId, oida.capitulo, oida.fraseId, frases))
+        const elegida = fraseGuardable(oida.fraseId, oida.actualId, frases)
+        if (!elegida) {
+          showToast('info', TEXTOS_GUARDAR_FRASE.aunNo)
+          return false
+        }
+        /* Dos toques seguidos sobre la misma frase no la guardan dos veces. */
+        if (ultima.current === elegida) {
+          showToast('info', TEXTOS_GUARDAR_FRASE.yaEsta)
+          return false
+        }
+        const r = await anotacionesService.guardar(
+          anotacionDeFrase(
+            ejemplarId,
+            capituloDeFrase(elegida) >= 0 ? capituloDeFrase(elegida) : oida.capitulo,
+            elegida,
+            frases,
+          ),
+        )
         if (!r.correct) throw new Error(r.message)
+        ultima.current = elegida
         setHecha(r.object)
         return true
       } catch (e) {
@@ -89,6 +115,7 @@ export function useGuardarFrase(ejemplarId: string | null, archivoId: string | n
     const a = hecha
     if (!a?.id) return
     setHecha(null)
+    ultima.current = null
     const r = await anotacionesService.borrar(a.id).catch(() => null)
     if (r?.correct) showToast('info', TEXTOS_GUARDAR_FRASE.quitada)
     else showToast('error', TEXTOS_GUARDAR_FRASE.error, r?.message)

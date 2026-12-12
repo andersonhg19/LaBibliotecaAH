@@ -11,7 +11,16 @@ import Mueble from '@componentes/estanteria/Mueble'
 import { debeCerrarHoja, empiezaArrastreHoja } from '@componentes/molecules/Hoja'
 import { TINTA_LACRE } from '@componentes/molecules/SelloLacre'
 import { useTheme } from '@contextos/ThemeContext'
-import { CUEROS, DORADOS, encuadernacionLomo, oscurecer, tejueloDe } from '@logica/lomos'
+import {
+  CUEROS,
+  CUEROS_ORIGINALES,
+  DORADOS,
+  colorLomo,
+  encuadernacionLomo,
+  hash,
+  oscurecer,
+  tejueloDe,
+} from '@logica/lomos'
 import { estamparPrimeraVez, selloDeLeido } from '@logica/sello'
 import { paleta } from '@tema/colors'
 import { contraste } from '@tema/contraste'
@@ -91,6 +100,21 @@ describe('las encuadernaciones de los lomos', () => {
     expect(CUEROS).toHaveLength(16)
     expect(new Set(CUEROS).size).toBe(16)
     for (const c of CUEROS) expect(tejueloDe(c)).not.toBe(c)
+  })
+
+  it('la mayoría de los libros conserva el color de lomo de antes de la 0.6.1 (los 10 cueros de siempre no se mueven)', () => {
+    const antes = (id: string, titulo: string) => CUEROS[hash(`${titulo}|${id}`) % CUEROS_ORIGINALES]
+    const muestra = Array.from({ length: 400 }, (_, i) => ({ id: `ej-${i}`, titulo: `Libro ${i}` }))
+    const iguales = muestra.filter((l) => colorLomo(l) === antes(l.id, l.titulo)).length
+    expect(iguales / muestra.length).toBeGreaterThan(0.55)
+    // Un libro concreto que ya existía: mismo cuero que en la 0.6.0.
+    const platero = muestra.find((l) => hash(`${l.titulo}|${l.id}`) % CUEROS.length < CUEROS_ORIGINALES) as {
+      id: string
+      titulo: string
+    }
+    expect(colorLomo(platero)).toBe(antes(platero.id, platero.titulo))
+    // Y los cueros nuevos también salen.
+    expect(muestra.some((l) => CUEROS.indexOf(colorLomo(l) as (typeof CUEROS)[number]) >= CUEROS_ORIGINALES)).toBe(true)
   })
 
   it.each(CUEROS.flatMap((c) => DORADOS.map((d) => [d, tejueloDe(c)])))(

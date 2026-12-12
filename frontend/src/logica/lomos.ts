@@ -43,8 +43,20 @@ export const CUEROS = [
 /** Color del lomo: el de una colección si lo tiene; si no, uno de los cueros por hash del título. */
 export function colorLomo(libro: Pick<EjemplarDTO, 'id' | 'titulo'>, colorFijo?: string | null): string {
   if (colorFijo && /^#[0-9a-f]{6}$/i.test(colorFijo)) return colorFijo
-  return CUEROS[hash(`${libro.titulo}|${libro.id}`) % CUEROS.length]
+  /*
+   * 0.6.1: los 10 cueros de siempre siguen en sus posiciones y con la misma
+   * fórmula (`h % 10`), así la mayoría de los libros conserva el color que ya
+   * tenía (en un estante el libro se reconoce por su color). Solo los que caen
+   * en las 6 posiciones nuevas de 16 estrenan uno de los cueros nuevos.
+   */
+  const h = hash(`${libro.titulo}|${libro.id}`)
+  return h % CUEROS.length < CUEROS_ORIGINALES
+    ? CUEROS[h % CUEROS_ORIGINALES]
+    : CUEROS[CUEROS_ORIGINALES + (h % (CUEROS.length - CUEROS_ORIGINALES))]
 }
+
+/** Cuántos cueros había antes de la 0.6.1 (los primeros de `CUEROS`, que no cambian de sitio). */
+export const CUEROS_ORIGINALES = 10
 
 /*
  * 0.6.1: LA ENCUADERNACIÓN. No más colores: más oficio. Una estantería cara no

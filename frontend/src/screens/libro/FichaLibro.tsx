@@ -656,7 +656,7 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
       {vistaPestana === 'notas' ? (
         <NotasDelLibro
           libro={libro}
-          onEscuchar={legible ? (fraseId) => escuchar(fraseId) : undefined}
+          onEscuchar={legible && tieneVoz(libro) ? (fraseId) => escuchar(fraseId) : undefined}
           onIr={(a) =>
             navigation.navigate('Leer', {
               id: libro.id,

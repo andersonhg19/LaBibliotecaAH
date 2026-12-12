@@ -2,6 +2,7 @@ import React from 'react'
 
 import { fireEvent, render, waitFor } from '@testing-library/react-native'
 
+import PanelTexto from '@componentes/reproductor/PanelTexto'
 import { olvidarFrasesEnCache } from '@componentes/reproductor/useFrasesCapitulo'
 import FichaLibro from '@pantallas/libro/FichaLibro'
 import ReproductorScreen from '@pantallas/reproductor/ReproductorScreen'
@@ -30,7 +31,7 @@ jest.mock('@utils/progresoLocal', () => ({
 }))
 
 const mockMotor = {
-  fraseOida: jest.fn(() => ({ fraseId: 'c001-s00001', capitulo: 1 })),
+  fraseOida: jest.fn((): unknown => ({ fraseId: 'c001-s00001', actualId: 'c001-s00002', capitulo: 1 })),
   pausar: jest.fn(),
   alternar: jest.fn(),
 }
@@ -75,6 +76,7 @@ const abrir = () =>
 
 beforeEach(() => {
   jest.clearAllMocks()
+  mockMotor.fraseOida.mockReturnValue({ fraseId: 'c001-s00001', actualId: 'c001-s00002', capitulo: 1 })
   olvidarFrasesEnCache()
   mockEstadoVoz = sonando('c001-s00002')
   globalThis.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => FRASES })) as never
@@ -141,11 +143,89 @@ describe('Guardar la frase que se acaba de oír', () => {
     )
   })
 
+  const pulsar = async () => {
+    const r = abrir()
+    await waitFor(() => expect(r.getByTestId('boton-guardar-frase')).toBeTruthy())
+    fireEvent.press(r.getByTestId('boton-guardar-frase'))
+    return r
+  }
+
+  it('si lo «oído» es el título del capítulo, guarda la frase que ya suena', async () => {
+    mockMotor.fraseOida.mockReturnValue({ fraseId: 'c001-s00000', actualId: 'c001-s00001', capitulo: 1 })
+    await pulsar()
+    await waitFor(() =>
+      expect(anotacionesService.guardar).toHaveBeenCalledWith(expect.objectContaining({ fraseInicio: 'c001-s00001' })),
+    )
+  })
+
+  it('si solo ha sonado el título, no guarda nada (no hay cita todavía)', async () => {
+    mockMotor.fraseOida.mockReturnValue({ fraseId: 'c001-s00000', actualId: 'c001-s00000', capitulo: 1 })
+    const r = await pulsar()
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled())
+    expect(anotacionesService.guardar).not.toHaveBeenCalled()
+    expect(r.queryByTestId('aviso-frase-guardada')).toBeNull()
+  })
+
+  it('mientras el capítulo carga (aún no hay frase oída), no guarda y no rompe', async () => {
+    mockMotor.fraseOida.mockReturnValue(null)
+    await pulsar()
+    expect(anotacionesService.guardar).not.toHaveBeenCalled()
+  })
+
+  it('dos toques seguidos sobre la misma frase la guardan una sola vez', async () => {
+    const r = await pulsar()
+    await waitFor(() => expect(r.getByTestId('aviso-frase-guardada')).toBeTruthy())
+    fireEvent.press(r.getByTestId('boton-guardar-frase'))
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled())
+    expect(anotacionesService.guardar).toHaveBeenCalledTimes(1)
+  })
+
   it('si el capítulo no tiene frases alineadas (no hay frase sonando), el botón no aparece', async () => {
     mockEstadoVoz = sonando(null)
     const r = abrir()
     await waitFor(() => expect(r.getByTestId('boton-ver-texto')).toBeTruthy())
     expect(r.queryByTestId('boton-guardar-frase')).toBeNull()
+  })
+})
+
+describe('Mantener pulsada una frase en «Ver texto»', () => {
+  const panel = (visible: boolean) => (
+    <PanelTexto
+      visible={visible}
+      onCerrar={jest.fn()}
+      archivoId="arch-1"
+      capitulo={1}
+      titulo="Uno"
+      fraseId={null}
+      onTocarFrase={jest.fn()}
+      ejemplarId="ej-guardian"
+    />
+  )
+
+  afterEach(() => jest.useRealTimers())
+
+  it('si el panel se cierra con el dedo apoyado, la frase no se guarda', async () => {
+    const r = render(panel(true), { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByTestId('panel-frase-c001-s00001')).toBeTruthy())
+    jest.useFakeTimers()
+    fireEvent(r.getByTestId('panel-frase-c001-s00001'), 'pointerDown', { clientX: 5, clientY: 5 })
+    r.rerender(panel(false))
+    jest.advanceTimersByTime(2000)
+    jest.useRealTimers()
+    await new Promise((fin) => setTimeout(fin, 50))
+    expect(anotacionesService.guardar).not.toHaveBeenCalled()
+  })
+
+  it('con el panel abierto, mantenerla pulsada sí la guarda', async () => {
+    const r = render(panel(true), { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByTestId('panel-frase-c001-s00001')).toBeTruthy())
+    jest.useFakeTimers()
+    fireEvent(r.getByTestId('panel-frase-c001-s00001'), 'pointerDown', { clientX: 5, clientY: 5 })
+    jest.advanceTimersByTime(2000)
+    jest.useRealTimers()
+    await waitFor(() =>
+      expect(anotacionesService.guardar).toHaveBeenCalledWith(expect.objectContaining({ fraseInicio: 'c001-s00001' })),
+    )
   })
 })
 

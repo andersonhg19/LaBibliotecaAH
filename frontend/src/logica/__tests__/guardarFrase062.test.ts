@@ -1,4 +1,4 @@
-import { COLOR_FRASE_GUARDADA, anotacionDeFrase } from '@logica/guardarFrase'
+import { COLOR_FRASE_GUARDADA, anotacionDeFrase, fraseGuardable } from '@logica/guardarFrase'
 import { cuadernoDelLibro } from '@logica/notas'
 import { MARGEN_FRASE_OIDA, indiceFraseOida } from '@logica/tiempos'
 import { rutaDeDemo } from '@servicios/archivos'
@@ -18,6 +18,23 @@ const frase = (n: number, t0: number, t1: number): FraseTiempo => ({
   palabras: [],
 })
 const TIEMPOS = [frase(0, 0.5, 3), frase(1, 3.2, 8), frase(2, 8.3, 12)]
+
+describe('Un título no es una cita', () => {
+  const TEXTO = [
+    { id: 'c002-s00000', texto: 'Capítulo dos', esTitulo: true },
+    { id: 'c002-s00001', texto: 'Amanecía.' },
+  ]
+  it('si lo oído es el título, vale la frase que ya suena', () => {
+    expect(fraseGuardable('c002-s00000', 'c002-s00001', TEXTO)).toBe('c002-s00001')
+  })
+  it('si solo suena el título, no hay nada que guardar', () => {
+    expect(fraseGuardable('c002-s00000', 'c002-s00000', TEXTO)).toBeNull()
+  })
+  it('una frase normal se guarda tal cual, y sin texto no se sabe si es título: también', () => {
+    expect(fraseGuardable('c002-s00001', 'c002-s00001', TEXTO)).toBe('c002-s00001')
+    expect(fraseGuardable('c002-s00000', 'c002-s00001', null)).toBe('c002-s00000')
+  })
+})
 
 describe('La frase que se acaba de oír', () => {
   it('es la que suena si ya lleva sonando el margen', () => {

@@ -693,11 +693,16 @@ export class MotorAudio {
    * 0.6.2 «Guardar esta frase»: la frase que se acaba de oír (la que suena, o la anterior si esta acaba de empezar)
    * y su capítulo; null si el capítulo no tiene tiempos (no hay texto alineado) o aún no suena ninguna.
    */
-  fraseOida(): { fraseId: string; capitulo: number } | null {
+  fraseOida(): { fraseId: string; actualId: string; capitulo: number } | null {
     const frases = this.tiempos?.frases
     if (!frases?.length) return null
-    const i = indiceFraseOida(frases, this.posicion())
-    return i >= 0 ? { fraseId: frases[i].id, capitulo: this.estado.capitulo } : null
+    const t = this.posicion()
+    const i = indiceFraseOida(frases, t)
+    if (i < 0) return null
+    const actual = frases[Math.max(i, buscarFrase(frases, t))]
+    // El capítulo sale de la propia frase (c003-s00012 → 3): en el límite entre capítulos no se mezclan.
+    const cap = capituloDeFrase(frases[i].id)
+    return { fraseId: frases[i].id, actualId: actual.id, capitulo: cap >= 0 ? cap : this.estado.capitulo }
   }
 
   // ------------------------------------------------------------ el elemento

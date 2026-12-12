@@ -283,7 +283,8 @@ class View {
         })
     }
     render(layout) {
-        if (!layout) return
+        // BAH 0.6.1: un render que llega mientras el iframe aún navega (body null) se ignora; load() vuelve a pintar.
+        if (!layout || !this.document?.body) return
         this.#column = layout.flow !== 'scrolled'
         this.#layout = layout
         if (this.#column) this.columnize(layout)
@@ -958,6 +959,8 @@ export class Paginator extends HTMLElement {
             this.start - size, this.end - size, this.#getRectMapper())
     }
     #afterScroll(reason) {
+        // BAH 0.6.1: un desplazamiento que llega mientras la sección aún carga (sin body) no se anuncia; al cargar se vuelve a anunciar.
+        if (!this.#view?.document?.body) return
         const range = this.#getVisibleRange()
         this.#lastVisibleRange = range
         // don't set new anchor if relocation was to scroll to anchor

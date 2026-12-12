@@ -82,10 +82,14 @@ export const empiezaArrastreHoja = (dx: number, dy: number) => dy > 8 && Math.ab
  * desplazamiento de dentro). Sigue al dedo y, al soltar, o se cierra o vuelve.
  * El botón «Cerrar» sigue ahí para quien no quiera arrastrar.
  */
-function useTirarParaCerrar(activo: boolean, alto: number, onCerrar: () => void) {
+function useTirarParaCerrar(activo: boolean, alto: number, onCerrar: () => void, visible: boolean) {
   const desp = useRef(new Animated.Value(0)).current
   const cerrar = useRef(onCerrar)
   cerrar.current = onCerrar
+  /* Al volver a abrirse, la hoja empieza en su sitio (no donde quedó al bajarla). */
+  useEffect(() => {
+    if (visible) desp.setValue(0)
+  }, [visible, desp])
   const gestos = useMemo(
     () =>
       PanResponder.create({
@@ -93,8 +97,10 @@ function useTirarParaCerrar(activo: boolean, alto: number, onCerrar: () => void)
         onPanResponderMove: (_, g) => desp.setValue(Math.max(0, g.dy)),
         onPanResponderRelease: (_, g) => {
           if (debeCerrarHoja(g.dy, g.vy, alto)) {
-            cerrar.current()
-            desp.setValue(0)
+            /* Termina de bajar desde donde la dejó el dedo y entonces se cierra: sin volver arriba de golpe. */
+            Animated.timing(desp, { toValue: alto, duration: 180, useNativeDriver: false }).start(() =>
+              cerrar.current(),
+            )
           } else Animated.spring(desp, { toValue: 0, useNativeDriver: false, bounciness: 6 }).start()
         },
         onPanResponderTerminate: () => Animated.spring(desp, { toValue: 0, useNativeDriver: false }).start(),
@@ -111,7 +117,7 @@ const Hoja: React.FC<Props> = ({ visible, titulo, onCerrar, children, ancho = 56
   const idTitulo = `hoja-titulo-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   useFocoInicial(visible, idTitulo)
   const altoHoja = height * (escritorio ? 0.86 : 0.9)
-  const { desp, gestos } = useTirarParaCerrar(!escritorio, altoHoja, onCerrar)
+  const { desp, gestos } = useTirarParaCerrar(!escritorio, altoHoja, onCerrar, visible)
   return (
     <Modal
       visible={visible}

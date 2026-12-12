@@ -15,6 +15,23 @@ import type { AnotacionDTO } from '@tipos'
 export interface FraseConTexto {
   id: string
   texto: string
+  esTitulo?: boolean
+}
+
+/**
+ * Qué frase se guarda de verdad. Un título de capítulo no es una cita: si lo «oído» es el título (se pulsó justo
+ * al empezar el capítulo), vale la frase que ya suena si no es otro título; si no hay ninguna, null (no hay nada
+ * que guardar todavía). `actualId` es la que suena (puede ser la misma).
+ */
+export function fraseGuardable(
+  oidaId: string,
+  actualId: string | null | undefined,
+  frases: readonly FraseConTexto[] | null,
+): string | null {
+  const esTitulo = (id: string) => !!frases?.find((f) => f.id === id)?.esTitulo
+  if (!esTitulo(oidaId)) return oidaId
+  if (actualId && actualId !== oidaId && !esTitulo(actualId)) return actualId
+  return null
 }
 
 /** El color de lo guardado escuchando: el ámbar de siempre (el primero de los resaltados). */

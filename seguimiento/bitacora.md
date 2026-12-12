@@ -849,3 +849,16 @@ Pruebas: `logica/__tests__/guardarFrase062.test.ts` (frase oída por margen, res
 copiar todas, mantener pulsado, rutas de la demo) y `screens/__tests__/GuardarFrase062.test.tsx` (guardar sin
 pausar, deshacer borra, nota sin salir, marcador sin texto, sin frases no hay botón, ficha: escuchar desde aquí y
 copiar todas).
+
+### 0.6.1 — revisión de código (antes de desplegar)
+
+| Hallazgo | Arreglo |
+| --- | --- |
+| Pasar de 10 a 16 cueros cambiaba el color de casi todos los lomos | Decisión: los 10 cueros de siempre quedan en su sitio y con `h % 10`; solo los libros que caen en las 6 posiciones nuevas de 16 estrenan cuero (~62 % conserva su color). Prueba en `BibliotecaDeClase061` |
+| «Guardar frase» al empezar un capítulo guardaba el título | `fraseGuardable`: un título no es cita; vale la frase que ya suena, o nada. El capítulo sale de la propia frase (`capituloDeFrase`) |
+| El botón no hacía nada mientras cargaba el capítulo | Aviso «Aún no suena ninguna frase que guardar» |
+| Dos toques seguidos guardaban la misma frase dos veces | Se recuerda la última guardada (se olvida al deshacer) |
+| La pulsación larga seguía viva al cerrar «Ver texto» con el dedo apoyado | Se cancela al cerrar o desmontar el panel |
+| La hoja volvía arriba de golpe al cerrarla arrastrando | Termina de bajar y se cierra al acabar; al reabrir empieza en su sitio |
+| «Escuchar desde aquí» en libros sin voz | Exige `tieneVoz` |
+| `Cannot destructure property 'style' of 'el'` al abrir `/leer/…?frase=` (ya en 0.5.6) | Carrera de foliate: `render`/`relocate` llegan mientras el iframe de la sección aún navega (body null). Parches `BAH 0.6.1` en `View.render` y `#afterScroll` (ver `public/foliate/VERSION.txt`). La mejora de ir directo a la sección sin `init` + `irAFrase` queda anotada, no hecha |

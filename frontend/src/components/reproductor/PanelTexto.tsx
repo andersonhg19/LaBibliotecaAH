@@ -192,6 +192,11 @@ const PanelTexto: React.FC<Props> = ({
         : null,
     [ejemplarId],
   )
+  /* Si el panel se cierra (o se va) con el dedo apoyado, la pulsación no llega a guardar nada. */
+  useEffect(() => {
+    if (!visible) pulsa?.fin()
+    return () => pulsa?.fin()
+  }, [pulsa, visible])
 
   const scroll = useRef<ScrollView>(null)
   const marca = useRef<View>(null)
