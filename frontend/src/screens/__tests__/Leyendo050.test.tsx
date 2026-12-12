@@ -221,14 +221,14 @@ describe('C10.4 · «Quitar de En proceso» desde el atril de la estantería', (
     expect(r.queryByTestId('aviso-deshacer')).toBeNull()
   })
 
-  it('C12: bajo el libro, la marca discreta «Guardando 12/40» o «Sin conexión ✓»', async () => {
+  it('C12: bajo el libro, la marca discreta «Descargando 30 %» o «Sin conexión ✓»', async () => {
     mProgresoCopia.mockImplementation(async (id) =>
       id === 'ej-guardian'
         ? copia({ ejemplarId: id, estado: 'descargando', total: 40, guardados: 12 })
         : copia({ ejemplarId: id, estado: 'completo', total: 9, guardados: 9 }),
     )
     const r = await alAtril()
-    await waitFor(() => expect(r.getByText('Guardando 12/40')).toBeTruthy())
+    await waitFor(() => expect(r.getByText('Descargando 30 %')).toBeTruthy())
     expect(r.getAllByText('Sin conexión ✓').length).toBeGreaterThan(0)
     expect(r.getByLabelText('Guardando para escuchar sin conexión: 12 de 40 capítulos')).toBeTruthy()
   })
@@ -479,7 +479,7 @@ describe('C12 · Ajustes › Sin conexión', () => {
     expect(r.getByText('2 libros en este dispositivo · 40 MB')).toBeTruthy()
     await waitFor(() => expect(r.getByText(porId('ej-guardian').titulo)).toBeTruthy())
     expect(r.getByText('Completo · 12 capítulos · 30 MB')).toBeTruthy()
-    expect(r.getByText('Guardando 12/40 · 10 MB')).toBeTruthy()
+    expect(r.getByText('Descargando 30 % · 10 MB')).toBeTruthy()
     mListar.mockResolvedValue([copia({ ejemplarId: 'ej-quijote', estado: 'descargando', total: 40, guardados: 12 })])
     await act(async () => fireEvent.press(r.getByTestId('borrar-copia-ej-guardian')))
     expect(mOlvidar).toHaveBeenCalledWith('ej-guardian')
@@ -507,9 +507,9 @@ describe('C12 · Ajustes › Sin conexión', () => {
     const r = render(<MarcaSinConexion ejemplarId="ej-guardian" />, { wrapper: Envoltura })
     await vaciar()
     await act(async () => avisar(copia({ estado: 'descargando', total: 5, guardados: 2 })))
-    expect(r.getByText('Guardando 2/5')).toBeTruthy()
+    expect(r.getByText('Descargando 40 %')).toBeTruthy()
     await act(async () => avisar(copia({ ejemplarId: 'otro', estado: 'completo' })))
-    expect(r.getByText('Guardando 2/5')).toBeTruthy()
+    expect(r.getByText('Descargando 40 %')).toBeTruthy()
     await act(async () => avisar(copia({ estado: 'completo', total: 5, guardados: 5 })))
     expect(r.getByText('Sin conexión ✓')).toBeTruthy()
   })

@@ -77,6 +77,8 @@ export const ANCHO_BARRA_ACCIONES = 720
 export const ALTO_MINIMO_SIN_BARRA = 500
 /** Alto de esa barra (sin la zona segura). */
 const ALTO_BARRA_ACCIONES = 76
+/** Ancho desde el que los cinco estados caben en una sola fila. */
+const UNA_FILA_DE_ESTADOS = 480
 
 /**
  * (0.5.2) Dónde va la barra fija de «Leer / Escuchar». Con un libro sonando (o en pausa) el mini reproductor ocupa el
@@ -135,6 +137,8 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const [guardando, setGuardando] = useState(false)
   const [tituloEntero, setTituloEntero] = useState(false)
   const [yaLoTengo, setYaLoTengo] = useState(false)
+  /* 0.5.6: ancho del selector de estado; si no caben los cinco en una fila, van 3 + 2 (nunca 4 + uno huérfano). */
+  const [anchoEstados, setAnchoEstados] = useState(0)
   const enCurso = useRef(false)
   /* F2: la tapa vuela desde la portada que se tocó (sin la llegada de siempre). */
   const refTapa = useRef<View>(null)
@@ -337,6 +341,8 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           {libro.tipo === 'LIBRO' ? (
             <View
               style={[styles.segmentado, { borderColor: colors.border, backgroundColor: colors.card }]}
+              onLayout={(ev) => setAnchoEstados(ev.nativeEvent.layout.width)}
+              testID="selector-estado"
               accessibilityRole="radiogroup"
               accessibilityLabel="Estado de lectura"
             >
@@ -363,6 +369,7 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
                     testID={`estado-${e.clave}`}
                     style={[
                       styles.segmento,
+                      anchoEstados > 0 && anchoEstados < UNA_FILA_DE_ESTADOS && styles.segmentoTresPorFila,
                       activo && { borderColor: colors.primaryLight },
                       activo && web(placaActiva(isDark)),
                       web({ cursor: 'pointer' }),
@@ -1012,6 +1019,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     paddingHorizontal: 6,
   },
+  segmentoTresPorFila: { flexBasis: '30%' },
   segmentoTexto: { fontFamily: fuentes.uiMedia, fontSize: fontSize.xs },
   segmentoActivo: { fontFamily: fuentes.uiSemi },
   avance: { gap: 6, marginTop: 4 },

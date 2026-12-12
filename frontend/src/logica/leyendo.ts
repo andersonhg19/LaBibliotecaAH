@@ -58,10 +58,16 @@ export const OPCIONES_QUITAR: readonly OpcionQuitar[] = [
 export const estadoEnFrase = (e: EstadoLectura): string => nombreEstado(e).toLowerCase()
 
 /** Texto corto de la copia sin conexión para la tarjeta o la ficha; null = no se enseña nada. */
-export function textoSinConexion(p: ProgresoSinConexion | null | undefined): string | null {
+export function textoSinConexion(p: ProgresoSinConexion | null | undefined, corto = false): string | null {
   if (!p) return null
   if (p.estado === 'completo') return 'Sin conexión ✓'
-  if (p.estado === 'descargando') return p.total > 0 ? `Guardando ${p.guardados}/${p.total}` : 'Guardando…'
+  /* 0.5.6: un porcentaje en vez de «Guardando 0/3», que sonaba a sistema (los capítulos van en la etiqueta).
+     Corto (bajo una portada de la rejilla, junto al «⋯»): solo la flecha y el porcentaje. */
+  if (p.estado === 'descargando') {
+    if (p.total <= 0) return corto ? '↓ …' : 'Descargando…'
+    const pct = Math.min(99, Math.floor((p.guardados / p.total) * 100))
+    return corto ? `↓ ${pct} %` : `Descargando ${pct} %`
+  }
   return null
 }
 

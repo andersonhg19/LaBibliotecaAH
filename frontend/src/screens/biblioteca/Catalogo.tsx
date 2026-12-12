@@ -28,6 +28,8 @@ import { useTheme } from '@contextos/ThemeContext'
 import { useToast } from '@contextos/ToastContext'
 import { useVozSel } from '@contextos/VozContext'
 import { mensajeDeError } from '@hooks/useCarga'
+import { useEscape } from '@hooks/useCerrarConTeclado'
+import { useFilaDesplazable } from '@hooks/useFilaDesplazable'
 import { usePreparacion } from '@hooks/usePreparacion'
 import {
   EstadoFiltros,
@@ -63,12 +65,6 @@ import type { EjemplarDTO, EstadoLectura, FacetasDTO, Orden, Pestana } from '@ti
 import { estadoElegible } from '@utils/aria'
 import { MENSAJES, mensajeDelServidor } from '@utils/mensajes'
 
-/** El borde derecho de la fila de pestañas se funde con lo que haya detrás (madera o papel), sin pintar color. */
-const mascaraDerecha = {
-  maskImage: 'linear-gradient(90deg, #000 calc(100% - 40px), transparent)',
-  WebkitMaskImage: 'linear-gradient(90deg, #000 calc(100% - 40px), transparent)',
-}
-
 /** Abrir el catálogo en una pestaña y un orden ("Ver todos" de una balda). `n` cambia en cada pedido. */
 export interface PedidoCatalogo {
   pestana: Pestana
@@ -88,6 +84,10 @@ interface Props {
   onAbrir: (l: EjemplarDTO) => void
   version: number
   pedido?: PedidoCatalogo | null
+  /** Avisa cuando se empieza o se termina de elegir varios (la pantalla esconde su «+» flotante). */
+  onEligiendo?: (eligiendo: boolean) => void
+  /** El ancho que tiene de verdad (en el PC, la ventana menos el panel de la ficha). Por defecto, la ventana. */
+  ancho?: number
 }
 
 /*
@@ -96,13 +96,17 @@ interface Props {
  * lista en rejilla de portadas o en fichas. Los filtros se recuerdan por
  * usuario: al volver, el catálogo está como lo dejaste.
  */
-const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
+const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligiendo, ancho }) => {
   const { colors, isDark } = useTheme()
   const { user } = useAuth()
-  const { width, height } = useWindowDimensions()
+  const ventana = useWindowDimensions()
+  const { height } = ventana
+  /* 0.5.6: con el panel de la ficha abierto en el PC, la rejilla se calcula con el ancho que queda (antes la última
+     portada de cada fila quedaba debajo del panel). */
+  const width = ancho ?? ventana.width
   const apaisado = esApaisado(height)
   const [lupaAbierta, setLupaAbierta] = useState(false)
-  const [fila, setFila] = useState({ ancho: 0, contenido: 0, x: 0 })
+  const { estiloMascara, propsFila } = useFilaDesplazable()
   const [filtros, setFiltros] = useState<EstadoFiltros>(FILTROS_INICIALES)
   const [listos, setListos] = useState(false)
   const [texto, setTexto] = useState('')
@@ -120,10 +124,18 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
   const [hojaLote, setHojaLote] = useState(false)
   const [aplicando, setAplicando] = useState<EstadoLectura | null>(null)
   const [turnoCuentas, setTurnoCuentas] = useState(0)
+  const [anchoHerramientas, setAnchoHerramientas] = useState(0)
   const { showToast } = useToast()
   const { prefs } = usePreferencias()
   const hayMini = useVozSel((v) => !!v.libro && v.fase !== 'inactivo')
   const seleccionando = seleccion !== null
+  /* 0.5.6: el «+» flotante de la pantalla tapaba «Todos» de la barra de elección. */
+  useEffect(() => {
+    onEligiendo?.(seleccionando)
+  }, [seleccionando, onEligiendo])
+  useEffect(() => () => onEligiendo?.(false), [onEligiendo])
+  /* 0.5.6: Esc sale de «Elegir» (en el PC). */
+  useEscape(seleccionando, () => setSeleccion(null))
   const turno = useRef(0)
   const filaPestanas = useRef<ScrollView>(null)
   const posiciones = useRef<Record<string, number>>({})
@@ -282,7 +294,11 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
   const pieLeyendo = (item: EjemplarDTO) =>
     enLeyendo(item) ? (
       <View style={styles.pieLeyendo}>
-        {tieneVoz(item) ? <MarcaSinConexion ejemplarId={item.id} style={styles.flex} /> : <View style={styles.flex} />}
+        {tieneVoz(item) ? (
+          <MarcaSinConexion ejemplarId={item.id} style={styles.flex} corta={rejilla} />
+        ) : (
+          <View style={styles.flex} />
+        )}
         <BotonIcono
           icono="more"
           etiqueta={`Quitar «${item.titulo}» de Leyendo`}
@@ -297,6 +313,8 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
   const anchoPortada = rejilla ? Math.floor((Math.min(width, 1400) - 24) / columnas) - 24 : 56
   const chips = chipsActivos(filtros)
   const nFiltros = contarFiltros(filtros)
+  /* Por debajo de este ancho «Elegir» no cabe como ficha con texto junto a filtros, orden y vista. */
+  const elegirCompacto = anchoHerramientas > 0 && anchoHerramientas < 400
   const ordenActual = ORDENES.find((o) => o.clave === filtros.orden)?.nombre ?? ''
   /* 0.5.5: las pestañas de estado ocasionales (Para después, Abandonados, Sin estado) solo si tienen algo. */
   const visibles = pestanasVisibles(facetas?.pestanas, filtros.pestana)
@@ -339,7 +357,6 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
   }
 
   /* La fila de pestañas se desvanece por la derecha SOLO si sigue (QA RW-05): con una máscara, no con un bloque de color. */
-  const desvanecer = fila.contenido > fila.ancho + 2 && fila.x + fila.ancho < fila.contenido - 2
   /* En horizontal (poco alto) todas las pestañas van en UNA fila que se desplaza, junto a las herramientas. */
   const filaUnica = (
     <ScrollView
@@ -348,17 +365,8 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.pestanas}
       accessibilityRole="tablist"
-      onLayout={(e) => {
-        const w = e.nativeEvent.layout.width
-        setFila((f) => (Math.abs(f.ancho - w) > 1 ? { ...f, ancho: w } : f))
-      }}
-      onContentSizeChange={(w) => setFila((f) => (Math.abs(f.contenido - w) > 1 ? { ...f, contenido: w } : f))}
-      onScroll={(e) => {
-        const x = e.nativeEvent.contentOffset.x
-        setFila((f) => (Math.abs(f.x - x) > 4 ? { ...f, x } : f))
-      }}
-      scrollEventThrottle={64}
-      style={[styles.flex, desvanecer && web(mascaraDerecha)]}
+      {...propsFila}
+      style={[styles.flex, estiloMascara]}
       testID="fila-pestanas"
     >
       {visibles.map(pestana)}
@@ -489,24 +497,41 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
       <View style={styles.controles}>
         {campoBusqueda}
         {gruposPestanas}
-        <View style={[styles.herramientas, { borderTopColor: colors.border }]}>
-          <Chip
-            etiqueta={nFiltros ? `Filtros (${nFiltros})` : 'Filtros'}
-            icono="filtro"
-            activo={nFiltros > 0}
-            onPress={() => setHoja('filtros')}
-            accessibilityLabel={`Filtros${nFiltros ? `, ${nFiltros} activos` : ''}`}
-            testID="abrir-filtros"
-          />
-          <Chip
-            etiqueta={ordenActual}
-            icono="orden"
-            onPress={() => setHoja('orden')}
-            accessibilityLabel={`Ordenar: ${ordenActual}`}
-            testID="abrir-orden"
-          />
-          <View style={styles.flex} />
-          {puedeElegir ? (
+        {/* 0.5.6: la fila no se sale de la pantalla. Filtros y orden se estrechan (el orden corta su nombre con «…»)
+            y, si aun así no cabe, «Elegir» queda en un botón con su icono. Antes medía 433 px fijos y el botón de
+            la vista quedaba fuera en cualquier teléfono. */}
+        <View
+          style={[styles.herramientas, { borderTopColor: colors.border }]}
+          onLayout={(ev) => setAnchoHerramientas(ev.nativeEvent.layout.width)}
+          testID="herramientas-catalogo"
+        >
+          <View style={styles.herramientasIzquierda}>
+            <Chip
+              etiqueta={nFiltros ? `Filtros (${nFiltros})` : 'Filtros'}
+              icono="filtro"
+              activo={nFiltros > 0}
+              onPress={() => setHoja('filtros')}
+              accessibilityLabel={`Filtros${nFiltros ? `, ${nFiltros} activos` : ''}`}
+              testID="abrir-filtros"
+            />
+            <Chip
+              etiqueta={ordenActual}
+              icono="orden"
+              encoger
+              onPress={() => setHoja('orden')}
+              accessibilityLabel={`Ordenar: ${ordenActual}`}
+              testID="abrir-orden"
+            />
+          </View>
+          {puedeElegir && elegirCompacto ? (
+            <BotonIcono
+              icono="check"
+              etiqueta={seleccionando ? 'Terminar de elegir libros' : 'Elegir varios libros'}
+              activo={seleccionando}
+              onPress={() => setSeleccion((s) => (s ? null : []))}
+              testID="seleccionar"
+            />
+          ) : puedeElegir ? (
             <Chip
               etiqueta="Elegir"
               icono={seleccionando ? undefined : 'check'}
@@ -531,11 +556,13 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
     seleccionando
       ? estadoElegible('checkbox', !!seleccion?.includes(item.id))
       : { accessibilityRole: 'button' as const }
-  const marcaElegido = (item: EjemplarDTO) =>
+  /* En la lista la casilla va delante de la miniatura (encima la tapaba); en la rejilla, sobre la esquina. */
+  const marcaElegido = (item: EjemplarDTO, enLinea = false) =>
     seleccionando ? (
       <View
         style={[
           styles.marcaElegido,
+          enLinea && styles.marcaEnLinea,
           seleccion?.includes(item.id)
             ? { backgroundColor: colors.primary, borderColor: colors.primary }
             : { backgroundColor: colors.card, borderColor: colors.border },
@@ -550,6 +577,8 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
 
   const renderLibro = ({ item }: { item: EjemplarDTO }) =>
     rejilla ? (
+      /* 0.5.6: la celda llena el alto de la fila, así el pie de «Leyendo» (descarga y «⋯») queda a la misma
+         altura en todas las portadas aunque un título ocupe una línea y otro dos. */
       <View style={{ width: anchoPortada + 24 }}>
         <Pressable
           onPress={() => tocarLibro(item)}
@@ -558,6 +587,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
           testID={`catalogo-${item.id}`}
           style={({ pressed }) => [
             styles.celda,
+            styles.celdaCrece,
             { width: anchoPortada + 24 },
             pressed && { opacity: 0.8 },
             web({ cursor: 'pointer' }),
@@ -586,7 +616,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido }) => {
           testID={`catalogo-${item.id}`}
           style={({ pressed }) => [styles.ficha, pressed && { opacity: 0.85 }, web({ cursor: 'pointer' })]}
         >
-          {marcaElegido(item)}
+          {marcaElegido(item, true)}
           <Portada libro={item} ancho={56} sombra={false} />
           <View style={styles.flex}>
             <Text numberOfLines={2} style={[styles.fichaTitulo, { color: colors.text }]}>
@@ -903,6 +933,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
+  herramientasIzquierda: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8 },
   /* 0.5.4: los dos grupos de pestañas, cada uno con su rótulo pequeño encima. */
   grupos: { gap: 6, marginTop: 4 },
   grupo: { gap: 2 },
@@ -927,6 +958,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  marcaEnLinea: { position: 'relative', top: 0, left: 0 },
   barraSeleccion: {
     position: 'absolute',
     left: 12,
@@ -955,6 +987,7 @@ const styles = StyleSheet.create({
   filaApaisada: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   cabeceraApaisada: { flexShrink: 0 },
   filaRejilla: { paddingHorizontal: 12, gap: 0 },
+  celdaCrece: { flexGrow: 1 },
   celda: { padding: 12, gap: 6, alignItems: 'flex-start', minHeight: 44 },
   celdaTitulo: { fontFamily: fuentes.tituloNegrita, fontSize: fontSize.md, lineHeight: 20 },
   celdaAutor: { fontFamily: fuentes.ui, fontSize: fontSize.xs },

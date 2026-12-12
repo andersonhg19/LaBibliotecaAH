@@ -76,10 +76,10 @@ describe('C10.4 · las salidas de «Leyendo» (0.5.5: con «Para después»)', (
 })
 
 describe('C12 · la marca discreta de la copia sin conexión', () => {
-  it('completo → «Sin conexión ✓»; bajando → «Guardando 12/40»; nada, error o no disponible → no se enseña', () => {
+  it('completo → «Sin conexión ✓»; bajando → «Descargando 30 %»; nada, error o no disponible → no se enseña', () => {
     expect(textoSinConexion(p({ estado: 'completo', total: 40, guardados: 40 }))).toBe('Sin conexión ✓')
-    expect(textoSinConexion(p({ estado: 'descargando', total: 40, guardados: 12 }))).toBe('Guardando 12/40')
-    expect(textoSinConexion(p({ estado: 'descargando' }))).toBe('Guardando…')
+    expect(textoSinConexion(p({ estado: 'descargando', total: 40, guardados: 12 }))).toBe('Descargando 30 %')
+    expect(textoSinConexion(p({ estado: 'descargando' }))).toBe('Descargando…')
     expect(textoSinConexion(p({ estado: 'ninguno' }))).toBeNull()
     expect(textoSinConexion(p({ estado: 'no-disponible' }))).toBeNull()
     expect(textoSinConexion(p({ estado: 'error' }))).toBeNull()

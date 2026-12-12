@@ -717,3 +717,19 @@ sin cambio de datos.
 | La pista «Toca el centro…» tapaba la selección | No sale con selección ni al llegar con la voz sonando (queda para otra vez) |
 | El menú salía a mitad del arrastre y arriba, donde iOS pone su globo | Sale al soltar; en pantallas táctiles va debajo si cabe; rótulos cortos bajo los iconos |
 | En páginas, ampliar la selección con el dedo arrastraba la página | Parche mínimo `BAH 0.5.6` en `public/foliate/paginator.js` (anotado en `VERSION.txt`) |
+
+## 2026-12-12 — 0.5.6 (C): arreglos visuales del catálogo y la ficha (rama `fix/056-catalogo`, sin desplegar)
+
+Del QA en el móvil (320–430 px) y en el PC (768–1920 px), solo defectos; el rediseño de filtros es de la 0.6.0.
+
+| Defecto | Arreglo |
+|---|---|
+| La fila Filtros · Orden · Elegir · vista medía 433 px fijos: la vista quedaba fuera en todo teléfono y, al recibir el foco, el catálogo se corría 61 px | Filtros y orden se estrechan (el orden corta con «…», su etiqueta accesible no); por debajo de 400 px «Elegir» es un botón con icono |
+| El «+» flotante tapaba «Todos» al elegir varios | Se esconde mientras se elige (`onEligiendo`) |
+| Miniatura de la lista (56 px): «Cuen/tos/de la/alha/mbra» | Por debajo de 90 px la tapa lleva florón e inicial, sin texto; la casilla de elegir va delante, no encima |
+| Ficha: «Abandonado» solo en otra fila (390–430 px y panel del PC) | Si los cinco no caben (< 480 px), 3 + 2 |
+| Índice: «◂ vas / aquí» | En su propia línea bajo el título |
+| Panel de la ficha en el PC: «Atrás» sacaba de la biblioteca, Esc no cerraba, el foco no entraba | `useAtrasCierra` (entrada de historial con el mismo id de React Navigation) + `useEscape`; el foco entra al rótulo y vuelve al cerrar |
+| Esc no cerraba la guía ni salía de «Elegir» | `useEscape` en ambos (si hay una Hoja abierta, el Esc es suyo) |
+| Rejilla: «Guardando 0…» cortado y los «⋯» a alturas distintas | Marca corta «↓ 30 %» y celda que llena la fila; en el resto, «Descargando 30 %» en vez de «Guardando 0/3» |
+| Mis notas: colores escondidos sin pista; la fila saltaba ~60 px sin resultados | Borde que se desvanece mientras queda algo a la derecha (`useFilaDesplazable`, el mismo de las pestañas) y `flexGrow: 0` |
