@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react'
 
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 
 import Button from '@componentes/atoms/Button'
 import Chip from '@componentes/atoms/Chip'
-import Icono from '@componentes/atoms/Icono'
 import Spinner from '@componentes/atoms/Spinner'
 import AppText from '@componentes/atoms/Text'
+import { BotonIcono } from '@componentes/molecules/Encabezado'
 import Hoja from '@componentes/molecules/Hoja'
 import SeccionFacetas from '@componentes/molecules/SeccionFacetas'
 import Segmentos from '@componentes/molecules/Segmentos'
@@ -15,8 +15,6 @@ import { AGRUPACIONES, Agrupacion, ORDENES_BALDAS, PreferenciasEstanteria } from
 import { alternar, chipsActivos, contarFiltros, limpiarFiltros } from '@logica/filtros'
 import { librosService } from '@servicios/bibliotecaService'
 import { fontSize, fuentes } from '@tema'
-import { paleta } from '@tema/colors'
-import { web } from '@tema/web'
 import type { FacetasDTO } from '@tipos'
 
 interface Props {
@@ -27,22 +25,21 @@ interface Props {
 }
 
 /*
- * SOBRE LAS BALDAS, POCO Y CLARO (sin saturar). 0.6.0: ya no va encima del
- * atril (se comía ~60 px antes del primer libro) sino justo antes de las
- * baldas, que es lo que gobierna, y en UNA pastilla pequeña: «Colecciones ▾»
- * (o «Géneros · 2 filtros ▾»). Cómo agrupar, cómo ordenar y por quién filtrar
- * viven en la hoja, que se elige rara vez. Los filtros activos se siguen viendo
- * como chips con su ✕, los mismos del catálogo (chipsActivos, Chip).
+ * ARRIBA DE LA ESTANTERÍA, POCO Y CLARO (sin saturar): un control de latón
+ * para agrupar las baldas (Colecciones · Géneros · Autores) y un botón de
+ * filtro. Lo demás (por quién filtrar, cómo ordenar las baldas) vive en una
+ * hoja. Los filtros activos se ven como chips con su ✕, los mismos del
+ * catálogo (chipsActivos, Chip).
  */
 const BarraBaldas: React.FC<Props> = ({ prefs, onCambiar, version }) => {
-  const { colors, isDark } = useTheme()
+  const { colors } = useTheme()
+  const { width, height } = useWindowDimensions()
   const [hoja, setHoja] = useState(false)
   const [facetas, setFacetas] = useState<FacetasDTO | null>(null)
   const { filtros } = prefs
   const chips = chipsActivos(filtros)
   const n = contarFiltros(filtros)
   const poner = (p: Partial<PreferenciasEstanteria>) => onCambiar({ ...prefs, ...p })
-  const nombre = AGRUPACIONES.find((a) => a.clave === prefs.agrupar)?.nombre ?? 'Colecciones'
 
   /* Las facetas de los libros, cada vez que se abre la hoja (un género nuevo aparece sin recargar). */
   useEffect(() => {
@@ -61,29 +58,26 @@ const BarraBaldas: React.FC<Props> = ({ prefs, onCambiar, version }) => {
 
   return (
     <View style={styles.barra} testID="barra-baldas">
-      <Pressable
-        onPress={() => setHoja(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`Baldas por ${nombre.toLowerCase()}${n ? `, ${n} ${n === 1 ? 'filtro' : 'filtros'}` : ''}. Cambiar`}
-        aria-haspopup="dialog"
-        testID="filtrar-estanteria"
-        style={({ pressed }) => [
-          styles.pastilla,
-          {
-            borderColor: n ? colors.primary : 'rgba(201,162,39,0.55)',
-            backgroundColor: isDark ? 'rgba(20,10,4,0.35)' : 'rgba(251,247,238,0.92)',
-          },
-          web({ cursor: 'pointer' }),
-          pressed && { opacity: 0.75 },
-        ]}
-      >
-        <Icono nombre={n ? 'filtro' : 'lomos'} color={isDark ? colors.primary : paleta.cedro} tamano={16} />
-        <Text style={[styles.pastillaTexto, { color: isDark ? colors.text : paleta.robleOscuro }]} numberOfLines={1}>
-          {nombre}
-          {n ? ` · ${n} ${n === 1 ? 'filtro' : 'filtros'}` : ''}
-        </Text>
-        <Icono nombre="down" color={isDark ? colors.textMuted : paleta.nogal} tamano={14} />
-      </Pressable>
+      <View style={styles.fila}>
+        {/* UX5-07: en horizontal (pantalla baja) sin el rótulo: cada píxel de alto cuenta. */}
+        {width >= 600 && height >= 500 ? (
+          <Text style={[styles.rotulo, { color: colors.textSecondary }]}>Baldas por</Text>
+        ) : null}
+        <Segmentos<Agrupacion>
+          etiqueta="Agrupar las baldas por"
+          valor={prefs.agrupar}
+          onCambiar={(agrupar) => poner({ agrupar })}
+          opciones={AGRUPACIONES.map((a) => ({ ...a, testID: `agrupar-${a.clave}` }))}
+          testID="agrupar-baldas"
+        />
+        <BotonIcono
+          icono="filtro"
+          etiqueta={`Filtrar la estantería${n ? `, ${n} activos` : ''}`}
+          activo={n > 0}
+          onPress={() => setHoja(true)}
+          testID="filtrar-estanteria"
+        />
+      </View>
       {chips.length ? (
         <View style={styles.chips} testID="chips-estanteria">
           {chips.map((c) => (
@@ -101,16 +95,6 @@ const BarraBaldas: React.FC<Props> = ({ prefs, onCambiar, version }) => {
       ) : null}
 
       <Hoja visible={hoja} titulo="La estantería" onCerrar={() => setHoja(false)} testID="hoja-estanteria">
-        <View style={styles.seccion}>
-          <AppText variant="label">Baldas por</AppText>
-          <Segmentos<Agrupacion>
-            etiqueta="Agrupar las baldas por"
-            valor={prefs.agrupar}
-            onCambiar={(agrupar) => poner({ agrupar })}
-            opciones={AGRUPACIONES.map((a) => ({ ...a, testID: `agrupar-${a.clave}` }))}
-            testID="agrupar-baldas"
-          />
-        </View>
         {prefs.agrupar !== 'COLECCIONES' ? (
           <View style={styles.seccion}>
             <AppText variant="label">Orden de las baldas</AppText>
@@ -168,17 +152,9 @@ const BarraBaldas: React.FC<Props> = ({ prefs, onCambiar, version }) => {
 }
 
 const styles = StyleSheet.create({
-  barra: { paddingHorizontal: 14, gap: 6, marginBottom: 6, alignItems: 'flex-start' },
-  pastilla: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-    borderRadius: 22,
-  },
-  pastillaTexto: { fontFamily: fuentes.uiMedia, fontSize: fontSize.xs, fontVariant: ['lining-nums'] },
+  barra: { paddingHorizontal: 16, gap: 6, marginBottom: 10 },
+  fila: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  rotulo: { fontFamily: fuentes.tituloCursiva, fontSize: fontSize.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   seccion: { gap: 6 },
   botones: { flexDirection: 'row', gap: 10, marginTop: 8 },

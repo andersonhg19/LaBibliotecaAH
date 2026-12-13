@@ -888,3 +888,13 @@ menú intacta. Los 6 fallos de la primera verificación (ráfaga 0→3 a 768 y e
 eran el FINAL DEL LIBRO, comprobado registrando cada recolocación (`qa-063/diag.js`): el libro de la demo tiene 3
 capítulos y, con la página ancha, solo 4 (768) o 6 (1366) páginas de verdad. La verificación ajusta la ráfaga a ese
 largo y comprueba además que en la última y en la primera página la hoja no gira.
+
+## 2026-12-12 — 0.6.4: el libro se ve en Safari, lomos sin tejuelo y la barra de baldas de antes (rama `fix/lomos-y-barra`)
+
+Observaciones del dueño tras la 0.6.3.
+
+| Qué | Cómo |
+| --- | --- |
+| «Leer» no enseñaba el texto en el iPhone (Safari) | La CSP llevaba `frame-ancestors 'none'` (desde noviembre). Safari/WebKit hereda la política del documento a los capítulos `blob:` que foliate mete en su iframe y se niega a pintarlos («Refused to load blob:… frame-ancestors»): el lector quedaba en blanco. Chrome no aplica `frame-ancestors` a `blob:`, por eso no se veía en el PC. Ahora `frame-ancestors 'self'` y `X-Frame-Options: SAMEORIGIN` (en `public/serve.json` y en `scripts/csp.mjs`): ningún otro sitio puede enmarcar la biblioteca y el lector sí puede enmarcar sus capítulos. Reproducido y comprobado con WebKit de Playwright contra QA con libros EPUB, PDF, TXT y DOCX convertidos |
+| Tejuelo rojo en los lomos de tela | Fuera (el dueño lo vio feo). Los lomos de tela conservan su textura y llevan el título en dorado, como el cuero |
+| Barra de las baldas | Vuelve la de la 0.5.6, encima del atril: «Colecciones · Géneros · Autores» y el botón de filtro (la pastilla «Colecciones ▾» de la 0.6.0 no gustó) |

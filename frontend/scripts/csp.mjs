@@ -16,7 +16,10 @@
 //   media-src data:            el silencio que desbloquea el <audio> de iOS dentro del toque
 //                              (utils/motorAudio.ts, SILENCIO) es un data:audio/wav (QA RW-03).
 //   blob:                      foliate sirve cada capítulo, sus imágenes, hojas y fuentes como blob:.
-//   frame-ancestors 'none'     nadie puede enmarcar la biblioteca (clickjacking).
+//   frame-ancestors 'self'     ningún otro sitio puede enmarcar la biblioteca (clickjacking). No 'none':
+//                              Safari/WebKit hereda esta política a los capítulos blob: que foliate
+//                              mete en su iframe y, con 'none', se niega a pintarlos (el libro sale en
+//                              blanco en el iPhone; Chrome no lo aplica a blob:). 0.6.4.
 import fs from 'node:fs'
 
 /**
@@ -36,7 +39,7 @@ export function politica(api) {
   const propio = api ? origenNombrePropio(api) : null
   const origen = api
     ? [new URL(api).origin, propio].filter(Boolean).join(' ')
-    : "https: http://localhost:* http://127.0.0.1:*"
+    : 'https: http://localhost:* http://127.0.0.1:*'
   return [
     "default-src 'self'",
     "script-src 'self' 'unsafe-eval'",
@@ -50,7 +53,7 @@ export function politica(api) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
+    "frame-ancestors 'self'",
   ].join('; ')
 }
 

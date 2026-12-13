@@ -60,18 +60,16 @@ export const CUEROS_ORIGINALES = 10
 
 /*
  * 0.6.1: LA ENCUADERNACIÓN. No más colores: más oficio. Una estantería cara no
- * tiene todos los libros con el mismo traje; hay cuero liso, tela con su
- * tejuelo (la etiqueta de cuero con el título) y medio cuero (puntas de cuero
- * arriba y abajo y el centro de tela). Estable por libro, como el color.
+ * tiene todos los libros con el mismo traje; hay cuero liso, tela y medio
+ * cuero (puntas de cuero arriba y abajo y el centro de tela). Estable por libro,
+ * como el color. 0.6.4: la tela ya no lleva tejuelo (la etiqueta roja con el
+ * título): el dueño la vio fea; el título va en dorado, como en el cuero.
  */
 export type Encuadernacion = 'cuero' | 'tela' | 'medio'
 export function encuadernacionLomo(libro: Pick<EjemplarDTO, 'id'>): Encuadernacion {
   const n = hash(`${libro.id}|enc`) % 4
   return n === 0 ? 'tela' : n === 1 ? 'medio' : 'cuero'
 }
-
-/** El tejuelo de un lomo de tela: un cuero de la gama que no sea el del lomo (burdeos, o verde si el lomo ya es burdeos). */
-export const tejueloDe = (base: string) => (base.toUpperCase() === CUEROS[0] ? CUEROS[1] : CUEROS[0])
 
 /** Las puntas de un medio cuero: el mismo tono, más hondo (mezclado con negro). */
 export function oscurecer(hex: string, cuanto = 0.35): string {

@@ -461,6 +461,7 @@ const Estanteria: React.FC<Props> = ({
 
   return (
     <View testID="estanteria">
+      {barra}
       {quitar.aviso}
       {quitar.hoja}
       <Mueble testID="mueble" grande={columnas > 1} apaisado={apaisado}>
@@ -472,8 +473,6 @@ const Estanteria: React.FC<Props> = ({
           onElegir={() => onVerCatalogo?.(datos.porLeer.length ? 'POR_LEER' : 'TODO', 'RECIENTES')}
           anchoPortada={apaisado ? 88 : columnas > 1 ? 140 : 104}
         />
-        {/* 0.6.0: el control de las baldas, justo encima de lo que gobierna (no antes del atril). */}
-        {barra}
         {esperando ? (
           <Spinner />
         ) : columnas > 1 ? (

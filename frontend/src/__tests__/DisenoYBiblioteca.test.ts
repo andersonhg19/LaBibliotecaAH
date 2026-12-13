@@ -304,9 +304,18 @@ describe('SE-05: la web lleva sus cabeceras de seguridad', () => {
     (serve.headers.find((h) => h.source === '**')?.headers ?? []).map((h) => [h.key, h.value]),
   )
   const csp = general['Content-Security-Policy'] ?? ''
-  it('nadie puede enmarcar la biblioteca', () => {
-    expect(general['X-Frame-Options']).toBe('DENY')
-    expect(csp).toContain("frame-ancestors 'none'")
+  it('ningún otro sitio puede enmarcar la biblioteca, pero el lector sí enmarca sus capítulos (Safari)', () => {
+    // 0.6.4: con 'none', Safari/WebKit hereda la política a los capítulos blob: del iframe de foliate y no
+    // los pinta: el libro abría en blanco en el iPhone. 'self' sigue impidiendo el clickjacking desde fuera.
+    expect(general['X-Frame-Options']).toBe('SAMEORIGIN')
+    expect(csp).toContain("frame-ancestors 'self'")
+    expect(csp).not.toContain("frame-ancestors 'none'")
+    const script = require('fs').readFileSync(
+      require('path').join(__dirname, '../../scripts/csp.mjs'),
+      'utf8',
+    ) as string
+    expect(script).toContain(`"frame-ancestors 'self'",`)
+    expect(script).not.toContain(`"frame-ancestors 'none'"`)
   })
   it('ningún script en línea: solo los de la casa', () => {
     expect(csp).toMatch(/script-src 'self'( 'unsafe-eval')?;/)

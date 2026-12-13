@@ -11,16 +11,7 @@ import Mueble from '@componentes/estanteria/Mueble'
 import { debeCerrarHoja, empiezaArrastreHoja } from '@componentes/molecules/Hoja'
 import { TINTA_LACRE } from '@componentes/molecules/SelloLacre'
 import { useTheme } from '@contextos/ThemeContext'
-import {
-  CUEROS,
-  CUEROS_ORIGINALES,
-  DORADOS,
-  colorLomo,
-  encuadernacionLomo,
-  hash,
-  oscurecer,
-  tejueloDe,
-} from '@logica/lomos'
+import { CUEROS, CUEROS_ORIGINALES, DORADOS, colorLomo, encuadernacionLomo, hash, oscurecer } from '@logica/lomos'
 import { estamparPrimeraVez, selloDeLeido } from '@logica/sello'
 import { paleta } from '@tema/colors'
 import { contraste } from '@tema/contraste'
@@ -33,7 +24,7 @@ import { Envoltura } from '../pruebas/entornoDePantallas'
  * 0.6.1 · UNA BIBLIOTECA DE CLASE: LA LÁMPARA, LAS ENCUADERNACIONES, LA CINTA, EL LACRE Y LAS HOJAS
  * ============================================================================
  * La lámpara se apaga tirando de la cadenita (mantenerla pulsada vuelve a «como el dispositivo»); los lomos tienen
- * tres oficios de encuadernación estables por libro (cuero, tela con tejuelo, medio cuero) en una gama de 16 cueros
+ * tres oficios de encuadernación estables por libro (cuero, tela, medio cuero; desde la 0.6.4 sin tejuelo) en una gama de 16 cueros
  * oscuros; la cinta del atril crece con el avance; un leído lleva su sello de lacre; y las hojas se bajan con el dedo.
  */
 
@@ -96,10 +87,9 @@ describe('las encuadernaciones de los lomos', () => {
     expect(cuenta('cuero')).toBeGreaterThan(cuenta('tela'))
   })
 
-  it('16 cueros oscuros, sin repetir; el tejuelo nunca es del color del lomo', () => {
+  it('16 cueros oscuros, sin repetir', () => {
     expect(CUEROS).toHaveLength(16)
     expect(new Set(CUEROS).size).toBe(16)
-    for (const c of CUEROS) expect(tejueloDe(c)).not.toBe(c)
   })
 
   it('la mayoría de los libros conserva el color de lomo de antes de la 0.6.1 (los 10 cueros de siempre no se mueven)', () => {
@@ -117,9 +107,9 @@ describe('las encuadernaciones de los lomos', () => {
     expect(muestra.some((l) => CUEROS.indexOf(colorLomo(l) as (typeof CUEROS)[number]) >= CUEROS_ORIGINALES)).toBe(true)
   })
 
-  it.each(CUEROS.flatMap((c) => DORADOS.map((d) => [d, tejueloDe(c)])))(
-    'el dorado %s se lee sobre el tejuelo %s (4,5:1)',
-    (d, t) => expect(contraste(d, t)).toBeGreaterThanOrEqual(4.5),
+  it.each(CUEROS.flatMap((c) => DORADOS.map((d) => [d, c])))(
+    'sin tejuelo, el dorado %s se lee directo sobre el cuero o la tela %s (4,5:1)',
+    (d, c) => expect(contraste(d, c)).toBeGreaterThanOrEqual(4.5),
   )
 
   it('las puntas del medio cuero son el mismo cuero, más hondo', () => {
@@ -127,14 +117,14 @@ describe('las encuadernaciones de los lomos', () => {
     expect(oscurecer('#000000')).toBe('#000000')
   })
 
-  it('un lomo de tela lleva tejuelo; uno de una colección con color propio es siempre cuero liso', () => {
+  it('0.6.4: un lomo de tela no lleva tejuelo (ni etiqueta de color bajo el título); con color propio, cuero liso', () => {
     const tela = ids.find((id) => encuadernacionLomo({ id }) === 'tela') as string
     const r = render(<Lomo libro={libro(tela)} />)
     expect(r.getByTestId(`lomo-tela-${tela}`)).toBeTruthy()
-    expect(r.getByTestId(`lomo-tejuelo-${tela}`)).toBeTruthy()
+    expect(r.queryByTestId(`lomo-tejuelo-${tela}`)).toBeNull()
+    expect(JSON.stringify(r.toJSON())).not.toMatch(/"borderWidth":0\.75/)
     const r2 = render(<Lomo libro={libro(tela)} colorFijo="#2F4A3A" />)
     expect(r2.getByTestId(`lomo-cuero-${tela}`)).toBeTruthy()
-    expect(r2.queryByTestId(`lomo-tejuelo-${tela}`)).toBeNull()
   })
 })
 
