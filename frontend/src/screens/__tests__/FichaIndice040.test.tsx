@@ -192,6 +192,26 @@ describe('E2 · en el teléfono, Seguir leyendo / Escuchar en una barra fija', (
     await waitFor(() => expect(r.queryByTestId('barra-acciones-ficha')).toBeNull())
     expect(r.getAllByTestId('boton-leer')).toHaveLength(1)
   })
+
+  it('0.7.2 (QA W-04): en el teléfono la ficha es compacta (título al lado de la portada); en el PC, como siempre', async () => {
+    act(() =>
+      Dimensions.set({
+        window: { ...ventana, width: 390, height: 844 },
+        screen: { ...ventana, width: 390, height: 844 },
+      }),
+    )
+    const r = render(<FichaLibro ejemplarId="ej-guardian" />, { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByTestId('ficha-encabezado-compacto')).toBeTruthy())
+    expect(r.getAllByText(LIBRO.titulo)).toHaveLength(1)
+    act(() =>
+      Dimensions.set({
+        window: { ...ventana, width: 1366, height: 900 },
+        screen: { ...ventana, width: 1366, height: 900 },
+      }),
+    )
+    await waitFor(() => expect(r.queryByTestId('ficha-encabezado-compacto')).toBeNull())
+    expect(r.getAllByText(LIBRO.titulo)).toHaveLength(1)
+  })
 })
 
 describe('0.5.2 · la barra de Leer / Escuchar no queda bajo el mini reproductor', () => {

@@ -13,7 +13,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * el mensaje que el backend ya se molesto en calcular.
  */
 
-export const MENSAJE_ERROR_POR_DEFECTO = 'Error al cargar datos. Intenta de nuevo.'
+/** 0.7.2 («una sola voz»): bajo el título «No se pudo cargar», no repetir «error al cargar». */
+export const MENSAJE_ERROR_POR_DEFECTO = 'La biblioteca no respondió como se esperaba. Inténtalo de nuevo.'
 
 /**
  * 0.7.2: «se pierde la sesión y sale un botón de recargar». No se perdía: al despertar el iPhone (o con Tailscale

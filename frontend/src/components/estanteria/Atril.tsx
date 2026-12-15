@@ -38,12 +38,17 @@ const ANCHO_EXTRA_PUESTO = 48
 /** 0.6.0: alto fijo del pie de cada libro, para que todos los pies (y las bases de las portadas) queden a la par. */
 export const ALTO_PIE_ATRIL = 48
 
-/** «34 % · quedan 3 min» (o «Solo registro»): lo único que va bajo cada libro del atril. */
-export function textoPieAtril(l: EjemplarDTO): string {
-  if (esSoloRegistro(l)) return 'Solo registro'
+/**
+ * 0.7.2 (QA web): el pie en dos renglones a propósito, «34 %» y debajo «quedan 3 min» (antes una sola línea que se
+ * partía por cualquier sitio, incluso en el PC).
+ */
+export function partesPieAtril(l: EjemplarDTO): { cifra: string; detalle: string | null } {
+  if (esSoloRegistro(l)) return { cifra: 'Solo registro', detalle: null }
   const p = Math.round(Math.max(0, Math.min(100, l.porcentaje || 0)))
-  const queda = tiempoRestante(l.minutosEstimados, p)
-  return queda ? `${p} % · ${queda}` : `${p} %`
+  /* Bajo una portada de teléfono «quedan 33 h 20 min» no cabe: desde dos horas, en horas redondas. */
+  const resto = l.minutosEstimados ? Math.round(l.minutosEstimados * (1 - p / 100)) : 0
+  if (resto >= 120) return { cifra: `${p} %`, detalle: `quedan ${Math.round(resto / 60)} h` }
+  return { cifra: `${p} %`, detalle: tiempoRestante(l.minutosEstimados, p) || null }
 }
 
 /*
@@ -90,6 +95,7 @@ const Atril: React.FC<Props> = ({ libros, onAbrir, onElegir, anchoPortada = 112,
         {libros.map((l, i) => {
           const p = Math.max(0, Math.min(100, l.porcentaje || 0))
           const queda = tiempoRestante(l.minutosEstimados, p)
+          const pie = partesPieAtril(l)
           return (
             <View key={l.id} style={[styles.puesto, { width: anchoPortada + ANCHO_EXTRA_PUESTO }]}>
               <View style={[styles.inclinado, web({ transform: 'perspective(700px) rotateX(7deg)' })]}>
@@ -134,17 +140,24 @@ const Atril: React.FC<Props> = ({ libros, onAbrir, onElegir, anchoPortada = 112,
                 ) : null}
               </View>
               <View style={[styles.pie, !isDark && styles.pieDeDia]} testID={`atril-pie-${l.id}`}>
-                <Text
-                  style={[styles.cifra, { color: tinta }]}
-                  numberOfLines={2}
+                <View
+                  style={styles.textos}
+                  accessible
                   accessibilityLabel={
                     esSoloRegistro(l)
                       ? `${l.titulo}: solo registro`
                       : `${l.titulo}: vas por el ${Math.round(p)} %${queda ? `, ${queda}` : ''}`
                   }
                 >
-                  {textoPieAtril(l)}
-                </Text>
+                  <Text style={[styles.cifra, { color: tinta }]} numberOfLines={1}>
+                    {pie.cifra}
+                  </Text>
+                  {pie.detalle ? (
+                    <Text style={[styles.detalle, { color: tinta }]} numberOfLines={1}>
+                      {pie.detalle}
+                    </Text>
+                  ) : null}
+                </View>
                 {onOpciones ? (
                   <BotonIcono
                     icono="more"
@@ -211,13 +224,14 @@ const styles = StyleSheet.create({
     marginTop: 16,
     gap: 0,
   },
+  textos: { flexShrink: 1, alignItems: 'center' },
   cifra: {
-    flexShrink: 1,
     fontFamily: fuentes.uiMedia,
-    fontSize: fontSize.xs,
+    fontSize: fontSize.sm,
     textAlign: 'center',
     fontVariant: ['lining-nums', 'tabular-nums'],
   },
+  detalle: { fontFamily: fuentes.ui, fontSize: fontSize.xs, textAlign: 'center', opacity: 0.85 },
   reborde: { height: 14, marginHorizontal: 4, borderRadius: 2 },
   vacio: {
     flexDirection: 'row',

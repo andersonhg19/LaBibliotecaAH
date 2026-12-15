@@ -748,6 +748,7 @@ const LectorScreen: React.FC<Props> = ({ route, navigation }) => {
         <EstadoError
           titulo={MENSAJES.lectorFallo}
           mensaje={error}
+          pista={MENSAJES.lectorFalloPista}
           onReintentar={() => navigation.replace('Leer', { id })}
         />
         <Button title="Volver" variant="ghost" onPress={() => volverOInicio(navigation)} />

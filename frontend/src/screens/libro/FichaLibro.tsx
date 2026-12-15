@@ -283,7 +283,9 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
 
   const ancho = embebida ? 380 : width
   const portadaAncha = ancho >= 720
-  const anchoPortada = portadaAncha ? 220 : Math.min(200, ancho * 0.52)
+  /* 0.7.2 (QA W-04): en el teléfono la portada se queda pequeña y los datos van a su lado. */
+  const compacta = !portadaAncha && !embebida && ancho < 600
+  const anchoPortada = portadaAncha ? 220 : compacta ? 120 : Math.min(200, ancho * 0.52)
   const legible = sePuedeLeer(libro)
   const fechasLeido = libro.estado === 'LEIDO' ? textoFechasFicha(libro) : null
   const sello = selloDeLeido(libro)
@@ -336,7 +338,9 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
     navigation.navigate('Escuchar', { id: libro.id })
   }
   const alinear = portadaAncha ? 'left' : 'center'
+  const alinearCab = compacta ? 'left' : alinear
   const tam = tamanoTitulo(libro.titulo)
+  const tamCab = compacta ? Math.min(tam, 26) : tam
   const tituloLargo = libro.titulo.length > 90
 
   const motivoNoLegible = esDeseo
@@ -347,12 +351,54 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
         ? MENSAJES.conversionFallo
         : null
 
+  /* 0.7.2 (QA W-04): título, autor y saga. En el teléfono van al lado de una portada pequeña, para ver qué libro
+     es y dónde vas sin desplazar; en la tablet y el PC, como siempre. */
+  const encabezado = (
+    <>
+      <AppText
+        variant="display"
+        nivel={2}
+        align={alinearCab}
+        style={[styles.titulo, { fontSize: tamCab, lineHeight: Math.round(tamCab * 1.12) }]}
+        numberOfLines={tituloEntero ? undefined : 4}
+      >
+        {libro.titulo}
+      </AppText>
+      {tituloLargo ? (
+        <Pressable
+          onPress={() => setTituloEntero((v) => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={tituloEntero ? 'Ver el título recogido' : 'Ver el título completo'}
+          style={[styles.verTitulo, !portadaAncha && !compacta && styles.centrado]}
+        >
+          <Text style={[styles.verTituloTexto, { color: colors.primary }]}>
+            {tituloEntero ? 'Recoger el título' : 'Ver el título completo'}
+          </Text>
+        </Pressable>
+      ) : null}
+      {libro.subtitulo ? (
+        <AppText variant="subtitle" align={alinearCab} color={colors.textSecondary} numberOfLines={3}>
+          {libro.subtitulo}
+        </AppText>
+      ) : null}
+      <Text
+        style={[styles.autores, { color: colors.primary, textAlign: alinearCab }]}
+        numberOfLines={tituloEntero ? undefined : 3}
+      >
+        {autoresTexto(libro.autores)}
+      </Text>
+      {/* 0.7.0: la saga, tocable, y el siguiente sin leer cuando este ya está leído. */}
+      <SagaDelLibro libro={libro} alinear={alinearCab} onAbrir={(id) => navigation.push('Libro', { id })} />
+    </>
+  )
+
   const Contenido = (
     <View style={[styles.contenido, embebida && styles.contenidoEmbebido]}>
-      <View style={[styles.cabecera, portadaAncha && styles.cabeceraAncha]}>
+      <View style={[styles.cabecera, portadaAncha && styles.cabeceraAncha, compacta && styles.cabeceraCompacta]}>
         <View
           style={[
             styles.marcoPortada,
+            compacta && styles.marcoCompacto,
             web({
               backgroundImage: luzLampara(isDark),
               ...(vuela ? {} : { animationName: 'bah-llega', animationDuration: '420ms', animationFillMode: 'both' }),
@@ -363,41 +409,13 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
             <Portada libro={libro} ancho={anchoPortada} />
           </View>
         </View>
+        {compacta ? (
+          <View style={styles.encabezadoCompacto} testID="ficha-encabezado-compacto">
+            {encabezado}
+          </View>
+        ) : null}
         <View style={[styles.datos, portadaAncha && styles.datosAncha]}>
-          <AppText
-            variant="display"
-            nivel={2}
-            align={alinear}
-            style={[styles.titulo, { fontSize: tam, lineHeight: Math.round(tam * 1.12) }]}
-            numberOfLines={tituloEntero ? undefined : 4}
-          >
-            {libro.titulo}
-          </AppText>
-          {tituloLargo ? (
-            <Pressable
-              onPress={() => setTituloEntero((v) => !v)}
-              accessibilityRole="button"
-              accessibilityLabel={tituloEntero ? 'Ver el título recogido' : 'Ver el título completo'}
-              style={[styles.verTitulo, !portadaAncha && styles.centrado]}
-            >
-              <Text style={[styles.verTituloTexto, { color: colors.primary }]}>
-                {tituloEntero ? 'Recoger el título' : 'Ver el título completo'}
-              </Text>
-            </Pressable>
-          ) : null}
-          {libro.subtitulo ? (
-            <AppText variant="subtitle" align={alinear} color={colors.textSecondary} numberOfLines={3}>
-              {libro.subtitulo}
-            </AppText>
-          ) : null}
-          <Text
-            style={[styles.autores, { color: colors.primary, textAlign: alinear }]}
-            numberOfLines={tituloEntero ? undefined : 3}
-          >
-            {autoresTexto(libro.autores)}
-          </Text>
-          {/* 0.7.0: la saga, tocable, y el siguiente sin leer cuando este ya está leído. */}
-          <SagaDelLibro libro={libro} alinear={alinear} onAbrir={(id) => navigation.push('Libro', { id })} />
+          {compacta ? null : encabezado}
           {libro.tipo === 'LIBRO' ? (
             <AvisoSugerencia ejemplarId={libro.id} version={versionDatos} onRevisar={setSugerencia} />
           ) : null}
@@ -1231,6 +1249,10 @@ const styles = StyleSheet.create({
   cabecera: { alignItems: 'center', gap: spacing.md },
   cabeceraAncha: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xl },
   marcoPortada: { padding: 24, alignItems: 'center', borderRadius: 999 },
+  /* W-04: portada pequeña a la izquierda; los datos a su lado y el resto debajo, a todo el ancho (flexWrap). */
+  cabeceraCompacta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' },
+  marcoCompacto: { padding: 8 },
+  encabezadoCompacto: { flex: 1, minWidth: 140, gap: 6, paddingTop: 8 },
   datos: { alignItems: 'stretch', gap: 8, width: '100%' },
   datosAncha: { flex: 1, paddingTop: 12 },
   titulo: { fontVariant: ['lining-nums'] },

@@ -96,6 +96,12 @@ interface Props {
   enfocada?: boolean
 }
 
+/**
+ * Columnas de la cuadrícula. 0.7.2 (QA web): celdas de ~112 px; en el teléfono (390) caben 3 portadas de ~98 px
+ * (las del atril miden 104 y se leen bien) en lugar de 2 enormes: se ve más biblioteca y se desplaza menos.
+ */
+export const columnasCatalogo = (ancho: number) => Math.max(2, Math.min(8, Math.floor((ancho - 24) / 112)))
+
 /*
  * EL CATÁLOGO: el fichero de la biblioteca. Pestañas rápidas, búsqueda,
  * filtros que se combinan (alimentados por /libros/facetas), orden, y la
@@ -314,7 +320,7 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
       </View>
     ) : null
 
-  const columnas = rejilla ? Math.max(2, Math.min(8, Math.floor((width - 24) / 128))) : 1
+  const columnas = rejilla ? columnasCatalogo(width) : 1
   const anchoPortada = rejilla ? Math.floor((Math.min(width, 1400) - 24) / columnas) - 24 : 56
   const chips = chipsActivos(filtros)
   const nFiltros = contarFiltros(filtros)

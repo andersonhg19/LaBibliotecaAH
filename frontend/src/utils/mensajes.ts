@@ -81,6 +81,7 @@ export const MENSAJES = {
   sinConexionVuelve: 'Un libro que sigue en «Leyendo» se vuelve a guardar solo; para que no, quítalo de «Leyendo».',
   // lector
   lectorFallo: 'No se pudo abrir el libro.',
+  lectorFalloPista: 'Comprueba la conexión y vuelve a intentarlo. Si sigue igual, el archivo puede estar dañado.',
   lectorSinArchivo: 'Este libro todavía no tiene archivo para leer.',
   notaGuardada: 'Nota guardada',
   resaltadoGuardado: 'Resaltado',

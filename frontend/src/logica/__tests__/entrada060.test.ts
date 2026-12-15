@@ -1,4 +1,4 @@
-import { textoPieAtril } from '@componentes/estanteria/Atril'
+import { partesPieAtril } from '@componentes/estanteria/Atril'
 import { decidirRetomar, dondeRetomar } from '@logica/retomar'
 import { sinRepetir } from '@pantallas/biblioteca/Estanteria'
 import type { EjemplarDTO, ProgresoDTO } from '@tipos'
@@ -76,10 +76,12 @@ describe('Retomar con lo que se sepa a tiempo', () => {
 })
 
 describe('El pie de cada libro del atril', () => {
-  it('una sola línea: «34 % · quedan …»; sin estimación, solo el %; solo registro, dicho', () => {
-    expect(textoPieAtril(libro())).toMatch(/^34 % · quedan \d+ min$/)
-    expect(textoPieAtril(libro({ minutosEstimados: null }))).toBe('34 %')
-    expect(textoPieAtril(libro({ sinArchivo: true }))).toBe('Solo registro')
+  it('dos renglones: «34 %» y «quedan …»; sin estimación, solo el %; solo registro, dicho', () => {
+    expect(partesPieAtril(libro())).toEqual({ cifra: '34 %', detalle: expect.stringMatching(/^quedan \d+ min$/) })
+    expect(partesPieAtril(libro({ minutosEstimados: null }))).toEqual({ cifra: '34 %', detalle: null })
+    expect(partesPieAtril(libro({ sinArchivo: true }))).toEqual({ cifra: 'Solo registro', detalle: null })
+    // Un libro largo: «quedan 33 h 20 min» no cabía bajo la portada del teléfono.
+    expect(partesPieAtril(libro({ porcentaje: 12, minutosEstimados: 2273 })).detalle).toBe('quedan 33 h')
   })
 })
 

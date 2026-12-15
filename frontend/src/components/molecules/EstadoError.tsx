@@ -13,13 +13,30 @@ interface EstadoErrorProps {
   mensaje: string
   onReintentar: () => void
   titulo?: string
+  /** Qué decir si el mensaje solo repite el título (W-05). */
+  pista?: string
+}
+
+const PISTA_POR_DEFECTO = 'Inténtalo de nuevo en un momento. Si sigue igual, vuelve al inicio.'
+const normal = (t: string) =>
+  t
+    .trim()
+    .replace(/[.…!]+$/, '')
+    .toLocaleLowerCase('es')
+
+/**
+ * 0.7.2 (QA web W-05, «una sola voz»): título corto y debajo algo útil. Si el mensaje dice lo mismo que el título
+ * («No se pudo abrir el libro. / No se pudo abrir el libro.»), en su lugar va la pista.
+ */
+export function mensajeConPista(titulo: string, mensaje: string, pista = PISTA_POR_DEFECTO): string {
+  return normal(mensaje) === normal(titulo) ? pista : mensaje
 }
 
 /*
  * El gemelo malvado de EmptyState: un fallo NO se ve igual que "aún no hay
  * libros". Siempre dice el motivo y siempre ofrece Reintentar.
  */
-const EstadoError: React.FC<EstadoErrorProps> = ({ mensaje, onReintentar, titulo = 'No se pudo cargar' }) => {
+const EstadoError: React.FC<EstadoErrorProps> = ({ mensaje, onReintentar, titulo = 'No se pudo cargar', pista }) => {
   const { colors } = useTheme()
   /* 0.7.2: sin red no es un fallo de la cuenta ni de seguridad (el escudo rojo lo parecía): una nube tachada, el
      aviso en tono tranquilo y que se reintenta solo (useCarga); el botón queda para no esperar. */
@@ -36,7 +53,7 @@ const EstadoError: React.FC<EstadoErrorProps> = ({ mensaje, onReintentar, titulo
         align="center"
         style={styles.mensaje}
       >
-        {mensaje}
+        {sinRed ? mensaje : mensajeConPista(titulo, mensaje, pista)}
       </AppText>
       <Button title={sinRed ? 'Reintentar ahora' : 'Reintentar'} onPress={onReintentar} variant="outline" />
     </View>
