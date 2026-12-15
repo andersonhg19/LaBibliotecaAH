@@ -971,3 +971,46 @@ Pruebas: backend `DatosLibro070UnitariaTest` (freno al aplicar, plazo, mismo ISB
 ISBN del deseo); web `logica/__tests__/revision071.test.ts` (ISBN de la ficha y del deseo, `?v=`, borrar la cita al
 cerrar sesión, Markdown) y un caso nuevo en `Audifonos071.test.tsx` (la misma frase en otro libro). Contratos v1.13
 anotados.
+
+## 2026-12-15 — 0.7.2: pausas y sesión (rama `fix/072-voz-sesion`)
+
+Dos quejas del dueño: «hoy en la mañana se me pausó sin razón aparente» y «se pierde la sesión de forma extraña y
+sale un botón de recargar». Diagnóstico con el diario del reproductor y la auditoría de auth (solo lectura).
+
+**Diagnóstico.**
+- *La pausa de las 07:36 (y la de ayer a las 07:40).* El diario dice lo mismo los dos días: `pausa-sistema` (el
+  `<audio>` se paró solo, `paused=true`, página oculta, PWA instalada) y, en el mismo segundo, un ⏸ del sistema que
+  arma la guardia («arma (pausa con la página oculta)» solo lo pone `pausar()`, y con la pantalla bloqueada solo lo
+  llama el ⏸ de la Media Session). Ese par —el audio se para y enseguida llega un ⏸ que nadie tocó— es la firma de un
+  **cambio de ruta de audio**: se desconectaron los audífonos o el Bluetooth (las dos a la misma hora, ~fin de un
+  trayecto). iOS hace bien en pausar (si no, sonaría por el altavoz). No es la cinta (t=3475 y t=6075, sin límite
+  común) ni un atasco (rs=4, con datos). Certeza: media-alta (el diario no traía el estado de la sesión de audio).
+- *06:18–06:19 del 12-15.* Los ⏸ de la pantalla bloqueada/audífonos llegaban DOBLES (dos `arma` o `arma` + «⏸ con la
+  guardia» en el mismo segundo). Con la regla de la 0.5.3 («con la guardia sonando, ⏸ = ▶»), el segundo ⏸ del mismo
+  toque **deshacía la pausa** (06:19:22: `pausa-usuario` y al instante «se toma como ▶» → `reanuda`). Fallo real.
+- *La «sesión perdida».* En auth_db solo hay 2 entradas del dueño en 6 días (12-09 y 12-11): nunca se le pidió la
+  clave, la sesión seguía viva. Lo que se veía era la entrada sin datos: al despertar el iPhone (Tailscale
+  reconectando) o durante un despliegue la primera petición no llega y la estantería pintaba «No se pudo cargar ·
+  Error al cargar datos. Intenta de nuevo» con un ESCUDO rojo y «Reintentar» (parece un problema de la cuenta), sin
+  reintentar sola. Segundo candidato: la tarjeta «Algo salió mal… Reintentar» del ErrorBoundary, cuyos fallos solo
+  iban a la consola; el conocido es la carrera de foliate al abrir `/leer?frase=` (la cita del día lo usa).
+
+| Qué | Cómo |
+| --- | --- |
+| ⏸ repetido | Un ⏸ que llega < 2 s (`PAUSA_REPETIDA_MS`) después de otra pausa es el mismo toque: se ignora («⏸ repetido: se ignora») y el libro sigue en pausa. Pasado ese margen, la regla de la 0.5.3 sigue igual |
+| Audífonos/Bluetooth fuera | `pausa-sistema` seguida (< 3 s) de un ⏸ del sistema → `causa-pausa` «audífonos o Bluetooth desconectados». Se queda en pausa, el título de la pantalla bloqueada dice «⏸ Audífonos desconectados» 2 min y, al volver a la app, el reproductor dice «Se pausó porque se desconectaron los audífonos o el Bluetooth. Toca ▶ para seguir.» |
+| Interrupción (llamada, Siri) | `pausa-sistema` lleva ahora `sesion=<estado de navigator.audioSession> oculta=<s>`. Si la sesión está `interrupted`: `causa-pausa` y aviso; al pasar a `active`/`inactive` (evento `statechange`, Safari 16.4+) antes de 2 min, se sigue SOLA aunque la pantalla siga bloqueada. Si el usuario pausó entre tanto o pasó más rato, no |
+| Sin red al abrir | `useCarga` distingue el fallo de RED (sin respuesta, tiempo agotado, 502/503/504): «Sin conexión con la biblioteca. Reintentando…», nube tachada en vez del escudo, «Reintentar ahora», y reintenta sola (2, 4, 8, 15 y 30 s, hasta 40 veces) sin el spinner de pantalla completa, y YA al volver la red (`online`) o la app (`visibilitychange`). Vale para todas las pantallas con `useCarga` |
+| Fallos al diario | `utils/fallos.ts`: lo que captura un ErrorBoundary va como `fallo-pantalla` (con el nombre de la pantalla) y window `error`/`unhandledrejection` como `fallo-global`; sin tokens, correos ni servidores, sin ruido conocido (ResizeObserver, AbortError, Network Error), sin repetir y con tope de 15 por página. El servidor ya acepta tipos nuevos (`^[a-z0-9-]+$`) |
+| Carrera de foliate al abrir en una frase | Raíz: abrir con `?frase=` abría el principio del libro y enseguida saltaba al capítulo (dos cargas seguidas del iframe). Ahora va directo a la sección de la frase (`init({ lastLocation: índice })`) y `irAFrase` solo desplaza. Y dos parches `BAH 0.7.2` en `paginator.js`: `View.load` espera al `load` que trae body (nunca `getComputedStyle(null)`), y `View.destroy` no hace `unobserve(null)` ni deja pintar a una vista destruida a mitad de carga |
+
+Pruebas: `motorAudio050.test.ts` (6 nuevas: ⏸ repetido, audífonos fuera con aviso y sin reanudar al volver, pausa
+normal sin explicación, interrupción breve que sigue sola, larga o pausada que no, sesión que cambia sin pausa del
+sistema), `useCarga.test.tsx` (5: qué es fallo de red, reintentos con espera creciente sin spinner, otro error no
+reintenta, al volver la red, al desmontar), `fallos072.test.ts` (5) y `SinRedYFallos072.test.tsx` (3: tarjeta sin
+red, otro fallo igual que antes, ErrorBoundary al diario). Demo con Playwright: 24 aperturas seguidas de
+`/leer/…?frase=` (390 y 1366) en Chromium y en WebKit sin ningún `pageerror` y con la frase en pantalla.
+
+Por confirmar en el iPhone: que el ⏸ de los AirPods ya no se «rebote»; que `navigator.audioSession` dé `interrupted`
+en una llamada (si no, la pausa queda como «el sistema la pausó» y se sigue al volver a la app, como antes); y, la
+próxima vez que salga una tarjeta de fallo, mirar en el diario `fallo-pantalla`/`fallo-global`.

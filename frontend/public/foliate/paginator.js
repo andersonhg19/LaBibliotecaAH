@@ -218,6 +218,7 @@ class View {
     #column = true
     #size
     #layout = {}
+    #destruida = false
     constructor({ container, onExpand }) {
         this.container = container
         this.onExpand = onExpand
@@ -253,8 +254,14 @@ class View {
     async load(src, afterLoad, beforeRender) {
         if (typeof src !== 'string') throw new Error(`${src} is not string`)
         return new Promise(resolve => {
-            this.#iframe.addEventListener('load', () => {
+            // BAH 0.7.2: un 'load' cuyo documento aún no tiene body (el about:blank inicial que WebKit anuncia tarde,
+            // o una navegación cortada al abrir en una frase) no es el de la sección: se espera al siguiente, sin
+            // tocar getComputedStyle(null). Una vista ya destruida (otra sección la sustituyó) no pinta nada (y no
+            // se resuelve: quien la pidió no debe volver a ponerla como vista actual, igual que antes del parche).
+            const alCargar = () => {
+                if (this.#destruida) return
                 const doc = this.document
+                if (!doc?.body) return this.#iframe.addEventListener('load', alCargar, { once: true })
                 afterLoad?.(doc)
 
                 // it needs to be visible for Firefox to get computed style
@@ -278,7 +285,8 @@ class View {
                 doc.fonts.ready.then(() => this.expand())
 
                 resolve()
-            }, { once: true })
+            }
+            this.#iframe.addEventListener('load', alCargar, { once: true })
             this.#iframe.src = src
         })
     }
@@ -417,7 +425,9 @@ class View {
         return this.#overlayer
     }
     destroy() {
-        if (this.document) this.#observer.unobserve(this.document.body)
+        // BAH 0.7.2: destruida a mitad de carga (sin body), unobserve(null) lanzaba y la sección nueva no se abría.
+        this.#destruida = true
+        if (this.document?.body) this.#observer.unobserve(this.document.body)
     }
 }
 

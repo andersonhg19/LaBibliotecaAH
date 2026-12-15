@@ -6,6 +6,7 @@ import Button from '@componentes/atoms/Button'
 import AppText from '@componentes/atoms/Text'
 import { useTheme } from '@contextos/ThemeContext'
 import { spacing } from '@tema'
+import { anotarFallo } from '@utils/fallos'
 
 /*
  * UN FALLO EN UNA PANTALLA NO PUEDE APAGAR TODA LA APP.
@@ -66,6 +67,8 @@ class ErrorBoundary extends React.Component<Props, Estado> {
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     // Que quede rastro: sin esto el fallo se veria solo como una tarjeta.
     console.error(`[ErrorBoundary${this.props.nombre ? `:${this.props.nombre}` : ''}]`, error, info?.componentStack)
+    // 0.7.2: y al diario, para saber qué falló en el teléfono (la consola del iPhone no la ve nadie).
+    anotarFallo({ tipo: 'fallo-pantalla', donde: this.props.nombre ?? 'pantalla', error })
   }
 
   reintentar = () => this.setState({ error: null })
