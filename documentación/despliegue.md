@@ -284,6 +284,33 @@ fila de Flyway): tras el camino B la base tiene sus 14 tablas, Flyway `1 2 3 4 5
 resto de la V6, y volver a aplicar la V6 no choca. La base `*_antes_*` se borra a mano (`dropdb`) cuando ya no haga
 falta.
 
+## Completar biblioteca (0.7.2): datos y portadas de los libros que ya estaban
+
+Desde la 0.7.2 los libros que se SUBEN se completan solos (solo huecos; se apaga en Ajustes o con
+`BIBLIOTECA_DATOS_AUTO=false`). Los que ya estaban NO cambian al desplegar: se completan con un lote, siempre con
+**ensayo** primero, enseñando el informe al dueño y solo con su sí. Los usuarios van siempre explícitos (Samy, el 3,
+solo si el dueño lo pide). Desde la consola (Git Bash), sin contraseña de admin: el script entra con `docker exec` y
+la cabecera `X-Mantenimiento` (el `SECRET` del contenedor, que no sale de él):
+
+```bash
+ops/completar-biblioteca.sh ensayar 1              # ENSAYO del usuario 1: no cambia nada
+# -> «Ensayo <lote>», el avance cada 5 s (~1 libro por segundo, Open Library) y el informe en
+#    ~/biblioteca-informes/lote-<lote>.md (+ .json): por libro qué rellenaría, confianza, fuente, portada sí/no,
+#    sugerencias, autores «Apellido, Nombre» y posibles duplicados. Enseñarlo al dueño.
+ops/completar-biblioteca.sh aplicar <lote>         # con su sí: aplica EXACTAMENTE ese informe
+ops/completar-biblioteca.sh aplicar <lote> <ej>,<ej>   # o solo algunos libros del informe
+ops/completar-biblioteca.sh deshacer <lote>        # vuelta atrás del lote entero
+ops/completar-biblioteca.sh lote <lote>            # consultar un lote
+```
+
+En QA: `CONTENEDOR=<contenedor de QA> ops/completar-biblioteca.sh ensayar 1`. Qué garantiza: solo rellena huecos
+(vuelve a mirarlos al aplicar: lo que alguien escribió entretanto no se pisa); la portada solo cambia si era
+automática (primera página de un PDF o la tapa genérica) y la coincidencia es segura; cada cambio guarda su antes en
+`bah_lib_cambio_datos`; deshacer devuelve cada campo solo si sigue con el valor puesto. Las coincidencias dudosas no
+se aplican: quedan como sugerencia en la ficha («Encontramos datos para este libro · Revisar»). Un lote a la vez; si
+el servicio se reinicia a mitad, el lote queda en ERROR: lo aplicado hasta ahí sigue registrado y `deshacer <lote>`
+también lo devuelve.
+
 ## Reclasificar la estructura tras desplegar la 0.4.0 (una vez; se puede repetir sin riesgo)
 
 Los libros convertidos antes de la 0.4.0 tienen `estructura.json` v1 (sin tipo ni región de capítulo ni `enVoz`):

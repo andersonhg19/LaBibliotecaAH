@@ -1,9 +1,47 @@
 # Contratos entre componentes — La Biblioteca AH
 
 > Fuente de verdad técnica compartida por `backend/`, `taller/` y `frontend/`.
-> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.13 — 2026-12-14 (La Biblioteca AH 0.7.0).**
+> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.14 — 2026-12-15 (La Biblioteca AH 0.7.2).**
 
 ## Cambios
+
+### v1.14 — 2026-12-15 (0.7.2: datos automáticos; aditivo)
+Flyway **V12** (aditiva, sin relleno: al desplegar ningún libro cambia). `bah_lib_obra.datos_pendientes` (boolean,
+false; solo lo ponen a true los libros que se SUBEN desde ahora) y cuatro tablas de apoyo: `bah_lib_ajuste`
+(`completar_datos` por usuario), `bah_lib_sugerencia_datos` (una por ejemplar, borra en cascada), `bah_lib_lote_datos`
+(lotes del admin con su informe JSON) y `bah_lib_cambio_datos` (cada cambio automático con su `antes` y `despues`,
+para deshacer).
+- **Al subir un libro** (tipo LIBRO, ya convertido y con los metadatos del archivo aplicados) `TareaCompletarDatos`
+  (cada minuto, 5 libros por vuelta) busca lo que le falta. Solo **rellena huecos**: año, editorial, ISBN, sinopsis,
+  géneros, autores, subtítulo, saga y número; lo escrito (a mano o del archivo) nunca se pisa. Fuente `OPEN_LIBRARY`
+  salvo que fuera `MANUAL`. Confianza **ALTA** (se aplica sola): por ISBN con título parecido (≥ 0,5), o mismo autor
+  (apellidos y nombres en común) y título sin subtítulo casi igual (≥ 0,9, Levenshtein normalizado sin tildes ni
+  artículo inicial). **MEDIA** (0,7–0,9 con el mismo autor, o ISBN con otro título): no toca nada y deja una
+  **sugerencia**. Autor distinto: nada. Open Library caído: el libro sigue pendiente.
+- **Saga sin Open Library**: del título o del nombre del archivo («Saga X 2 - Título», «Título (Saga X, #3)»,
+  «Libro 2 de la saga X», romanos en mayúscula) y de los libros del mismo autor con el mismo nombre y números
+  distintos. ALTA se aplica; MEDIA va a la sugerencia.
+- **Portada automática** (la primera página de un PDF, o la tapa genérica de un libro sin portada; nunca la de un
+  EPUB con portada ni una portada propia): con confianza ALTA y portada en Open Library, pasa a portada propia.
+- **Freno**: lo automático hace como mucho ~1 petición por segundo a Open Library entre todos
+  (`biblioteca.open-library.pausa-automatica-ms`), con caché de 24 h; User-Agent genérico, solo viaja ISBN o título y
+  autor. Se apaga entero con `BIBLIOTECA_DATOS_AUTO=false`.
+- **Nuevos**: `POST /v1/libros/datos/sugerencia/{ejemplarId}` → `SugerenciaDatosDTO {motivo, confianza: 'MEDIA',
+  candidato: CandidatoDatosDTO}` o `null`; `/datos/descartar/{ejemplarId}` (sin sugerencia → 102
+  `sugerenciaNoEncontrada`); `/datos/ajuste` y `/datos/ajuste/save {completarDatos}` → `{completarDatos}` (por
+  defecto true). Aplicar con `/datos/aplicar` quita la sugerencia.
+- **«Completar biblioteca» (ADMIN)**: `POST /v1/admin/datos/ensayar {usuarios: long[] (1–20, obligatorios),
+  ejemplares?: uuid[]}` → `LoteDatosDTO {id, estado, usuarios, total, hechos, informe, error, creado, actualizado}`;
+  en segundo plano, estado ENSAYANDO → ENSAYO; **no cambia nada**: el informe trae por libro lo que rellenaría, la
+  confianza, la fuente, si cambiaría la portada, la sugerencia y avisos (autores «Apellido, Nombre»), y la lista de
+  posibles duplicados. `/admin/datos/lote/{id}` lo consulta. `/admin/datos/aplicar {lote, ejemplares?}` aplica
+  EXACTAMENTE ese informe (o los libros dados), solo en los huecos que sigan vacíos (APLICANDO → APLICADO).
+  `/admin/datos/deshacer/{id}` devuelve cada campo a su antes SI sigue con el valor puesto (lo cambiado después se
+  queda) y quita la portada si sigue siendo la puesta (DESHECHO). Estado equivocado → 120 `loteDeDatosEstado`; otro
+  lote en marcha → 101 `loteDeDatosEnCurso`; no existe → 102. Un lote cortado por un reinicio pasa a ERROR (y se
+  puede deshacer lo que llegó a aplicar).
+- **Mantenimiento local**: `/v1/admin/**` también acepta, SOLO desde 127.0.0.1/::1 (dentro del contenedor), la
+  cabecera `X-Mantenimiento` igual al `SECRET` del servicio (usuario 0). Desde fuera la dirección nunca es loopback.
 
 ### v1.13 — 2026-12-14 (0.7.0: completar datos de los libros y sagas; aditivo)
 Flyway **V11** (aditiva, sin relleno de datos): `bah_lib_obra.saga` (varchar 300), `numero_saga` (numeric 6,2) y
@@ -715,6 +753,11 @@ no pueden mandar cabeceras); aceptan `?t={jwt}` además de `Authorization`, y so
 | POST `/v1/libros/datos/aplicar` (v1.13) | `{datos: {id, …lo elegido}, portadaId?}` | `EjemplarDTO` (`fuenteMetadatos` OPEN_LIBRARY) |
 | POST `/v1/libros/delete/{ejemplarId}` | — | `true` (v1.2: RETIRA el libro o documento conservando lo escrito, que reaparece al volver a subir el mismo fichero; borra los deseos. El archivo, solo si nadie más lo usa) |
 | POST `/v1/admin/libros/rellenar-generos` (v1.4, rol ADMIN) | — | `{archivosEncolados, obrasSinGenero}` (encola RELEER_METADATOS; idempotente) |
+| POST `/v1/libros/datos/sugerencia/{ejemplarId}` (v1.14) | — | `SugerenciaDatosDTO` o `null` |
+| POST `/v1/libros/datos/descartar/{ejemplarId}` (v1.14) | — | el id; sin sugerencia → 102 |
+| POST `/v1/libros/datos/ajuste` · `/ajuste/save` (v1.14) | — · `{completarDatos}` | `{completarDatos}` |
+| POST `/v1/admin/datos/ensayar` (v1.14, ADMIN) | `{usuarios, ejemplares?}` | `LoteDatosDTO` (ENSAYANDO; no cambia nada) |
+| POST `/v1/admin/datos/lote/{id}` · `/aplicar` · `/deshacer/{id}` (v1.14, ADMIN) | — · `{lote, ejemplares?}` · — | `LoteDatosDTO` |
 | POST `/v1/admin/libros/reclasificar-estructura` (v1.7, rol ADMIN) | — | `{archivosEncolados, yaReclasificados, yaEnCola, sinEstructura}` (encola RECLASIFICAR_ESTRUCTURA para las v1 y las v2 con `clasificador` < `BIBLIOTECA_CLASIFICADOR_MINIMO`; idempotente; 503 sin `/datos`) |
 | PUT `/v1/ejemplares/{ejemplarId}/capitulos/{indice}/voz` (v1.7) | `{enVoz: true\|false\|null}` | `CapituloDTO` (null = volver al defecto) |
 | PUT `/v1/ejemplares/{ejemplarId}/capitulos/voz` (v1.7) | `{soloHistoria: boolean}` | `[CapituloDTO]` |
