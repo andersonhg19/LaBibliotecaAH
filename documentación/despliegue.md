@@ -165,7 +165,33 @@ Trae la **V8** (`bah_lib_diario`, solo aditiva), el service worker de la web y e
    sirviendo la caché de la app hasta que se borre; para quitarlo, `localStorage['bah.sw']='0'` en la consola o
    borrar los datos del sitio.
 
-### Construir por SSH (cuando la tarea de sesión no corre)
+#### Despliegue de la 0.7.0 (orden)
+
+Trae la **V11** (`saga`, `numero_saga` y `portada_propia` en `bah_lib_obra`; solo aditiva, **sin relleno**: ningún
+libro cambia al desplegar) y la **primera salida a internet de biblioteca-service**: «Buscar datos» consulta Open
+Library cuando alguien lo pide en la ficha.
+
+1. Pasos 0a, 0b y 1 de «Versión nueva» (CI en verde, TAG nuevo, respaldo con `RESUMEN: ... espejo OK`).
+2. `.env`: `Copy-Item .env .env.antes-0.7.0` y `TAG=0.7.0`. Variables nuevas, todas opcionales (los valores por
+   defecto sirven): `OPEN_LIBRARY_URL` (https://openlibrary.org), `OPEN_LIBRARY_PORTADAS_URL`
+   (https://covers.openlibrary.org) y `OPEN_LIBRARY_BUSQUEDAS_POR_HORA` (60 búsquedas por usuario y hora).
+3. Salida a internet: la red `biblioteca-ah` es un puente normal (no `internal`), así que el contenedor sale por el
+   host. Si el cortafuegos del host filtra la salida, permitir HTTPS (443) hacia `openlibrary.org` y
+   `covers.openlibrary.org`. Comprobar tras levantar:
+   `docker exec <contenedor-biblioteca> wget -q -O /dev/null -T 8 "https://openlibrary.org/search.json?q=quijote&limit=1" && echo OK`
+   (si la imagen no trae `wget`, probar «Buscar datos» desde la ficha). Sin salida, la app sigue igual y «Buscar
+   datos» responde «Open Library no responde ahora» (503), nunca un 500.
+4. Construir (paso 2) y `up -d --no-build`. En el log de biblioteca-service,
+   `Migrating schema "public" to version "11 - sagas y portada propia"` y `Started`.
+5. Las portadas elegidas se guardan en el volumen de datos, en `/datos/portadas/{obraId}.jpg` (unos cientos de KB
+   cada una). Como todo `/datos`, **sin respaldo** (solo se respaldan las bases): si se pierden, el libro vuelve a
+   enseñar la portada de su archivo y se puede volver a «Buscar datos».
+6. Qué viaja fuera: SOLO el ISBN, o el título y el primer autor del libro buscado, con un User-Agent genérico. Nunca
+   el usuario, su correo ni sus notas. La web no carga nada de Open Library (las miniaturas llegan en `data:`).
+7. **Vuelta atrás** (camino A): `.env.antes-0.7.0` y `up -d --no-build`. Las columnas nuevas quedan sin usar (la 0.6.4
+   no las lee) y las portadas propias quedan en `/datos/portadas` sin verse; al volver a la 0.7.0 reaparecen.
+
+## Construir por SSH (cuando la tarea de sesión no corre)
 
 Por SSH `docker build` falla por las credenciales de Docker Desktop (`credsStore`) y porque BuildKit no arranca. Se
 puede construir con el constructor clásico y un `DOCKER_CONFIG` propio sin `credsStore` (así se construyó QA en las
