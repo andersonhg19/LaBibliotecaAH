@@ -195,6 +195,35 @@ export interface EjemplarDTO {
    * No se lee, no se escucha ni se prepara voz. Ausente en servidores anteriores = false.
    */
   sinArchivo?: boolean
+  /** v1.13 (0.7.0): portada propia (elegida en «Buscar datos»); manda sobre la del archivo. */
+  portadaPropia?: boolean
+  /** v1.13 (0.7.0): saga o serie (null = suelto) y su lugar en ella (admite 1.5; null = sin número). */
+  saga?: string | null
+  numeroSaga?: number | null
+}
+
+/** v1.13 (0.7.0): un candidato de «Buscar datos» (Open Library). Nada se guarda al buscar. */
+export interface CandidatoDatosDTO {
+  clave: string | null
+  titulo: string | null
+  subtitulo: string | null
+  autores: string[]
+  anio: number | null
+  editorial: string | null
+  isbn: string | null
+  sinopsis: string | null
+  generos: string[]
+  saga: string | null
+  numeroSaga: number | null
+  portadaId: number | null
+  /** `data:image/jpeg;base64,…` pequeña (la web no carga imágenes de fuera). */
+  portadaMiniatura: string | null
+}
+
+/** v1.13 (0.7.0): lo elegido de un candidato (`POST /libros/datos/aplicar`). */
+export interface AplicarDatosDTO {
+  datos: GuardarEjemplarDTO
+  portadaId?: number
 }
 
 /** 0.5.0 (C11): `POST /v1/libros/registro`, apuntar un libro que ya leíste sin subir el archivo. */
@@ -257,6 +286,8 @@ export type Orden =
   | 'CALIFICACION'
   /** 0.5.2: lo leído por la fecha en que se terminó (lo último primero; sin fecha, al final). */
   | 'TERMINADO'
+  /** 0.7.0: por saga y, dentro de cada una, por su número (los sueltos al final). */
+  | 'SAGA'
 
 export interface FiltroLibrosDTO {
   pestana?: Pestana
@@ -265,6 +296,8 @@ export interface FiltroLibrosDTO {
   generos?: string[]
   formatos?: string[]
   etiquetas?: string[]
+  /** 0.7.0 (v1.13): sagas, sin distinguir mayúsculas. */
+  sagas?: string[]
   anioDesde?: number
   anioHasta?: number
   calificacionMin?: number
@@ -288,6 +321,11 @@ export interface GuardarEjemplarDTO {
   calificacion?: number | null
   favorito?: boolean
   tipo?: TipoEjemplar
+  /** v1.13 (0.7.0): null = vaciar (el número se va con la saga). */
+  saga?: string | null
+  numeroSaga?: number | null
+  /** v1.13 (0.7.0): ISBN-10 o 13; guiones y espacios se quitan. */
+  isbn?: string | null
 }
 
 export interface Faceta {
@@ -301,6 +339,8 @@ export interface FacetasDTO {
   anios: Faceta[]
   formatos: Faceta[]
   etiquetas: Faceta[]
+  /** 0.7.0 (v1.13): sagas con cuántos libros tienes de cada una. Ausente en servidores anteriores. */
+  sagas?: Faceta[]
   /** 0.5.4: cuántos hay en CADA pestaña (nombre = la pestaña), sea cual sea la pedida. */
   pestanas?: Faceta[]
 }

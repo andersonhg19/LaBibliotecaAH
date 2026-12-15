@@ -14,6 +14,8 @@ import Input from '@componentes/atoms/Input'
 import AppText from '@componentes/atoms/Text'
 import Portada from '@componentes/estanteria/Portada'
 import { ALTO_MINI } from '@componentes/lector/disenoLector'
+import BuscarDatos from '@componentes/libro/BuscarDatos'
+import SagaDelLibro from '@componentes/libro/SagaDelLibro'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
 import EstadoError from '@componentes/molecules/EstadoError'
 import LamparaCasa from '@componentes/molecules/LamparaCasa'
@@ -46,6 +48,7 @@ import { alEntrarEnLeyendo, capituloDeProgreso, esSoloRegistro, sincronizarLeyen
 import { cuadernoDelLibro } from '@logica/notas'
 import { progresoAlPrincipio } from '@logica/progreso'
 import { capituloParaReleer, fraseParaReleer, textoFechasFicha } from '@logica/rangoLecturas'
+import { numeroDeSaga } from '@logica/sagas'
 import { selloDeLeido } from '@logica/sello'
 import type { Rutas } from '@navegacion/linking'
 import SubirLibros from '@pantallas/biblioteca/SubirLibros'
@@ -150,6 +153,9 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   const [guardando, setGuardando] = useState(false)
   const [tituloEntero, setTituloEntero] = useState(false)
   const [yaLoTengo, setYaLoTengo] = useState(false)
+  /* 0.7.0: «Buscar datos» (Open Library) y la versión del formulario de datos (se rehace al aplicar). */
+  const [buscandoDatos, setBuscandoDatos] = useState(false)
+  const [versionDatos, setVersionDatos] = useState(0)
   /* 0.5.6: ancho del selector de estado; si no caben los cinco en una fila, van 3 + 2 (nunca 4 + uno huérfano). */
   const [anchoEstados, setAnchoEstados] = useState(0)
   const enCurso = useRef(false)
@@ -357,6 +363,8 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           >
             {autoresTexto(libro.autores)}
           </Text>
+          {/* 0.7.0: la saga, tocable, y el siguiente sin leer cuando este ya está leído. */}
+          <SagaDelLibro libro={libro} alinear={alinear} onAbrir={(id) => navigation.push('Libro', { id })} />
           <Text style={[styles.meta, { color: colors.textSecondary, textAlign: alinear }]}>
             {[
               libro.anio,
@@ -669,9 +677,11 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
       {vistaPestana === 'diario' ? <Diario ejemplarId={libro.id} /> : null}
       {vistaPestana === 'datos' ? (
         <DatosLibro
+          key={versionDatos}
           libro={libro}
           guardando={guardando}
           onGuardar={(c) => guardar(c, MENSAJES.guardado)}
+          onBuscarDatos={() => setBuscandoDatos(true)}
           onBorrar={() =>
             confirmarAccion({
               titulo: 'Retirar de la biblioteca',
@@ -691,6 +701,18 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
               },
             })
           }
+        />
+      ) : null}
+      {buscandoDatos ? (
+        <BuscarDatos
+          visible
+          libro={libro}
+          onCerrar={() => setBuscandoDatos(false)}
+          onAplicado={(l) => {
+            setLibro((x) => (x ? { ...x, ...l } : x))
+            setVersionDatos((v) => v + 1)
+            onCambio?.()
+          }}
         />
       ) : null}
       {esDeseo ? (
@@ -956,6 +978,9 @@ type CamposDatos = {
   sinopsis: string
   generos: string
   etiquetas: string
+  saga: string
+  numeroSaga: string
+  isbn: string
 }
 
 /** Corregir los datos a mano (y elegir colecciones). */
@@ -964,7 +989,8 @@ const DatosLibro: React.FC<{
   guardando: boolean
   onGuardar: (c: Omit<GuardarEjemplarDTO, 'id'>) => void
   onBorrar: () => void
-}> = ({ libro, guardando, onGuardar, onBorrar }) => {
+  onBuscarDatos: () => void
+}> = ({ libro, guardando, onGuardar, onBorrar, onBuscarDatos }) => {
   const { colors } = useTheme()
   const { showToast } = useToast()
   const [f, setF] = useState<CamposDatos>({
@@ -975,6 +1001,9 @@ const DatosLibro: React.FC<{
     sinopsis: libro.sinopsis ?? '',
     generos: libro.generos.join(', '),
     etiquetas: libro.etiquetas.join(', '),
+    saga: libro.saga ?? '',
+    numeroSaga: libro.numeroSaga != null ? numeroDeSaga(libro.numeroSaga) : '',
+    isbn: libro.isbn ?? '',
   })
   const [errores, setErrores] = useState<Partial<Record<keyof CamposDatos, string>>>({})
   const [estantes, setEstantes] = useState<{ e: EstanteDTO; tiene: boolean }[]>([])
@@ -1027,6 +1056,14 @@ const DatosLibro: React.FC<{
   return (
     <View style={styles.lista}>
       <AppText variant="caption">{ORIGEN[libro.fuenteMetadatos] ?? ''}</AppText>
+      {/* 0.7.0: completar con Open Library, viendo antes y después (nada se guarda sin elegirlo). */}
+      <Button
+        title="Buscar datos en Open Library"
+        variant="outline"
+        icono="search"
+        onPress={onBuscarDatos}
+        testID="buscar-datos"
+      />
       <Input label="Título" value={f.titulo} onChangeText={campo('titulo')} error={errores.titulo} />
       <Input
         label="Autores"
@@ -1044,6 +1081,36 @@ const DatosLibro: React.FC<{
         error={errores.anio}
       />
       <Input label="Editorial" value={f.editorial} onChangeText={campo('editorial')} error={errores.editorial} />
+      <Input
+        label="ISBN"
+        ayuda="Ayuda a encontrar la edición exacta al buscar datos."
+        value={f.isbn}
+        onChangeText={campo('isbn')}
+        error={errores.isbn}
+        testID="datos-isbn"
+      />
+      <View style={styles.filaSaga}>
+        <View style={styles.flex}>
+          <Input
+            label="Saga"
+            ayuda="Vacía si no es de una saga."
+            value={f.saga}
+            onChangeText={campo('saga')}
+            error={errores.saga}
+            testID="datos-saga"
+          />
+        </View>
+        <View style={styles.numeroSaga}>
+          <Input
+            label="Nº"
+            value={f.numeroSaga}
+            onChangeText={campo('numeroSaga')}
+            keyboardType="decimal-pad"
+            error={errores.numeroSaga}
+            testID="datos-numero-saga"
+          />
+        </View>
+      </View>
       <Input label="Sinopsis" value={f.sinopsis} onChangeText={campo('sinopsis')} multiline error={errores.sinopsis} />
       <Input
         label="Géneros"
@@ -1183,6 +1250,8 @@ const styles = StyleSheet.create({
   entradaFecha: { fontFamily: fuentes.ui, fontSize: fontSize.xs },
   entradaTexto: { fontFamily: fuentes.lectura, fontSize: fontSize.sm, lineHeight: 22 },
   peligro: { borderTopWidth: 1, paddingTop: spacing.md, marginTop: spacing.md },
+  filaSaga: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
+  numeroSaga: { width: 88 },
 })
 
 export default FichaLibro

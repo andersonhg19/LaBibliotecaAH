@@ -13,6 +13,8 @@ import {
   librosIniciales,
   progresoInicial,
 } from '@servicios/mock/datos'
+import { candidatosDemo, miniaturasDemo } from '@servicios/mock/datosDemo'
+import { guardarPortadaDemo } from '@servicios/mock/portadasDemo'
 import type { AnotacionDTO, ComentarioDTO, EjemplarDTO, EstanteDTO, ProgresoDTO } from '@tipos'
 
 /*
@@ -453,6 +455,7 @@ const RUTAS: [RegExp, Manejador][] = [
         if (v !== undefined && k !== 'id') (l as unknown as Record<string, unknown>)[k] = v
       })
       if (c.titulo || c.autores || c.anio !== undefined || c.sinopsis !== undefined) l.fuenteMetadatos = 'MANUAL'
+      if ('saga' in c && !l.saga) l.numeroSaga = null
       if (c.estado === 'LEIDO') {
         l.porcentaje = 100
         l.fechaFin = ahora()
@@ -478,6 +481,32 @@ const RUTAS: [RegExp, Manejador][] = [
     },
   ],
   [/\/libros\/facetas$/, () => ok(facetas(db.libros))],
+  // 0.7.0: «Buscar datos» (Open Library) y aplicar lo elegido.
+  [
+    /\/libros\/datos\/buscar\/(.+)$/,
+    (m) => {
+      const l = libro(decodeURIComponent(m[1]))
+      return l ? ok(candidatosDemo(l)) : fallo('No se encontró el libro.', 102)
+    },
+  ],
+  [
+    /\/libros\/datos\/aplicar$/,
+    (_m, c) => {
+      const l = libro(c?.datos?.id)
+      if (!l) return fallo('No se encontró el libro.', 102)
+      const { id: _id, ...datos } = c.datos as Record<string, unknown>
+      const mini = c.portadaId ? miniaturasDemo.get(c.portadaId) : undefined
+      if (!Object.keys(datos).length && !mini) return fallo('Elige al menos un dato (o la portada) para aplicar.')
+      Object.assign(l, datos)
+      if (!l.saga) l.numeroSaga = null
+      if (mini) {
+        guardarPortadaDemo(l.id, mini)
+        l.portadaPropia = true
+      }
+      l.fuenteMetadatos = 'OPEN_LIBRARY'
+      return ok(l)
+    },
+  ],
   [
     /\/libros\/lote$/,
     (_m, c) => {

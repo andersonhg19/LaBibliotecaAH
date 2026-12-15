@@ -2,6 +2,8 @@ import { BIBLIOTECA_PREFIJO, MODO_DEMO } from '@config'
 import api from '@servicios/api'
 import type {
   AnotacionDTO,
+  AplicarDatosDTO,
+  CandidatoDatosDTO,
   CapituloResumen,
   CarpetaBorradaDTO,
   CarpetaContenidoDTO,
@@ -86,6 +88,10 @@ export const librosService = {
   lote: (d: LoteLibrosDTO) => post<EjemplarDTO[]>('/libros/lote', d),
   /** 0.5.4: la red de seguridad: marca «Leído» lo terminado que se quedó sin marcar y lo devuelve. */
   terminados: () => post<EjemplarDTO[]>('/libros/terminados'),
+  /** 0.7.0: hasta 3 candidatos de Open Library (no guarda nada). */
+  buscarDatos: (id: string) => post<CandidatoDatosDTO[]>(`/libros/datos/buscar/${encodeURIComponent(id)}`),
+  /** 0.7.0: aplica lo elegido de un candidato (y su portada). */
+  aplicarDatos: (d: AplicarDatosDTO) => post<EjemplarDTO>('/libros/datos/aplicar', d),
 }
 
 export const progresoService = {

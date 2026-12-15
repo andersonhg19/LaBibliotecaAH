@@ -106,27 +106,58 @@ const lista = (max: number, largo: number, campo: string, quitar?: RegExp) =>
       return l.length ? l : null
     })
 
-export const esquemaDatosLibro = z.object({
-  titulo: texto('El título', 500),
-  autores: lista(20, 300, 'autores'),
-  anio: z
-    .string()
-    .optional()
-    .transform((v, ctx) => {
-      const t = (v ?? '').trim()
-      if (!t) return null
-      const n = Number(t)
-      if (!Number.isInteger(n) || n < ANIO_MIN || n > ANIO_MAX) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: MENSAJES.anioInvalido })
-        return z.NEVER
-      }
-      return n
-    }),
-  editorial: opcional(300).transform((v) => v ?? null),
-  sinopsis: opcional(10000).transform((v) => v ?? null),
-  generos: lista(20, 100, 'géneros'),
-  etiquetas: lista(50, 50, 'etiquetas', /^#/),
-})
+export const esquemaDatosLibro = z
+  .object({
+    titulo: texto('El título', 500),
+    autores: lista(20, 300, 'autores'),
+    anio: z
+      .string()
+      .optional()
+      .transform((v, ctx) => {
+        const t = (v ?? '').trim()
+        if (!t) return null
+        const n = Number(t)
+        if (!Number.isInteger(n) || n < ANIO_MIN || n > ANIO_MAX) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: MENSAJES.anioInvalido })
+          return z.NEVER
+        }
+        return n
+      }),
+    editorial: opcional(300).transform((v) => v ?? null),
+    sinopsis: opcional(10000).transform((v) => v ?? null),
+    generos: lista(20, 100, 'géneros'),
+    etiquetas: lista(50, 50, 'etiquetas', /^#/),
+    /* 0.7.0: saga, su número (admite 1,5) e ISBN; lo vacío viaja como null (se vacía, y el número se va con la saga). */
+    saga: opcional(300).transform((v) => v ?? null),
+    numeroSaga: z
+      .string()
+      .optional()
+      .transform((v, ctx) => {
+        const t = (v ?? '').trim().replace(',', '.')
+        if (!t) return null
+        if (!/^\d{1,4}(\.\d{1,2})?$/.test(t)) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: MENSAJES.numeroSagaInvalido })
+          return z.NEVER
+        }
+        return Number(t)
+      }),
+    isbn: z
+      .string()
+      .optional()
+      .transform((v, ctx) => {
+        const t = (v ?? '').replace(/[^0-9Xx]/g, '').toUpperCase()
+        if (!t) return null
+        if (!/^(\d{9}[\dX]|\d{13})$/.test(t)) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, message: MENSAJES.isbnInvalido })
+          return z.NEVER
+        }
+        return t
+      }),
+  })
+  .superRefine((d, ctx) => {
+    if (d.numeroSaga != null && !d.saga)
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['numeroSaga'], message: MENSAJES.sagaSinNombre })
+  })
 
 export const esquemaComentario = z.object({ texto: texto('El comentario', 10000) })
 

@@ -1,5 +1,6 @@
 import { API_URL, BIBLIOTECA_PREFIJO, MODO_DEMO } from '@config'
 import { tokenActual } from '@servicios/api'
+import { portadaDemo } from '@servicios/mock/portadasDemo'
 
 /*
  * URL DE LOS BINARIOS (contratos §9, excepción documentada).
@@ -56,6 +57,24 @@ export const urlLibro = (archivoId: string): string =>
 /** La portada (si `tienePortada`). */
 export const urlPortada = (archivoId: string): string =>
   MODO_DEMO ? `/demo/libros/${archivoId}/portada.svg` : conToken(`${base(archivoId)}/portada.jpg`)
+
+/** 0.7.0: la portada propia de un libro (la elegida en «Buscar datos»), por ejemplar: va con la obra, no con el archivo. */
+export const urlPortadaPropia = (ejemplarId: string): string =>
+  MODO_DEMO
+    ? (portadaDemo(ejemplarId) ?? '')
+    : conToken(`${API_URL}${BIBLIOTECA_PREFIJO}/portadas/${encodeURIComponent(ejemplarId)}.jpg`)
+
+/**
+ * 0.7.0: la portada que se ve de un libro: la propia si la tiene (manda), si no la del archivo, o null (se pinta la
+ * tapa generada). Un solo sitio para la estantería, el color de la lámpara y la pantalla bloqueada.
+ */
+export const fuentePortada = (
+  libro: { id: string; archivoId?: string | null; tienePortada?: boolean; portadaPropia?: boolean } | null,
+): string | null => {
+  if (!libro) return null
+  if (libro.portadaPropia) return urlPortadaPropia(libro.id) || null
+  return libro.tienePortada && libro.archivoId ? urlPortada(libro.archivoId) : null
+}
 
 /** (v1.6) Una hoja de cálculo ya leída por el taller (hoja.json), para el visor de hojas. */
 export const urlHoja = (archivoId: string): string =>

@@ -1,6 +1,6 @@
 import { motor } from '@contextos/VozContext'
 import { capituloDeFrase } from '@logica/tiempos'
-import { urlPortada } from '@servicios/archivos'
+import { fuentePortada } from '@servicios/archivos'
 import type { EjemplarDetalleDTO, ProgresoDTO } from '@tipos'
 import { vecinoConVoz } from '@utils/motorAudio'
 
@@ -70,10 +70,7 @@ export function escucharLibro(
       ejemplarId: libro.id,
       titulo: libro.titulo,
       autores: libro.autores,
-      portadaUrl:
-        libro.tienePortada && libro.archivoId
-          ? new URL(urlPortada(libro.archivoId), globalThis.location?.href ?? 'http://localhost/').href
-          : null,
+      portadaUrl: urlAbsoluta(fuentePortada(libro)),
       capitulos: libro.capitulos,
       archivoId: libro.archivoId,
     },
@@ -86,4 +83,10 @@ export function escucharLibro(
       velocidad: p?.velocidad && !o.desdeFrase ? p.velocidad : o.velocidad,
     },
   )
+}
+
+/** 0.7.0: la portada para la pantalla bloqueada, como URL absoluta (las data: de la demo, tal cual). */
+function urlAbsoluta(ruta: string | null): string | null {
+  if (!ruta) return null
+  return ruta.startsWith('data:') ? ruta : new URL(ruta, globalThis.location?.href ?? 'http://localhost/').href
 }

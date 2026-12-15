@@ -48,6 +48,8 @@ export function cumpleFiltro(l: EjemplarDTO, f: FiltroLibrosDTO): boolean {
   if (f.autores?.length && !l.autores.some((a) => f.autores!.includes(a))) return false
   if (f.generos?.length && !l.generos.some((g) => f.generos!.includes(g))) return false
   if (f.etiquetas?.length && !l.etiquetas.some((g) => f.etiquetas!.includes(g))) return false
+  // 0.7.0: sagas sin distinguir mayúsculas, como el servidor.
+  if (f.sagas?.length && !(l.saga && f.sagas.some((s) => s.toLowerCase() === l.saga!.toLowerCase()))) return false
   if (f.formatos?.length && (!l.formatoOriginal || !f.formatos.includes(l.formatoOriginal))) return false
   if (f.anioDesde != null && (l.anio == null || l.anio < f.anioDesde)) return false
   if (f.anioHasta != null && (l.anio == null || l.anio > f.anioHasta)) return false
@@ -82,6 +84,13 @@ export function comparador(orden: FiltroLibrosDTO['orden']): (a: EjemplarDTO, b:
         (b.fechaFin ? 1 : 0) - (a.fechaFin ? 1 : 0) ||
         fecha(b.fechaFin) - fecha(a.fechaFin) ||
         fecha(b.fechaLlegada) - fecha(a.fechaLlegada)
+    case 'SAGA':
+      // 0.7.0: cada saga junta y en su orden (sin número, al final de la suya); los sueltos al final.
+      return (a, b) =>
+        (a.saga ? 0 : 1) - (b.saga ? 0 : 1) ||
+        textoOrden(a.saga ?? '', b.saga ?? '') ||
+        (a.numeroSaga ?? Infinity) - (b.numeroSaga ?? Infinity) ||
+        textoOrden(a.titulo, b.titulo)
     case 'RECIENTES':
     default:
       return (a, b) => fecha(b.fechaLlegada) - fecha(a.fechaLlegada)
@@ -99,6 +108,19 @@ export function consultar(libros: EjemplarDTO[], f: FiltroLibrosDTO): PageDTO<Ej
     totalPage: Math.max(1, Math.ceil(todos.length / size)),
     list: todos.slice(page * size, page * size + size),
   }
+}
+
+/** 0.7.0: como el servidor, una saga escrita con otras mayúsculas es la misma (se nombra con la primera vista). */
+function sagasDe(libros: EjemplarDTO[]) {
+  const m = new Map<string, { nombre: string; n: number }>()
+  libros.forEach((l) => {
+    if (!l.saga) return
+    const k = l.saga.toLowerCase()
+    const ya = m.get(k)
+    if (ya) ya.n++
+    else m.set(k, { nombre: l.saga, n: 1 })
+  })
+  return [...m.values()].sort((a, b) => textoOrden(a.nombre, b.nombre))
 }
 
 export function facetas(libros: EjemplarDTO[]): FacetasDTO {
@@ -119,6 +141,7 @@ export function facetas(libros: EjemplarDTO[]): FacetasDTO {
     anios: contar(libros.map((l) => l.anio)).sort((a, b) => Number(a.nombre) - Number(b.nombre)),
     formatos: contar(libros.map((l) => l.formatoOriginal)),
     etiquetas: contar(libros.flatMap((l) => l.etiquetas)),
+    sagas: sagasDe(libros),
     pestanas: PESTANAS_CUENTA.map((p) => ({
       nombre: p,
       n: libros.filter((l) => cumplePestana(l, p)).length,

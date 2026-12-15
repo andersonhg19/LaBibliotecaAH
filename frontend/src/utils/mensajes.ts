@@ -112,6 +112,12 @@ export const MENSAJES = {
   claveNoCoincide: 'Las contraseñas no coinciden.',
   textoLargo: (max: number) => `Máximo ${max} caracteres.`,
   anioInvalido: 'Escribe un año entero entre -3000 y 2100 (o déjalo vacío).',
+  /* 0.7.0: sagas, ISBN y «Buscar datos». */
+  numeroSagaInvalido: 'Escribe el número en la saga: de 0 a 9999, con hasta dos decimales (1,5).',
+  sagaSinNombre: 'Para poner el número, escribe también el nombre de la saga.',
+  isbnInvalido: 'El ISBN debe tener 10 o 13 cifras (el de 10 puede acabar en X).',
+  datosAplicados: 'Datos actualizados',
+  sinCandidatos: 'Open Library no encontró este libro. Prueba a corregir el título o el autor, o añade el ISBN.',
   archivoVacio: 'El archivo está vacío.',
   conflicto: 'Otro cambio llegó a la vez. Se recarga lo que hay.',
   cuentaCreada: 'Cuenta creada',
