@@ -17,6 +17,7 @@ import Spinner from '@componentes/atoms/Spinner'
 import ErrorBoundary from '@componentes/organisms/ErrorBoundary'
 import HojaConfirmacion from '@componentes/organisms/HojaConfirmacion'
 import { ToastContainer } from '@componentes/organisms/ToastContainer'
+import { BotonSiguienteDeAudifonos } from '@componentes/reproductor/GuardarFrase'
 import { AuthProvider } from '@contextos/AuthContext'
 import { PreferenciasProvider } from '@contextos/PreferenciasContext'
 import { ThemeProvider, useTheme } from '@contextos/ThemeContext'
@@ -51,6 +52,7 @@ export default function App() {
           <AuthProvider>
             <ToastProvider>
               <Barra />
+              <BotonSiguienteDeAudifonos />
               {cargadas || error ? <AppNavigator /> : <Spinner fullScreen />}
               <ToastContainer />
               <HojaConfirmacion />

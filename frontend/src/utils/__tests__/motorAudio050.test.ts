@@ -1037,3 +1037,80 @@ describe('0.5.2 · terminar el libro', () => {
     expect(alTerminarLibro).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('0.7.1 · «siguiente» de los audífonos puede guardar la frase', () => {
+  const capituloSonando = (m: ReturnType<typeof montar>) => {
+    const e = m.motor.obtener()
+    return [e.capitulo, e.fase, m.el.src, m.el.paused]
+  }
+  it('sin acción propia (ajuste apagado) pasa de capítulo como siempre y registra los mismos botones', async () => {
+    const ms = conMediaSession()
+    try {
+      const m = montar()
+      m.motor.ponerAccionSiguiente(null)
+      await sonando(m)
+      expect(Object.keys(ms.acciones).sort()).toEqual(
+        ['nexttrack', 'pause', 'play', 'previoustrack', 'seekbackward', 'seekforward', 'seekto'].sort(),
+      )
+      ms.acciones.nexttrack?.()
+      await esperar()
+      expect(capituloSonando(m)).toEqual([1, 'reproduciendo', '/a/cap-1.m4a', false])
+    } finally {
+      ms.restaurar()
+    }
+  })
+
+  it('con la acción puesta, «siguiente» la llama, no cambia de capítulo ni pausa, y los botones son los mismos', async () => {
+    const ms = conMediaSession()
+    try {
+      const m = montar()
+      const guardar = jest.fn()
+      m.motor.ponerAccionSiguiente(guardar)
+      await sonando(m)
+      const botones = Object.keys(ms.acciones).sort()
+      const cambios = m.tipos().filter((x) => x === 'cambio-capitulo').length
+      ms.acciones.nexttrack?.()
+      await esperar()
+      expect(guardar).toHaveBeenCalledTimes(1)
+      expect(m.motor.obtener().capitulo).toBe(0)
+      expect(m.motor.obtener().fase).toBe('reproduciendo')
+      expect(m.tipos().filter((x) => x === 'cambio-capitulo')).toHaveLength(cambios)
+      expect(capituloSonando(m)).toEqual([0, 'reproduciendo', '/a/cap-0.m4a', false])
+      expect(Object.keys(ms.acciones).sort()).toEqual(botones)
+      // Al quitarla (se apaga el ajuste), vuelve a pasar de capítulo.
+      m.motor.ponerAccionSiguiente(null)
+      ms.acciones.nexttrack?.()
+      await esperar()
+      expect(capituloSonando(m)).toEqual([1, 'reproduciendo', '/a/cap-1.m4a', false])
+    } finally {
+      ms.restaurar()
+    }
+  })
+
+  it('el aviso en la pantalla bloqueada cambia el título unos segundos y vuelve al capítulo', async () => {
+    const ms = conMediaSession()
+    try {
+      const m = montar()
+      await sonando(m)
+      const antes = ms.metadatos[ms.metadatos.length - 1].title
+      m.motor.avisoEnPantallaBloqueada('✓ Frase guardada', 30)
+      expect(ms.metadatos[ms.metadatos.length - 1].title).toBe('✓ Frase guardada')
+      expect(m.el.paused).toBe(false)
+      await new Promise((r) => setTimeout(r, 60))
+      expect(ms.metadatos[ms.metadatos.length - 1].title).toBe(antes)
+    } finally {
+      ms.restaurar()
+    }
+  })
+
+  it('sin libro abierto el aviso no hace nada', () => {
+    const ms = conMediaSession()
+    try {
+      const m = montar()
+      m.motor.avisoEnPantallaBloqueada('✓ Frase guardada')
+      expect(ms.metadatos).toHaveLength(0)
+    } finally {
+      ms.restaurar()
+    }
+  })
+})

@@ -158,6 +158,46 @@ const AjustesScreen: React.FC<Props> = ({ navigation }) => {
           </View>
         </Seccion>
 
+        {/* 0.7.1: repasar tus citas y guardar la frase desde los audífonos. */}
+        <Seccion titulo="Tus citas">
+          <View style={styles.chips}>
+            <Chip
+              etiqueta={prefs.citaDelDia ? 'Cita del día: sí' : 'Cita del día: no'}
+              icono="nota"
+              activo={prefs.citaDelDia}
+              onPress={() => cambiar({ citaDelDia: !prefs.citaDelDia })}
+              testID="ajuste-cita-del-dia"
+            />
+          </View>
+          <AppText variant="caption">Una de tus citas en la entrada, distinta cada día.</AppText>
+          <AppText variant="label">Botón «siguiente» de los audífonos y la pantalla bloqueada</AppText>
+          <View
+            style={styles.chips}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Botón siguiente de los audífonos"
+          >
+            <Chip
+              rol="radio"
+              etiqueta="Capítulo siguiente"
+              activo={prefs.botonSiguiente === 'capitulo'}
+              onPress={() => cambiar({ botonSiguiente: 'capitulo' })}
+              testID="siguiente-capitulo"
+            />
+            <Chip
+              rol="radio"
+              etiqueta="Guardar la frase"
+              activo={prefs.botonSiguiente === 'frase'}
+              onPress={() => cambiar({ botonSiguiente: 'frase' })}
+              testID="siguiente-frase"
+            />
+          </View>
+          <AppText variant="caption">
+            {prefs.botonSiguiente === 'frase'
+              ? 'Mientras escuchas, «siguiente» guarda la frase que acabas de oír, sin pausar. La pantalla bloqueada lo confirma con «Frase guardada».'
+              : 'Pasa al capítulo siguiente, como siempre.'}
+          </AppText>
+        </Seccion>
+
         {/* 0.5.0 (C12): lo guardado en este dispositivo para escuchar sin red. */}
         <Seccion titulo="Sin conexión">
           <SinConexionAjustes />

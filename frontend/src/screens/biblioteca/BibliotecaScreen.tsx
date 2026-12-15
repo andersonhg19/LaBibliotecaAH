@@ -19,6 +19,7 @@ import { useTheme } from '@contextos/ThemeContext'
 import { motor } from '@contextos/VozContext'
 import { exigir } from '@hooks/useCarga'
 import { useAtrasCierra, useEscape } from '@hooks/useCerrarConTeclado'
+import { lugarDeLaCita } from '@logica/notas'
 import { decidirRetomar } from '@logica/retomar'
 import type { Rutas } from '@navegacion/linking'
 import { Escudo } from '@pantallas/auth/LoginScreen'
@@ -404,6 +405,7 @@ const BibliotecaScreen: React.FC<Props> = ({ navigation }) => {
             onVerCatalogo={verCatalogo}
             onTraer={() => setSubir(true)}
             onRetomar={retomar}
+            onIrACita={(c) => navigation.navigate('Leer', lugarDeLaCita(c.ejemplarId, c))}
           />
         </View>
       </ScrollView>

@@ -922,3 +922,29 @@ lo que viaja, orden y siguiente de la saga, validación, filtro y facetas de la 
 Pendiente o anotado: la lámpara del reproductor sigue tomando el color de la portada del archivo (no se tocó el
 reproductor); la caché sin conexión guarda la portada del archivo; no hay botón para quitar una portada propia (se
 reemplaza aplicando otra). Sin relleno masivo: «Buscar datos» es libro a libro y lo decide el usuario.
+
+## 2026-12-14 — 0.7.1: repasar y exportar citas, y guardar la frase desde los audífonos (rama `feat/071-citas`)
+
+Sección 2 de la propuesta de mejoras (referentes: Readwise, Kindle, Snipd), aprobada por el dueño.
+
+| Qué | Cómo |
+| --- | --- |
+| Cita del día | Bajo el atril, una tira de papel con una de TUS citas (subrayados o notas con ≥ 25 letras de texto citado), el título y «Ir al lugar ›» (abre el lector en su frase o su CFI, como Mis notas: `lugarDeLaCita`). Determinista por día: se miran las notas de 8 libros barajados con la fecha (`librosDelDia`) y se elige con una semilla FNV del día (`elegirCitaDelDia`), saltando las 30 últimas que salieron. La de hoy y las recientes se guardan en el dispositivo por usuario (`@biblioteca_ah_cita_del_dia_<id>`): el resto del día la entrada no pide nada. Sin citas no se pinta nada. Se oculta en Ajustes → Tus citas. La barra de baldas de la 0.6.4 no se toca |
+| Descargar | «Descargar» junto a «Copiar todas» en la ficha, en la cabecera de Mis notas (todo lo que se ve, con los filtros) y en cada cuaderno de Mis notas. Un `.md` (`cuadernoMarkdown`): título y autor, «Capítulo N» en orden de lectura, citas en `>`, «**Mi nota:**» y la fecha; los marcadores sin texto se omiten y se escapa lo que Markdown leería como formato. Nombre seguro sin tildes ni signos: `notas-<titulo>-AAAA-MM-DD.md` o `mis-notas-AAAA-MM-DD.md`. En el teléfono, la hoja de compartir con el ARCHIVO si el navegador sabe compartir archivos (cancelarla no es error); si no, y en el PC, descarga con `<a download>` y un blob (`descargarTexto` en `utils/compartirCita.ts`) |
+| «Siguiente» de los audífonos guarda la frase | Ajuste opcional, apagado de fábrica: «Botón siguiente de los audífonos y la pantalla bloqueada: Capítulo siguiente · Guardar la frase». El motor registra `nexttrack` SIEMPRE como antes (la pantalla bloqueada enseña los mismos botones; no se toca qué controles ve iOS), y solo cambia lo que hace: `motor.ponerAccionSiguiente(fn)`. La acción usa la misma función que el botón de la 0.6.2 (`guardarFraseOida`, extraída del hook: frase oída o la anterior por el margen, sin títulos, sin duplicar la última), sin pausar ni cambiar de capítulo |
+| Confirmación | Muda a propósito: el título de la pista en la pantalla bloqueada dice «✓ Frase guardada» 4 s y vuelve al capítulo (`motor.avisoEnPantallaBloqueada`); en Android, además, una vibración corta. Un sonido se descartó: otro audio corta la sesión de la voz en el iPhone y Web Audio la calla en segundo plano (decisión del contrato C7) |
+| Sin conexión | Las anotaciones no tienen cola sin red (igual que el botón de la 0.6.2): el título dice «No se pudo guardar la frase» y la voz sigue donde iba |
+
+Pruebas: `logica/__tests__/citas071.test.ts` (Markdown: orden, capítulos, escapes, marcadores fuera; nombre de archivo;
+cita del día determinista, rotación sin repetir, sin citas; ajustes de fábrica), `screens/__tests__/Citas071.test.tsx`
+(descargar desde la ficha y Mis notas leyendo el archivo, compartir el archivo en el teléfono y cancelar, cita del día
+guardada para el día, oculta en Ajustes, Ajustes → Tus citas), `screens/__tests__/Audifonos071.test.tsx` (el ajuste pone
+y quita la acción; guardar, repetida, título, error) y 4 casos nuevos en `utils/__tests__/motorAudio050.test.ts` (con el
+ajuste apagado `nexttrack` pasa de capítulo y los botones registrados son los mismos; encendido llama a la acción sin
+cambiar de capítulo ni pausar; el aviso del título vuelve solo). Demo con Playwright en Chromium y WebKit, 390 y 1366,
+claro y oscuro: cita del día → lector en la frase, la misma al volver; descarga (PC) y hoja de compartir (iPhone) con
+el .md correcto; Ajustes → «Guardar la frase» y `nexttrack` simulado guarda la frase (3.ª nota en la ficha), título
+«✓ Frase guardada» y vuelta, sin pausar ni cambiar de capítulo (Chromium; el WebKit de Playwright en Windows no trae
+Media Session). Por confirmar en el iPhone real: que «siguiente» de los AirPods/pantalla bloqueada llegue como
+`nexttrack` (iOS puede mostrar ±15 s en su lugar: hoy ya se registran ambos y no cambia), el título temporal en la
+pantalla bloqueada y la hoja de compartir con el `.md`.

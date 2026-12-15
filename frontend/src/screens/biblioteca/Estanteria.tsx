@@ -8,6 +8,7 @@ import Esqueleto from '@componentes/atoms/Esqueleto'
 import Spinner from '@componentes/atoms/Spinner'
 import Atril from '@componentes/estanteria/Atril'
 import BarraBaldas from '@componentes/estanteria/BarraBaldas'
+import CitaDelDia from '@componentes/estanteria/CitaDelDia'
 import Estante from '@componentes/estanteria/Estante'
 import Mueble, { Modulo } from '@componentes/estanteria/Mueble'
 import { ModoEstante } from '@componentes/estanteria/tiposLibro'
@@ -28,6 +29,7 @@ import {
 } from '@logica/agrupar'
 import { EstadoFiltros, aFiltroDTO, contarFiltros } from '@logica/filtros'
 import { sincronizarLeyendo, vinoDeCopia } from '@logica/leyendo'
+import type { CitaDelDia as Cita } from '@logica/notas'
 import { movimientoDeOrden } from '@logica/orden'
 import { estantesService, librosService } from '@servicios/bibliotecaService'
 import type { EjemplarDTO, EstanteDTO, Orden, Pestana } from '@tipos'
@@ -48,6 +50,8 @@ interface Props {
   onRetomar?: (l: EjemplarDTO) => void
   /** Pantalla baja (horizontal): el mueble sin lámpara, solo el haz (UX-12). */
   apaisado?: boolean
+  /** 0.7.1: tocar la cita del día abre el lector en ese lugar; sin esto, no se enseña. */
+  onIrACita?: (c: Cita) => void
 }
 
 interface Datos {
@@ -179,6 +183,7 @@ const Estanteria: React.FC<Props> = ({
   onTraer,
   onRetomar,
   apaisado = false,
+  onIrACita,
 }) => {
   const { showToast } = useToast()
   const { user } = useAuth()
@@ -473,6 +478,11 @@ const Estanteria: React.FC<Props> = ({
           onElegir={() => onVerCatalogo?.(datos.porLeer.length ? 'POR_LEER' : 'TODO', 'RECIENTES')}
           anchoPortada={apaisado ? 88 : columnas > 1 ? 140 : 104}
         />
+        {onIrACita ? (
+          <View style={styles.cita}>
+            <CitaDelDia onIr={onIrACita} version={version} />
+          </View>
+        ) : null}
         {esperando ? (
           <Spinner />
         ) : columnas > 1 ? (
@@ -498,6 +508,7 @@ const Estanteria: React.FC<Props> = ({
 
 const styles = StyleSheet.create({
   modulos: { flexDirection: 'row' },
+  cita: { paddingHorizontal: 14 },
 })
 
 export default Estanteria

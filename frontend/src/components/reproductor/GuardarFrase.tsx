@@ -7,6 +7,7 @@ import Icono from '@componentes/atoms/Icono'
 import Input from '@componentes/atoms/Input'
 import Hoja from '@componentes/molecules/Hoja'
 import { cargarFrasesCapitulo } from '@componentes/reproductor/useFrasesCapitulo'
+import { usePreferencias } from '@contextos/PreferenciasContext'
 import { useTheme } from '@contextos/ThemeContext'
 import { useToastOpcional } from '@contextos/ToastContext'
 import { motor } from '@contextos/VozContext'
@@ -46,6 +47,43 @@ export const TEXTOS_GUARDAR_FRASE = {
 /** Cuánto se ofrece «Nota · Deshacer» tras guardar. */
 export const AVISO_FRASE_MS = 8000
 
+/** Lo que pasó al guardar la frase (cada pantalla lo cuenta a su manera: aviso, o el título de la pantalla bloqueada). */
+export type ResultadoFrase =
+  | { tipo: 'guardada'; anotacion: AnotacionDTO; fraseId: string }
+  | { tipo: 'aunNo' }
+  | { tipo: 'yaEsta' }
+  | { tipo: 'error'; error: unknown }
+
+/**
+ * Guarda la frase `fraseId` o, sin ella, la que se acaba de oír (motor.fraseOida), sin pausar la voz. `ultima` es la
+ * última guardada desde el mismo sitio: dos toques seguidos sobre la misma frase no la guardan dos veces.
+ * La usan el botón (useGuardarFrase) y el «siguiente» de los audífonos (0.7.1).
+ */
+export async function guardarFraseOida(o: {
+  ejemplarId: string
+  archivoId: string | null
+  fraseId?: string
+  ultima?: string | null
+}): Promise<ResultadoFrase> {
+  const oida = o.fraseId
+    ? { fraseId: o.fraseId, actualId: o.fraseId, capitulo: capituloDeFrase(o.fraseId) }
+    : motor.fraseOida()
+  /* Mientras carga el capítulo no hay frase sonando: se dice, en vez de un botón que no hace nada. */
+  if (!oida || oida.capitulo < 0) return { tipo: 'aunNo' }
+  try {
+    const frases = o.archivoId ? await cargarFrasesCapitulo(o.archivoId, oida.capitulo).catch(() => null) : null
+    const elegida = fraseGuardable(oida.fraseId, oida.actualId, frases)
+    if (!elegida) return { tipo: 'aunNo' }
+    if (o.ultima === elegida) return { tipo: 'yaEsta' }
+    const cap = capituloDeFrase(elegida) >= 0 ? capituloDeFrase(elegida) : oida.capitulo
+    const r = await anotacionesService.guardar(anotacionDeFrase(o.ejemplarId, cap, elegida, frases))
+    if (!r.correct) throw new Error(r.message)
+    return { tipo: 'guardada', anotacion: r.object, fraseId: elegida }
+  } catch (e) {
+    return { tipo: 'error', error: e }
+  }
+}
+
 export function useGuardarFrase(ejemplarId: string | null, archivoId: string | null) {
   const { showToast } = useToastOpcional()
   const { colors } = useTheme()
@@ -68,40 +106,17 @@ export function useGuardarFrase(ejemplarId: string | null, archivoId: string | n
   const guardar = useCallback(
     async (fraseId?: string): Promise<boolean> => {
       if (!ejemplarId || enCurso.current) return false
-      const oida = fraseId ? { fraseId, actualId: fraseId, capitulo: capituloDeFrase(fraseId) } : motor.fraseOida()
-      /* Mientras carga el capítulo no hay frase sonando: se dice, en vez de un botón que no hace nada. */
-      if (!oida || oida.capitulo < 0) {
-        showToast('info', TEXTOS_GUARDAR_FRASE.aunNo)
-        return false
-      }
       enCurso.current = true
       setOcupado(true)
       try {
-        const frases = archivoId ? await cargarFrasesCapitulo(archivoId, oida.capitulo).catch(() => null) : null
-        const elegida = fraseGuardable(oida.fraseId, oida.actualId, frases)
-        if (!elegida) {
-          showToast('info', TEXTOS_GUARDAR_FRASE.aunNo)
-          return false
+        const r = await guardarFraseOida({ ejemplarId, archivoId, fraseId, ultima: ultima.current })
+        if (r.tipo === 'guardada') {
+          ultima.current = r.fraseId
+          setHecha(r.anotacion)
+          return true
         }
-        /* Dos toques seguidos sobre la misma frase no la guardan dos veces. */
-        if (ultima.current === elegida) {
-          showToast('info', TEXTOS_GUARDAR_FRASE.yaEsta)
-          return false
-        }
-        const r = await anotacionesService.guardar(
-          anotacionDeFrase(
-            ejemplarId,
-            capituloDeFrase(elegida) >= 0 ? capituloDeFrase(elegida) : oida.capitulo,
-            elegida,
-            frases,
-          ),
-        )
-        if (!r.correct) throw new Error(r.message)
-        ultima.current = elegida
-        setHecha(r.object)
-        return true
-      } catch (e) {
-        showToast('error', TEXTOS_GUARDAR_FRASE.error, mensajeDeError(e))
+        if (r.tipo === 'error') showToast('error', TEXTOS_GUARDAR_FRASE.error, mensajeDeError(r.error))
+        else showToast('info', r.tipo === 'yaEsta' ? TEXTOS_GUARDAR_FRASE.yaEsta : TEXTOS_GUARDAR_FRASE.aunNo)
         return false
       } finally {
         enCurso.current = false
@@ -212,6 +227,59 @@ export function useGuardarFrase(ejemplarId: string | null, archivoId: string | n
   )
 
   return { guardar, ocupado, aviso, hojaNota }
+}
+
+/*
+ * 0.7.1 · «SIGUIENTE» DE LOS AUDÍFONOS GUARDA LA FRASE (como el triple toque de Snipd). Opcional (Ajustes), apagado
+ * de fábrica. El botón de la Media Session ya existía y se sigue registrando igual, así que la pantalla bloqueada
+ * enseña los mismos botones; solo cambia lo que hace. La respuesta es muda a propósito: el título de la pista dice
+ * «Frase guardada» unos segundos (otro sonido cortaría la voz en el iPhone) y, en Android, una vibración corta.
+ */
+export const TEXTOS_BLOQUEO = {
+  guardada: '✓ Frase guardada',
+  aunNo: 'Aún no suena ninguna frase',
+  yaEsta: 'Esa frase ya estaba guardada',
+  error: 'No se pudo guardar la frase',
+}
+
+let ultimaDesdeAudifonos: string | null = null
+let audifonosOcupados = false
+
+/** Lo que hace «siguiente» con el ajuste «Guardar la frase»: guarda la frase oída del libro que suena. */
+export async function guardarDesdeAudifonos(): Promise<ResultadoFrase | null> {
+  const l = motor.obtener().libro
+  if (!l || audifonosOcupados) return null
+  audifonosOcupados = true
+  try {
+    const r = await guardarFraseOida({
+      ejemplarId: l.ejemplarId,
+      archivoId: l.archivoId ?? null,
+      ultima: ultimaDesdeAudifonos,
+    })
+    if (r.tipo === 'guardada') {
+      ultimaDesdeAudifonos = r.fraseId
+      try {
+        if (typeof navigator !== 'undefined') navigator.vibrate?.(40)
+      } catch {
+        /* sin vibración */
+      }
+    } else if (r.tipo === 'error') console.warn('[voz] guardar frase desde los audífonos', r.error)
+    motor.avisoEnPantallaBloqueada(TEXTOS_BLOQUEO[r.tipo])
+    return r
+  } finally {
+    audifonosOcupados = false
+  }
+}
+
+/** Pone o quita la acción según el ajuste. Se monta una vez (App), sin pintar nada. */
+export const BotonSiguienteDeAudifonos: React.FC = () => {
+  const { prefs } = usePreferencias()
+  const guardaFrase = prefs.botonSiguiente === 'frase'
+  useEffect(() => {
+    motor.ponerAccionSiguiente(guardaFrase ? () => void guardarDesdeAudifonos() : null)
+    return () => motor.ponerAccionSiguiente(null)
+  }, [guardaFrase])
+  return null
 }
 
 const styles = StyleSheet.create({
