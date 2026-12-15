@@ -17,16 +17,13 @@ import {
   buscarFrase,
   buscarPalabra,
   capituloDeFrase,
-  esIdDeFrase,
   idDeFrase,
   indiceDeFrase,
-  inicioFraseAnterior,
   inicioFraseSiguiente,
   numeroDeFrase,
 } from '@logica/tiempos'
 import {
   normalizarVelocidad,
-  pasoVecino,
   planDeVelocidad,
   resaltaPalabra,
   textoVelocidad,
@@ -175,12 +172,7 @@ describe('Velocidad: qué archivo suena a cada velocidad', () => {
     expect(resaltaPalabra(3)).toBe(false)
   })
 
-  it('pasos vecinos desde cualquier valor', () => {
-    expect(pasoVecino(1, 1)).toBe(1.25)
-    expect(pasoVecino(1.1, 1)).toBe(1.25)
-    expect(pasoVecino(1.1, -1)).toBe(1)
-    expect(pasoVecino(5, 1)).toBe(5)
-    expect(pasoVecino(0.5, -1)).toBe(0.5)
+  it('la velocidad se escribe con coma decimal', () => {
     expect(textoVelocidad(1.5)).toBe('1,5x')
     expect(textoVelocidad(0.5)).toBe('0,5x')
     expect(textoVelocidad(2)).toBe('2x')
@@ -229,15 +221,12 @@ describe('Búsqueda binaria de la frase que suena', () => {
   it('saltos de frase', () => {
     expect(inicioFraseSiguiente(FRASES, 1)).toBe(2.4)
     expect(inicioFraseSiguiente(FRASES, 6)).toBeNull()
-    expect(inicioFraseAnterior(FRASES, 4.5)).toBe(2.4)
-    expect(inicioFraseAnterior(FRASES, 2.6)).toBe(0.25)
   })
   it('ids de frase', () => {
     expect(idDeFrase(3, 123)).toBe('c003-s00123')
     expect(capituloDeFrase('c003-s00123')).toBe(3)
     expect(numeroDeFrase('c003-s00123')).toBe(123)
     expect(capituloDeFrase('basura')).toBe(-1)
-    expect(esIdDeFrase('c000-s00000')).toBe(true)
     expect(indiceDeFrase(FRASES, 'c003-s00002')).toBe(2)
     expect(indiceDeFrase(FRASES, 'c009-s00000')).toBe(-1)
   })

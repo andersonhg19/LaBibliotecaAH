@@ -281,10 +281,6 @@ export class GestorSinConexion {
     else this.guardarMetas()
   }
 
-  async olvidarTodo(): Promise<void> {
-    for (const id of Object.keys(this.metas)) await this.olvidar(id)
-  }
-
   /** El bucle: un capítulo de un libro por vez; si en una vuelta nadie avanzó, se espera (cada vez más). */
   private async trabajar(): Promise<void> {
     if (this.trabajando) return
@@ -633,11 +629,6 @@ function elGestor(): GestorSinConexion {
   return gestor
 }
 
-/** Para las pruebas: usa este gestor (o vuelve al de la página con null). */
-export function usarGestorSinConexion(g2: GestorSinConexion | null) {
-  gestor = g2
-}
-
 // ------------------------------------------------------------------ el contrato (no cambiar las firmas)
 
 /** ¿Este navegador puede guardar libros sin conexión? (service worker + Cache Storage). */
@@ -695,13 +686,4 @@ export async function listarSinConexion(): Promise<ProgresoSinConexion[]> {
 /** Se suscribe a cambios de progreso de cualquier libro; devuelve la función para darse de baja. */
 export function escucharSinConexion(fn: (p: ProgresoSinConexion) => void): () => void {
   return elGestor().escuchar(fn)
-}
-
-/** (Extra de la ola de voz) Borra TODAS las copias del dispositivo (p. ej. al cerrar sesión). */
-export async function olvidarTodoSinConexion(): Promise<void> {
-  try {
-    await elGestor().olvidarTodo()
-  } catch {
-    /* nada */
-  }
 }

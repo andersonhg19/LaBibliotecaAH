@@ -54,14 +54,6 @@ export function indiceDeFrase(frases: readonly FraseTiempo[], id: string): numbe
   return frases.findIndex((f) => f.id === id)
 }
 
-/** Dónde saltar al pedir "frase anterior": si ya pasó más de 1.5 s de esta, a su inicio; si no, a la anterior. */
-export function inicioFraseAnterior(frases: readonly FraseTiempo[], t: number, margen = 1.5): number {
-  const i = buscarFrase(frases, t)
-  if (i < 0) return 0
-  if (t - frases[i].t0 > margen) return frases[i].t0
-  return frases[Math.max(0, i - 1)].t0
-}
-
 /** 0.6.2: lo que tarda uno en reaccionar al oír algo que quiere guardar (s). */
 export const MARGEN_FRASE_OIDA = 1.5
 
@@ -83,8 +75,6 @@ export function inicioFraseSiguiente(frases: readonly FraseTiempo[], t: number):
 }
 
 const RE_FRASE = /^c(\d{3,})-s(\d{5,})$/
-
-export const esIdDeFrase = (id: string | null | undefined): id is string => !!id && RE_FRASE.test(id)
 
 /** Capítulo de un id de frase (c003-s00012 → 3), o -1. */
 export function capituloDeFrase(id: string | null | undefined): number {

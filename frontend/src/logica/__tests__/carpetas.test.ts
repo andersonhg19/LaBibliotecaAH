@@ -1,11 +1,4 @@
-import {
-  COLORES_DE_FAMILIA,
-  arbolPlano,
-  carpetaVacia,
-  cuentaDeCarpeta,
-  destinoAlBorrar,
-  tipoDeArchivo,
-} from '@logica/carpetas'
+import { arbolPlano, cuentaDeCarpeta, destinoAlBorrar, tipoDeArchivo } from '@logica/carpetas'
 import { paleta } from '@tema'
 import { contraste } from '@tema/contraste'
 import type { CarpetaDTO } from '@tipos'
@@ -40,7 +33,9 @@ describe('tipoDeArchivo', () => {
   })
 
   it('las letras marfil se leen sobre el color de cada familia (AA 4.5:1)', () => {
-    for (const color of COLORES_DE_FAMILIA) expect(contraste(paleta.marfil, color)).toBeGreaterThanOrEqual(4.5)
+    const colores = new Set(['EPUB', 'PDF', 'DOCX', 'XLSX', 'PPTX', 'JSON'].map((f) => tipoDeArchivo(f).color))
+    expect(colores.size).toBe(6)
+    for (const color of colores) expect(contraste(paleta.marfil, color)).toBeGreaterThanOrEqual(4.5)
   })
 })
 
@@ -49,8 +44,6 @@ describe('cuentas y borrado', () => {
     expect(cuentaDeCarpeta(c('a', null, 'a', 3, 1))).toBe('3 documentos · 1 carpeta')
     expect(cuentaDeCarpeta(c('a', null, 'a', 1, 0))).toBe('1 documento')
     expect(cuentaDeCarpeta(c('a', null))).toBe('Vacía')
-    expect(carpetaVacia(c('a', null))).toBe(true)
-    expect(carpetaVacia(c('a', null, 'a', 0, 2))).toBe(false)
   })
 
   it('lo de dentro sube a la carpeta de arriba, con su nombre, o a la raíz', () => {

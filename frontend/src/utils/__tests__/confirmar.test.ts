@@ -1,6 +1,6 @@
 import { Alert } from 'react-native'
 
-import { confirmarAccion, confirmarBorrado } from '@utils/confirmar'
+import { confirmarAccion } from '@utils/confirmar'
 
 describe('confirmarAccion', () => {
   beforeEach(() => {
@@ -26,13 +26,5 @@ describe('confirmarAccion', () => {
     const botones = (Alert.alert as unknown as jest.Mock).mock.calls[0][2]
     botones[0].onPress?.()
     expect(onConfirmar).not.toHaveBeenCalled()
-  })
-
-  it('confirmarBorrado avisa de que no se puede deshacer', () => {
-    confirmarBorrado('el movimiento "Arriendo"', jest.fn())
-    const [titulo, mensaje] = (Alert.alert as unknown as jest.Mock).mock.calls[0]
-    expect(titulo).toBe('Eliminar')
-    expect(mensaje).toContain('el movimiento "Arriendo"')
-    expect(mensaje).toContain('no se puede deshacer')
   })
 })

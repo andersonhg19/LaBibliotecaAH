@@ -61,12 +61,3 @@ export const confirmarAccion = (opciones: OpcionesConfirmacion): void => {
     { text: p.textoConfirmar, style: p.destructiva ? 'destructive' : 'default', onPress: p.onConfirmar },
   ])
 }
-
-/** Atajo para el caso más común: borrar algo con nombre. */
-export const confirmarBorrado = (queSeBorra: string, onConfirmar: () => void): void =>
-  confirmarAccion({
-    titulo: 'Eliminar',
-    mensaje: `¿Seguro que quieres eliminar ${queSeBorra}? Esta acción no se puede deshacer.`,
-    textoConfirmar: 'Sí, eliminar',
-    onConfirmar,
-  })

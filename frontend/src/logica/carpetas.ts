@@ -54,8 +54,6 @@ export function tipoDeArchivo(formato: Formato | string | null | undefined): Tip
   return { familia, etiqueta: f || 'DOC', ...FAMILIAS[familia] }
 }
 
-export const COLORES_DE_FAMILIA = Object.values(FAMILIAS).map((f) => f.color)
-
 /** «3 documentos · 2 carpetas», «Vacía». */
 export function cuentaDeCarpeta(c: Pick<CarpetaDTO, 'nDocumentos' | 'nSubcarpetas'>): string {
   const partes: string[] = []
@@ -100,10 +98,6 @@ export function arbolPlano(carpetas: CarpetaDTO[], sinElSubarbolDe?: string | nu
     .filter((c) => !sinElSubarbolDe || !dentroDe(c, sinElSubarbolDe))
     .map((c) => ({ ...c, nivel: nivel(c) }))
 }
-
-/** Lo que se pide al borrar una carpeta: nada si está vacía; si no, hay que elegir. */
-export const carpetaVacia = (c: Pick<CarpetaDTO, 'nDocumentos' | 'nSubcarpetas'>) =>
-  c.nDocumentos === 0 && c.nSubcarpetas === 0
 
 /**
  * Adónde sube lo de dentro al borrar una carpeta: su carpeta de arriba («Proyectos»)

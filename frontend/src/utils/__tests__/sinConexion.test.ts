@@ -18,7 +18,6 @@ import {
   ordenDeDescarga,
   progresoSinConexion,
   sinConexionDisponible,
-  usarGestorSinConexion,
 } from '@utils/sinConexion'
 
 const API = 'https://api.casa:7051/BIBLIOTECA-SERVICE/biblioteca'
@@ -330,7 +329,6 @@ describe('C12 · sin red, sin espacio, sin service worker', () => {
   })
 
   it('el contrato sin service worker (jest, desarrollo): no disponible y nada que listar', async () => {
-    usarGestorSinConexion(null)
     expect(sinConexionDisponible()).toBe(false)
     await guardarSinConexion('e9')
     expect((await progresoSinConexion('e9')).estado).toBe('no-disponible')
