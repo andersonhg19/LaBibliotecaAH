@@ -33,14 +33,16 @@ def main():
             f"{res.get('portadas', 0)} · sugerencias: {res.get('sugerencias', 0)} · sin nada: {res.get('sinNada', 0)} · "
             f"errores: {res.get('errores', 0)}"
         )
+        if res.get("sagas"):
+            print("Sagas por fuente: " + ", ".join(f"{k}: {v}" for k, v in res["sagas"].items()))
     for clave in ("aplicado", "deshecho"):
         if inf.get(clave):
             print(f"\n**{clave.capitalize()}**: {json.dumps(inf[clave], ensure_ascii=False)}")
     libros = inf.get("libros") or []
     if libros:
         print("\n## Por libro\n")
-        print("| Libro | Usuario | Confianza | Rellenaría | Portada | Sugerencia / avisos |")
-        print("| --- | --- | --- | --- | --- | --- |")
+        print("| Libro | Usuario | Confianza | Rellenaría | Saga (fuente) | Total | Portada | Sugerencia / avisos |")
+        print("| --- | --- | --- | --- | --- | --- | --- | --- |")
         for p in libros:
             rell = "; ".join(f"{k}: {texto(v)}" for k, v in (p.get("rellenar") or {}).items())
             port = "sí" if p.get("portadaId") else ""
@@ -51,9 +53,13 @@ def main():
             if p.get("error"):
                 notas.append(f"ERROR: {p['error']}")
             titulo = texto(p.get("titulo")).replace("|", "/")
+            saga = ""
+            if p.get("sagaNombre"):
+                saga = f"{texto(p['sagaNombre'])} ({p.get('sagaFuente') or '?'})".replace("|", "/")
+            total = p.get("totalSaga") or ""
             print(
                 f"| {titulo} `{p.get('ejemplarId')}` | {p.get('usuarioId')} | {p.get('confianza') or ''} | "
-                f"{rell.replace('|', '/')} | {port} | {'; '.join(notas).replace('|', '/')} |"
+                f"{rell.replace('|', '/')} | {saga} | {total} | {port} | {'; '.join(notas).replace('|', '/')} |"
             )
     dup = inf.get("duplicados") or []
     if dup:

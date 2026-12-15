@@ -61,7 +61,8 @@ public class TareaCompletarDatos {
         }
         try {
             Map<UUID, DetectorDeSagas.Saga> grupo = DetectorDeSagas.agrupar(completador.librosParaAgrupar(e.getUsuarioId()));
-            CompletadorDeDatos.Plan plan = completador.planear(e, grupo);
+            /* 0.7.3: con la coherencia, una saga del titulo o de Open Library tambien recibe su total de Wikidata. */
+            CompletadorDeDatos.Plan plan = completador.coherencia(List.of(completador.planear(e, grupo))).get(0);
             CompletadorDeDatos.Hecho h = completador.aplicar(plan, null, "SUBIDA");
             repo.marcarRevisada(obra);
             log.info("Libro {} del usuario {} completado al subir: {} dato(s){}{}", ejemplarId, e.getUsuarioId(),

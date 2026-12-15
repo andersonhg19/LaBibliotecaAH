@@ -80,6 +80,17 @@ public class RestClientConfig {
         return haciaFuera(url, conexion, lectura, HttpClient.Redirect.NEVER);
     }
 
+    /**
+     * (0.7.3) Wikidata (query.wikidata.org, SPARQL) para las sagas: 3 s de conexion y 10 s de lectura, el mismo
+     * User-Agent generico y sin seguir redirecciones (la respuesta llega siempre del mismo sitio).
+     */
+    @Bean
+    public RestClient clienteDeWikidata(@Value("${biblioteca.wikidata.url:https://query.wikidata.org}") String url,
+                                        @Value("${biblioteca.wikidata.timeout-conexion-ms:3000}") int conexion,
+                                        @Value("${biblioteca.wikidata.timeout-lectura-ms:10000}") int lectura) {
+        return haciaFuera(url, conexion, lectura, HttpClient.Redirect.NEVER);
+    }
+
     private static RestClient haciaFuera(String url, int conexion, int lectura, HttpClient.Redirect redirecciones) {
         HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .followRedirects(redirecciones)

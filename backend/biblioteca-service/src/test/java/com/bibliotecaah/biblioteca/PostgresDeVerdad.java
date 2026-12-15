@@ -73,6 +73,8 @@ public abstract class PostgresDeVerdad {
 
     /** (0.7.0) Open Library de mentira: las pruebas nunca salen a internet. */
     protected static final OpenLibraryFalso OPEN_LIBRARY = OpenLibraryFalso.arrancar();
+    /** (0.7.3) Wikidata de mentira para las sagas: ninguna prueba sale a internet. */
+    protected static final WikidataFalso WIKIDATA = WikidataFalso.arrancar();
 
     static {
         if (DockerClientFactory.instance().isDockerAvailable()) {
@@ -91,6 +93,7 @@ public abstract class PostgresDeVerdad {
         r.add("biblioteca.traductor.url", TRADUCTOR::url);
         r.add("biblioteca.open-library.url", OPEN_LIBRARY::url);
         r.add("biblioteca.open-library.portadas-url", OPEN_LIBRARY::url);
+        r.add("biblioteca.wikidata.url", WIKIDATA::url);
     }
 
     @Autowired protected MockMvc mvc;
@@ -105,6 +108,7 @@ public abstract class PostgresDeVerdad {
                 + "bah_lib_ajuste, bah_lib_sugerencia_datos, bah_lib_lote_datos, bah_lib_cambio_datos CASCADE");
         TRADUCTOR.reiniciar();
         OPEN_LIBRARY.reiniciar();
+        WIKIDATA.reiniciar();
         borrar(DATOS);
         Files.createDirectories(DATOS);
     }

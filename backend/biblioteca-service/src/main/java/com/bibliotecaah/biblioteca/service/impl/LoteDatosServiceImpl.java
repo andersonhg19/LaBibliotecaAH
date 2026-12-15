@@ -121,6 +121,8 @@ public class LoteDatosServiceImpl implements LoteDatosService {
             }
             repo.avanceLote(id, ENSAYANDO, libros.size(), i + 1);
         }
+        /* 0.7.3: que ninguna saga quede a medias entre libros del mismo usuario (Wikidata, nunca lanza). */
+        planes = completador.coherencia(planes);
         repo.cerrarLote(id, ENSAYO, informe(usuarios, planes), null);
         log.info("Ensayo {} listo: {} libros revisados, {} con algo que hacer", id, planes.size(),
                 planes.stream().filter(Plan::tieneAlgo).count());
@@ -130,9 +132,7 @@ public class LoteDatosServiceImpl implements LoteDatosService {
         try {
             return completador.planear(e, grupo);
         } catch (ValidationException ex) {
-            return new Plan(e.getId(), e.getObra().getId(), e.getUsuarioId(), e.getObra().getTitulo(),
-                    e.getObra().getAutores(), null, null, Map.of(), null, null, null, null, List.of(), null)
-                    .conError("Open Library no respondió");
+            return Plan.vacio(e).conError("Open Library no respondió");
         }
     }
 
@@ -147,6 +147,13 @@ public class LoteDatosServiceImpl implements LoteDatosService {
         resumen.put("sugerencias", planes.stream().filter(p -> p.sugerencia() != null).count());
         resumen.put("errores", planes.stream().filter(p -> p.error() != null).count());
         resumen.put("sinNada", planes.stream().filter(p -> !p.tieneAlgo() && p.error() == null).count());
+        /* 0.7.3: cuantas sagas pondria el lote, por su fuente (WIKIDATA, OPEN_LIBRARY, TITULO). */
+        ObjectNode sagas = resumen.putObject("sagas");
+        for (Plan p : planes) {
+            if (p.rellenar() != null && p.rellenar().containsKey("saga") && p.sagaFuente() != null) {
+                sagas.put(p.sagaFuente(), sagas.path(p.sagaFuente()).asInt(0) + 1);
+            }
+        }
         ArrayNode libros = r.putArray("libros");
         for (Plan p : planes) {
             if (p.tieneAlgo() || p.error() != null || (p.avisos() != null && !p.avisos().isEmpty())) {

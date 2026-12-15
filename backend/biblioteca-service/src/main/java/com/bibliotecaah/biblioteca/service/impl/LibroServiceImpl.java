@@ -467,7 +467,10 @@ public class LibroServiceImpl implements LibroService {
             cambio = true;
         }
         if (dto.tocar("saga", dto.getSaga())) {
-            o.setSaga(vacioComoNulo(dto.getSaga()));
+            String saga = vacioComoNulo(dto.getSaga());
+            /* 0.7.3: el total era de la saga de antes; con otro nombre (o sin saga) ya no se sabe. */
+            if (!java.util.Objects.equals(saga, o.getSaga())) o.setTotalSaga(null);
+            o.setSaga(saga);
             cambio = true;
         }
         if (dto.tocar("numeroSaga", dto.getNumeroSaga())) {

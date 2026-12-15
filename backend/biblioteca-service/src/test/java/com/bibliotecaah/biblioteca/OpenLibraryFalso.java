@@ -33,12 +33,15 @@ public final class OpenLibraryFalso {
              "cover_edition_key":"OL1M"}]}""";
     static final String OBRA = """
             {"description":{"type":"/type/text","value":"Una farera cuenta las mareas.\\n----------\\n([fuente][1])"}}""";
+    /** La edicion: en español (0.7.3: el ISBN solo se pone si la edicion es del idioma del libro). */
     static final String EDICION = """
-            {"publishers":["Editorial del Puerto"],"isbn_13":["9780306406157"],"series":["Saga del faro #2"]}""";
+            {"publishers":["Editorial del Puerto"],"isbn_13":["9780306406157"],"series":[%s],%s"x":0}""";
 
     private final HttpServer servidor;
     private final List<String> peticiones = new CopyOnWriteArrayList<>();
     private volatile Modo modo = Modo.BIEN;
+    private volatile String idiomaEdicion = "spa";
+    private volatile String serieEdicion = "Saga del faro #2";
 
     private OpenLibraryFalso() {
         try {
@@ -61,11 +64,29 @@ public final class OpenLibraryFalso {
 
     public void reiniciar() {
         modo = Modo.BIEN;
+        idiomaEdicion = "spa";
+        serieEdicion = "Saga del faro #2";
         peticiones.clear();
     }
 
     public void modo(Modo nuevo) {
         modo = nuevo;
+    }
+
+    /** (0.7.3) Idioma de la edicion («spa», «fre»…; null = la edicion no lo dice). */
+    public void idiomaEdicion(String codigo) {
+        idiomaEdicion = codigo;
+    }
+
+    /** (0.7.3) La «serie» de la edicion (null = ninguna), p. ej. una coleccion editorial. */
+    public void serieEdicion(String serie) {
+        serieEdicion = serie;
+    }
+
+    String edicion() {
+        String serie = serieEdicion == null ? "" : "\"" + serieEdicion + "\"";
+        String idioma = idiomaEdicion == null ? "" : "\"languages\":[{\"key\":\"/languages/" + idiomaEdicion + "\"}],";
+        return EDICION.formatted(serie, idioma);
     }
 
     /** Rutas pedidas, con su consulta ya decodificada ("/search.json?limit=3&...&title=La casa del faro"). */
@@ -107,7 +128,7 @@ public final class OpenLibraryFalso {
         } else if (ruta.equals("/works/OL1W.json")) {
             json(x, OBRA);
         } else if (ruta.equals("/books/OL1M.json") || ruta.startsWith("/isbn/")) {
-            json(x, EDICION);
+            json(x, edicion());
         } else {
             responder(x, 404, "text/plain", "no".getBytes(StandardCharsets.UTF_8));
         }

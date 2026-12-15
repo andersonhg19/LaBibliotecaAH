@@ -3,6 +3,8 @@ package com.bibliotecaah.biblioteca.client;
 import com.bibliotecaah.biblioteca.enums.Message;
 import com.bibliotecaah.biblioteca.exception.ValidationException;
 import com.bibliotecaah.biblioteca.util.CodigoError;
+import com.bibliotecaah.biblioteca.util.ColeccionesEditoriales;
+import com.bibliotecaah.biblioteca.util.Idiomas;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -44,7 +46,13 @@ public class OpenLibraryClient {
     /** Un libro tal como lo cuenta Open Library. Lo que no se sabe, null (o lista vacia). */
     public record Candidato(String clave, String titulo, String subtitulo, List<String> autores, Integer anio,
                             String editorial, String isbn, String sinopsis, List<String> materias, String saga,
-                            BigDecimal numeroSaga, Long portadaId, String edicionClave) { }
+                            BigDecimal numeroSaga, Long portadaId, String edicionClave, String idioma) {
+
+        /** (0.7.3) Idioma de la edicion elegida (ISO 639-1: «es», «en»…); null si Open Library no lo dice. */
+        public Candidato {
+            idioma = idioma == null || idioma.isBlank() ? null : idioma;
+        }
+    }
 
     static final int PORTADA_MAXIMA_BYTES = 5 * 1024 * 1024;
     static final int REDIRECCIONES = 3;
@@ -173,7 +181,7 @@ public class OpenLibraryClient {
         Integer anio = d.hasNonNull("first_publish_year") ? d.get("first_publish_year").asInt() : null;
         return new Candidato(texto(d, "key"), texto(d, "title"), texto(d, "subtitle"), lista(d.get("author_name"), 20),
                 anio, recortar(primero(d.get("publisher")), 300), isbn, null, lista(d.get("subject"), 40), null, null,
-                portada, texto(d, "cover_edition_key"));
+                portada, texto(d, "cover_edition_key"), null);
     }
 
     /**
@@ -192,12 +200,34 @@ public class OpenLibraryClient {
                 : c.edicionClave() != null ? opcional("/books/" + c.edicionClave() + ".json") : null;
         String[] serie = serie(edicion);
         String editorial = primero(edicion == null ? null : edicion.get("publishers"));
-        String isbn = isbnBuscado != null ? isbnBuscado : isbnDeEdicion(edicion);
+        /* 0.7.3: con edicion, su ISBN (o ninguno): el de la busqueda es de una edicion cualquiera, a veces de otro
+           idioma. Sin edicion se queda el de la busqueda, pero sin idioma (el completado automatico no lo usa). */
+        String isbn = isbnBuscado != null ? isbnBuscado : edicion != null ? isbnDeEdicion(edicion) : c.isbn();
+        if (serie != null && ColeccionesEditoriales.esColeccion(serie[0])) serie = null;
         List<String> materias = c.materias().isEmpty() && obra != null ? lista(obra.get("subjects"), 40) : c.materias();
         return new Candidato(clave, c.titulo(), c.subtitulo(), c.autores(), c.anio(),
-                editorial != null ? recortar(editorial, 300) : c.editorial(), isbn != null ? isbn : c.isbn(),
+                editorial != null ? recortar(editorial, 300) : c.editorial(), isbn,
                 sinopsis(obra), materias, serie == null ? null : serie[0],
-                serie == null || serie[1] == null ? null : new BigDecimal(serie[1]), c.portadaId(), c.edicionClave());
+                serie == null || serie[1] == null ? null : new BigDecimal(serie[1]), c.portadaId(), c.edicionClave(),
+                idiomaDe(edicion));
+    }
+
+    /**
+     * (0.7.3) El idioma de la edicion en ISO 639-1 a partir de {@code languages: [{key: "/languages/spa"}]}; null si
+     * no lo dice o dice varios distintos.
+     */
+    static String idiomaDe(JsonNode edicion) {
+        JsonNode l = edicion == null ? null : edicion.get("languages");
+        if (l == null || !l.isArray() || l.isEmpty()) return null;
+        String unico = null;
+        for (JsonNode x : l) {
+            String clave = x.path("key").asText("");
+            String codigo = Idiomas.iso1(clave.substring(clave.lastIndexOf('/') + 1));
+            if (codigo == null) return null;
+            if (unico != null && !unico.equals(codigo)) return null;
+            unico = codigo;
+        }
+        return unico;
     }
 
     /** "series" de la edicion ("Saga del faro #2") partida en nombre y numero; null si no hay. */

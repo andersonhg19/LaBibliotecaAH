@@ -2,6 +2,9 @@ package com.bibliotecaah.biblioteca.service.impl;
 
 import com.bibliotecaah.biblioteca.client.OpenLibraryAutomatico;
 import com.bibliotecaah.biblioteca.client.OpenLibraryClient.Candidato;
+import com.bibliotecaah.biblioteca.client.WikidataClient;
+import com.bibliotecaah.biblioteca.client.WikidataClient.SagaWikidata;
+import com.bibliotecaah.biblioteca.client.WikidataClient.Serie;
 import com.bibliotecaah.biblioteca.dto.output.CandidatoDatosDTO;
 import com.bibliotecaah.biblioteca.entity.Archivo;
 import com.bibliotecaah.biblioteca.entity.Ejemplar;
@@ -19,6 +22,7 @@ import com.bibliotecaah.biblioteca.util.CoincidenciaDeLibro;
 import com.bibliotecaah.biblioteca.util.CoincidenciaDeLibro.Confianza;
 import com.bibliotecaah.biblioteca.util.DetectorDeSagas;
 import com.bibliotecaah.biblioteca.util.DetectorDeSagas.Saga;
+import com.bibliotecaah.biblioteca.util.Idiomas;
 import com.bibliotecaah.biblioteca.util.ValidationUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -34,6 +38,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,6 +57,10 @@ import java.util.UUID;
  * si la portada del libro es automatica (la pagina 1 de un PDF, o la tapa generica de un libro sin portada), la
  * cambia por la de Open Library. Con confianza MEDIA no aplica nada: deja una SUGERENCIA que la ficha ofrece.</p>
  *
+ * <p>(0.7.3) La saga sale primero de Wikidata (con su numero y el total de la saga); si no, del titulo o de Open
+ * Library (nunca una coleccion editorial). El ISBN de Open Library solo se pone si su edicion esta en el idioma del
+ * libro (en español si el libro no lo dice). En el lote, {@link #coherencia} lleva la saga a los hermanos.</p>
+ *
  * <p>Aplicar vuelve a mirar cada campo (si alguien lo relleno entretanto, no se pisa), guarda en bah_lib_cambio_datos
  * el antes y el despues y, si hay portada, la escribe despues de confirmar la base. Deshacer devuelve cada campo SOLO
  * si sigue con el valor que puso el cambio.</p>
@@ -68,6 +77,7 @@ public class CompletadorDeDatos {
     public record Plan(UUID ejemplarId, UUID obraId, Long usuarioId, String titulo, List<String> autores,
                        String confianza, String fuente, Map<String, Object> rellenar, Long portadaId,
                        String portadaMotivo, CandidatoDatosDTO sugerencia, String motivoSugerencia,
+                       String sagaFuente, String sagaNombre, Integer totalSaga, String sagaId,
                        List<String> avisos, String error) {
 
         public boolean tieneAlgo() {
@@ -76,7 +86,22 @@ public class CompletadorDeDatos {
 
         Plan conError(String e) {
             return new Plan(ejemplarId, obraId, usuarioId, titulo, autores, confianza, fuente, rellenar, portadaId,
-                    portadaMotivo, sugerencia, motivoSugerencia, avisos, e);
+                    portadaMotivo, sugerencia, motivoSugerencia, sagaFuente, sagaNombre, totalSaga, sagaId, avisos, e);
+        }
+
+        /** (0.7.3) El mismo plan con otra saga (de la coherencia entre hermanos). */
+        Plan conSaga(Map<String, Object> nuevo, String fuenteSaga, String nombre, Integer total, String id, String motivo) {
+            String f = fuente == null || fuente.isBlank() ? motivo : fuente + " · " + motivo;
+            String c = confianza == null && !nuevo.isEmpty() ? Confianza.ALTA.name() : confianza;
+            return new Plan(ejemplarId, obraId, usuarioId, titulo, autores, c, f, nuevo, portadaId, portadaMotivo,
+                    sugerencia, motivoSugerencia, fuenteSaga, nombre, total, id, avisos, error);
+        }
+
+        /** Para un libro que Open Library no pudo revisar. */
+        static Plan vacio(Ejemplar e) {
+            return new Plan(e.getId(), e.getObra().getId(), e.getUsuarioId(), e.getObra().getTitulo(),
+                    e.getObra().getAutores(), null, null, Map.of(), null, null, null, null, null, null, null, null,
+                    List.of(), null);
         }
     }
 
@@ -95,9 +120,15 @@ public class CompletadorDeDatos {
     static final String SUBTITULO = "subtitulo";
     static final String SAGA = "saga";
     static final String NUMERO_SAGA = "numeroSaga";
+    static final String TOTAL_SAGA = "totalSaga";
+    /** (0.7.3) De donde salio la saga, para el informe del ensayo. */
+    static final String WIKIDATA = "WIKIDATA";
+    static final String OPEN_LIBRARY = "OPEN_LIBRARY";
+    static final String TITULO = "TITULO";
     static final String FUENTE = "fuenteMetadatos";
 
     private final OpenLibraryAutomatico openLibrary;
+    private final WikidataClient wikidata;
     private final EjemplarRepository ejemplares;
     private final ObraRepository obras;
     private final DatosAutomaticosRepository repo;
@@ -106,10 +137,11 @@ public class CompletadorDeDatos {
     private final TransactionTemplate tx;
     private final ObjectMapper json;
 
-    public CompletadorDeDatos(OpenLibraryAutomatico openLibrary, EjemplarRepository ejemplares, ObraRepository obras,
-                              DatosAutomaticosRepository repo, AlmacenDeArchivos almacen,
+    public CompletadorDeDatos(OpenLibraryAutomatico openLibrary, WikidataClient wikidata, EjemplarRepository ejemplares,
+                              ObraRepository obras, DatosAutomaticosRepository repo, AlmacenDeArchivos almacen,
                               ApplicationEventPublisher eventos, TransactionTemplate tx, ObjectMapper json) {
         this.openLibrary = openLibrary;
+        this.wikidata = wikidata;
         this.ejemplares = ejemplares;
         this.obras = obras;
         this.repo = repo;
@@ -133,18 +165,36 @@ public class CompletadorDeDatos {
         List<String> avisos = new ArrayList<>();
         List<String> fuentes = new ArrayList<>();
         Saga sagaMedia = null;
+        String sagaFuente = null;
+        String sagaId = null;
 
         if (o.getSaga() == null) {
+            /* 0.7.3: primero Wikidata (serie, numero y total); si no sabe, lo de 0.7.2 (titulo, archivo, grupo). */
+            SagaWikidata w = wikidata.sagaDe(o.getTitulo(), o.getAutores()).orElse(null);
             Saga local = DetectorDeSagas.detectar(o.getTitulo(),
                     e.getArchivo() == null ? null : e.getArchivo().getNombreOriginal(), o.getAutores()).orElse(null);
             Saga deGrupo = grupo == null ? null : grupo.get(e.getId());
             Saga s = mejor(local, deGrupo);
-            if (s != null && s.confianza() == Confianza.ALTA) {
+            if (w != null) {
+                ponerSaga(rellenar, w.serie(), w.numero());
+                sagaFuente = WIKIDATA;
+                sagaId = w.serie().qid();
+                fuentes.add("saga: Wikidata");
+            } else if (s != null && s.confianza() == Confianza.ALTA) {
                 rellenar.put(SAGA, s.nombre());
                 if (s.numero() != null) rellenar.put(NUMERO_SAGA, s.numero());
+                sagaFuente = TITULO;
                 fuentes.add("saga: " + s.motivo());
             } else if (s != null && s.confianza() == Confianza.MEDIA) {
                 sagaMedia = s;
+            }
+        } else if (o.getTotalSaga() == null) {
+            /* 0.7.3: ya tiene saga (del archivo o puesta a mano): Wikidata solo aporta el total, si es la misma. */
+            SagaWikidata w = wikidata.sagaDe(o.getTitulo(), o.getAutores()).orElse(null);
+            if (w != null && w.serie().total() != null && mismaSaga(o.getSaga(), w.serie().nombre())) {
+                rellenar.put(TOTAL_SAGA, w.serie().total());
+                sagaId = w.serie().qid();
+                fuentes.add("total de la saga: Wikidata");
             }
         }
         avisos.addAll(avisosDeAutores(o.getAutores()));
@@ -161,7 +211,9 @@ public class CompletadorDeDatos {
                 confianza = el.confianza().name();
                 Candidato c = openLibrary.detalles(el.candidato(), el.porIsbn() ? ValidationUtils.isbnNormal(o.getIsbn()) : null);
                 if (el.confianza() == Confianza.ALTA) {
-                    rellenarDesde(o, c, rellenar);
+                    boolean teniaSaga = rellenar.containsKey(SAGA);
+                    rellenarDesde(o, c, rellenar, avisos);
+                    if (!teniaSaga && rellenar.containsKey(SAGA)) sagaFuente = OPEN_LIBRARY;
                     fuentes.add("Open Library (" + (el.porIsbn() ? "por ISBN" : "por título y autor") + ")");
                     if (portadaFea && c.portadaId() != null) {
                         portadaId = c.portadaId();
@@ -187,9 +239,91 @@ public class CompletadorDeDatos {
             }
         }
         if (confianza == null && !rellenar.isEmpty()) confianza = Confianza.ALTA.name();
+        String sagaNombre = rellenar.containsKey(SAGA) ? (String) rellenar.get(SAGA) : o.getSaga();
+        if (sagaFuente == null && o.getSaga() != null) sagaFuente = fuenteDeLaSaga(o);
+        Integer total = rellenar.containsKey(TOTAL_SAGA) ? (Integer) rellenar.get(TOTAL_SAGA) : o.getTotalSaga();
         return new Plan(e.getId(), o.getId(), e.getUsuarioId(), o.getTitulo(), o.getAutores(), confianza,
-                String.join(" · ", fuentes), rellenar, portadaId, portadaMotivo, sugerencia, motivoSugerencia, avisos,
-                null);
+                String.join(" · ", fuentes), rellenar, portadaId, portadaMotivo, sugerencia, motivoSugerencia,
+                sagaFuente, sagaNombre, total, sagaId, avisos, null);
+    }
+
+    /** La saga que ya tenia: del archivo (OPF de un EPUB, o el taller) o puesta a mano. */
+    private static String fuenteDeLaSaga(Obra o) {
+        return o.getFuenteMetadatos() == FuenteMetadatos.MANUAL ? "MANUAL" : "OPF";
+    }
+
+    private static void ponerSaga(Map<String, Object> r, Serie s, BigDecimal numero) {
+        r.put(SAGA, s.nombre());
+        if (numero != null) r.put(NUMERO_SAGA, numero);
+        else r.remove(NUMERO_SAGA);
+        if (s.total() != null) r.put(TOTAL_SAGA, s.total());
+        else r.remove(TOTAL_SAGA);
+    }
+
+    /** Mismo nombre de saga, sin tildes ni mayusculas (o casi: «Empíreo» = «Empireo»). */
+    static boolean mismaSaga(String a, String b) {
+        return a != null && b != null && CoincidenciaDeLibro.similitudTitulo(a, b) >= 0.9;
+    }
+
+    // ------------------------------------------------------------------ coherencia (0.7.3)
+
+    /**
+     * (0.7.3) Que ninguna saga quede a medias: con las series de Wikidata que salen de los planes (por su
+     * identificador, o buscando por nombre la saga que vino de Open Library, del titulo o del archivo), cada libro del
+     * MISMO usuario que sea una obra de esa serie (titulo casi igual y mismo autor) y aun no tenga saga recibe la de
+     * Wikidata con su numero y el total; y los que ya son de esa saga, el total. Solo cambia planes (no toca nada).
+     */
+    public List<Plan> coherencia(List<Plan> planes) {
+        Map<Long, List<Integer>> porUsuario = new LinkedHashMap<>();
+        for (int i = 0; i < planes.size(); i++) {
+            if (planes.get(i).error() == null) porUsuario.computeIfAbsent(planes.get(i).usuarioId(), k -> new ArrayList<>()).add(i);
+        }
+        List<Plan> r = new ArrayList<>(planes);
+        for (List<Integer> indices : porUsuario.values()) {
+            Map<UUID, Obra> obrasDe = new HashMap<>();
+            ejemplares.conObraYArchivo(indices.stream().map(i -> planes.get(i).ejemplarId()).toList())
+                    .forEach(x -> obrasDe.put(x.getId(), x.getObra()));
+            Map<String, Serie> series = new LinkedHashMap<>();
+            for (int i : indices) {
+                Plan p = planes.get(i);
+                Serie s = p.sagaId() != null ? wikidata.serie(p.sagaId()).orElse(null)
+                        : p.sagaNombre() != null ? wikidata.seriePorNombre(p.sagaNombre(), p.autores()).orElse(null)
+                        : null;
+                if (s != null) series.putIfAbsent(s.qid(), s);
+            }
+            if (series.isEmpty()) continue;
+            for (int i : indices) {
+                Obra o = obrasDe.get(planes.get(i).ejemplarId());
+                if (o != null) r.set(i, hermano(planes.get(i), o, series.values()));
+            }
+        }
+        return r;
+    }
+
+    private static Plan hermano(Plan p, Obra o, Iterable<Serie> series) {
+        Map<String, Object> rellenar = new LinkedHashMap<>(p.rellenar() == null ? Map.of() : p.rellenar());
+        for (Serie s : series) {
+            WikidataClient.Miembro m = null;
+            for (WikidataClient.Miembro x : s.miembros()) {
+                if (WikidataClient.esMiembro(x, p.titulo(), p.autores())) m = x;
+            }
+            boolean deLaSaga = mismaSaga(p.sagaNombre(), s.nombre())
+                    && s.miembros().stream().anyMatch(x -> Boolean.TRUE.equals(
+                            CoincidenciaDeLibro.mismoAutor(p.autores(), x.autores())));
+            if (o.getSaga() == null && m != null && !WIKIDATA.equals(p.sagaFuente())) {
+                ponerSaga(rellenar, s, m.numero());
+                return p.conSaga(rellenar, WIKIDATA, s.nombre(), s.total(), s.qid(), "saga: Wikidata (por sus hermanos)");
+            }
+            if ((m != null || deLaSaga) && s.total() != null && o.getTotalSaga() == null
+                    && !s.total().equals(rellenar.get(TOTAL_SAGA))) {
+                rellenar.put(TOTAL_SAGA, s.total());
+                if (o.getSaga() == null && !rellenar.containsKey(NUMERO_SAGA) && m != null && m.numero() != null) {
+                    rellenar.put(NUMERO_SAGA, m.numero());
+                }
+                return p.conSaga(rellenar, p.sagaFuente(), p.sagaNombre(), s.total(), s.qid(), "total de la saga: Wikidata");
+            }
+        }
+        return p;
     }
 
     private record Elegido(Candidato candidato, Confianza confianza, boolean porIsbn, double similitud) { }
@@ -235,17 +369,23 @@ public class CompletadorDeDatos {
         return !(a.getFormatoOriginal() == Formato.EPUB && Boolean.TRUE.equals(a.getTienePortada()));
     }
 
-    private static void rellenarDesde(Obra o, Candidato c, Map<String, Object> r) {
+    private static void rellenarDesde(Obra o, Candidato c, Map<String, Object> r, List<String> avisos) {
         if (o.getAnio() == null && c.anio() != null) r.put(ANIO, c.anio());
         if (vacio(o.getEditorial()) && !vacio(c.editorial())) r.put(EDITORIAL, c.editorial());
         String isbn = ValidationUtils.isbnNormal(c.isbn());
-        if (vacio(o.getIsbn()) && isbn != null) r.put(ISBN, isbn);
+        /* 0.7.3: el ISBN es de UNA edicion: solo si esta en el idioma del libro (en español si no lo dice). */
+        if (vacio(o.getIsbn()) && isbn != null) {
+            if (Idiomas.isbnSirve(o.getIdioma(), c.idioma())) r.put(ISBN, isbn);
+            else avisos.add("ISBN de Open Library no puesto: la edición está en "
+                    + (c.idioma() == null ? "un idioma que no dice" : "«" + c.idioma() + "»"));
+        }
         if (vacio(o.getSinopsis()) && !vacio(c.sinopsis())) r.put(SINOPSIS, c.sinopsis());
         List<String> generos = ClasificadorDeMaterias.clasificar(c.materias()).generos();
         if (vacia(o.getGeneros()) && !generos.isEmpty()) r.put(GENEROS, generos);
         if (vacia(o.getAutores()) && !vacia(c.autores())) r.put(AUTORES, c.autores());
         if (vacio(o.getSubtitulo()) && !vacio(c.subtitulo())) r.put(SUBTITULO, c.subtitulo());
-        if (o.getSaga() == null && !r.containsKey(SAGA) && !vacio(c.saga())) {
+        if (o.getSaga() == null && !r.containsKey(SAGA) && !vacio(c.saga())
+                && !com.bibliotecaah.biblioteca.util.ColeccionesEditoriales.esColeccion(c.saga())) {
             r.put(SAGA, c.saga());
             if (c.numeroSaga() != null) r.put(NUMERO_SAGA, c.numeroSaga());
         }
@@ -255,7 +395,8 @@ public class CompletadorDeDatos {
         return CandidatoDatosDTO.builder().clave(c.clave()).titulo(c.titulo()).subtitulo(c.subtitulo())
                 .autores(c.autores()).anio(c.anio()).editorial(c.editorial()).isbn(ValidationUtils.isbnNormal(c.isbn()))
                 .sinopsis(c.sinopsis()).generos(ClasificadorDeMaterias.clasificar(c.materias()).generos())
-                .saga(c.saga()).numeroSaga(c.numeroSaga()).portadaId(c.portadaId()).build();
+                .saga(com.bibliotecaah.biblioteca.util.ColeccionesEditoriales.esColeccion(c.saga()) ? null : c.saga())
+                .numeroSaga(com.bibliotecaah.biblioteca.util.ColeccionesEditoriales.esColeccion(c.saga()) ? null : c.numeroSaga()).portadaId(c.portadaId()).build();
     }
 
     /** «Pérez, Ana» → aviso: en la biblioteca se escriben «Ana Pérez» (solo informe, nunca se cambia solo). */
@@ -326,7 +467,11 @@ public class CompletadorDeDatos {
         Map<String, Object> rellenar = p.rellenar() == null ? Map.of() : p.rellenar();
         /* Los huecos se miran ANTES de escribir nada (si no, poner la saga taparia el hueco de su numero). */
         List<String> huecos = rellenar.keySet().stream().filter(k -> esHueco(o, k)).toList();
+        /* 0.7.3: el total es de UNA saga: solo si el libro queda en esa (nadie le cambio la saga entretanto). */
+        String sagaFinal = huecos.contains(SAGA) && rellenar.get(SAGA) != null ? rellenar.get(SAGA).toString() : o.getSaga();
+        boolean totalSirve = p.sagaNombre() == null || mismaSaga(sagaFinal, p.sagaNombre());
         for (Map.Entry<String, Object> c : rellenar.entrySet()) {
+            if (c.getKey().equals(TOTAL_SAGA) && (!totalSirve || sagaFinal == null)) continue;
             if (huecos.contains(c.getKey()) && c.getValue() != null) {
                 antes.put(c.getKey(), valor(o, c.getKey()));
                 poner(o, c.getKey(), json.valueToTree(c.getValue()));
@@ -337,7 +482,8 @@ public class CompletadorDeDatos {
             repo.marcarRevisada(o.getId());
             return new Guardado(null, 0);
         }
-        boolean deFuera = despues.keySet().stream().anyMatch(k -> !k.equals(SAGA) && !k.equals(NUMERO_SAGA)) || portada;
+        boolean deFuera = despues.keySet().stream()
+                .anyMatch(k -> !k.equals(SAGA) && !k.equals(NUMERO_SAGA) && !k.equals(TOTAL_SAGA)) || portada;
         antes.put(FUENTE, o.getFuenteMetadatos().name());
         if (deFuera && o.getFuenteMetadatos() != FuenteMetadatos.MANUAL) o.setFuenteMetadatos(FuenteMetadatos.OPEN_LIBRARY);
         despues.put(FUENTE, o.getFuenteMetadatos().name());
@@ -456,6 +602,7 @@ public class CompletadorDeDatos {
             case SUBTITULO -> vacio(o.getSubtitulo());
             case SAGA -> o.getSaga() == null;
             case NUMERO_SAGA -> o.getNumeroSaga() == null && o.getSaga() == null;
+            case TOTAL_SAGA -> o.getTotalSaga() == null;
             default -> false;
         };
     }
@@ -471,6 +618,7 @@ public class CompletadorDeDatos {
             case SUBTITULO -> o.getSubtitulo();
             case SAGA -> o.getSaga();
             case NUMERO_SAGA -> o.getNumeroSaga();
+            case TOTAL_SAGA -> o.getTotalSaga();
             default -> null;
         };
     }
@@ -488,6 +636,7 @@ public class CompletadorDeDatos {
             case SUBTITULO -> o.setSubtitulo(nulo ? null : recortar(v.asText(), 500));
             case SAGA -> o.setSaga(nulo ? null : recortar(v.asText(), 300));
             case NUMERO_SAGA -> o.setNumeroSaga(nulo ? null : new BigDecimal(v.asText()).setScale(2, RoundingMode.DOWN));
+            case TOTAL_SAGA -> o.setTotalSaga(nulo ? null : v.asInt());
             default -> log.warn("Campo desconocido en un plan de datos: {}", campo);
         }
     }

@@ -73,6 +73,10 @@ public class Obra extends EntidadAuditable {
     @Column(name = "numero_saga", precision = 6, scale = 2)
     private java.math.BigDecimal numeroSaga;
 
+    /** (0.7.3, V13) Cuantos libros tiene la saga (Wikidata); null = no se sabe. */
+    @Column(name = "total_saga")
+    private Integer totalSaga;
+
     /** (0.7.0) Tiene portada propia en /datos/portadas/{id}.jpg (elegida en «Buscar datos»). */
     @Column(name = "portada_propia", nullable = false)
     @Builder.Default

@@ -49,6 +49,8 @@ public class EjemplarDTO {
     /** (0.7.0, v1.13) Saga o serie (null = suelto) y su lugar en ella (admite 1.5; null = sin numero). */
     private String saga;
     private java.math.BigDecimal numeroSaga;
+    /** (0.7.3, v1.15) Cuantos libros tiene la saga (para «Libro 2 de 5»); null = no se sabe. */
+    private Integer totalSaga;
     private Integer minutosEstimados;
     private double porcentaje;
     private Instant fechaLlegada;
