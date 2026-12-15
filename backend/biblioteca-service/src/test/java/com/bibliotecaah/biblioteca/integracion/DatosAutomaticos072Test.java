@@ -182,7 +182,8 @@ class DatosAutomaticos072Test extends PostgresDeVerdad {
         @DisplayName("la saga sale del nombre del archivo, sin Open Library que la sepa")
         void sagaDelNombre() throws Exception {
             OPEN_LIBRARY.modo(OpenLibraryFalso.Modo.VACIO);
-            String id = libro(ANDERSON, "Crónicas del Alba 2 - La torre.epub", "{}", true);
+            String id = libro(ANDERSON, "Crónicas del Alba, libro 2 - La torre.epub",
+                    "{\"titulo\":\"La torre\",\"autores\":[\"Ana Pérez\"]}", true);
             completar.revisar();
             JsonNode f = ficha(ANDERSON, id);
             assertThat(f.get("saga").asText()).isEqualTo("Crónicas del Alba");
@@ -293,6 +294,29 @@ class DatosAutomaticos072Test extends PostgresDeVerdad {
             JsonNode r = json.readTree(mantenimiento("/v1/admin/datos/deshacer/" + lote, null, "127.0.0.1", SECRETO)
                     .getResponse().getContentAsString(StandardCharsets.UTF_8));
             assertThat(r.get("errorCode").asInt()).as("deshacer dos veces no se puede").isEqualTo(120);
+        }
+
+        @Test
+        @DisplayName("revision 0.7.2: deshacer no le quita la marca MANUAL a un libro que el usuario edito despues")
+        void deshacerRespetaManual() throws Exception {
+            String uno = viejo(ANDERSON, "faro.epub", FARO, true);
+            String lote = ensayar(List.of(ANDERSON)).get("id").asText();
+            esperar(admin("/v1/admin/datos/aplicar", Map.of("lote", lote)).get("id").asText());
+            assertThat(fuente(uno)).isEqualTo("OPEN_LIBRARY");
+
+            objeto(pedir(ANDERSON, "/v1/libros/save", Map.of("id", uno, "titulo", "El faro, a mi manera")));
+            assertThat(fuente(uno)).isEqualTo("MANUAL");
+
+            admin("/v1/admin/datos/deshacer/" + lote, null);
+            JsonNode d = ficha(ANDERSON, uno);
+            assertThat(d.get("anio").isNull()).as("los datos del lote si vuelven").isTrue();
+            assertThat(d.get("titulo").asText()).isEqualTo("El faro, a mi manera");
+            assertThat(fuente(uno)).as("la fuente no vuelve: el usuario edito despues").isEqualTo("MANUAL");
+        }
+
+        private String fuente(String ejemplarId) {
+            return jdbc.queryForObject("SELECT o.fuente_metadatos FROM bah_lib_obra o JOIN bah_lib_ejemplar e "
+                    + "ON e.obra_id = o.id WHERE e.id = ?", String.class, UUID.fromString(ejemplarId));
         }
 
         @Test

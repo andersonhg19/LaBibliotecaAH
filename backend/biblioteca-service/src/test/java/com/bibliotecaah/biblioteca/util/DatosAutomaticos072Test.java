@@ -94,13 +94,14 @@ class DatosAutomaticos072Test {
                 "El pozo de la ascensión (Nacidos de la bruma, #2)|Nacidos de la bruma|2|ALTA",
                 "El imperio final [Nacidos de la bruma 1]|Nacidos de la bruma|1|ALTA",
                 "Juego de tronos (Canción de hielo y fuego, libro I)|Canción de hielo y fuego|1|ALTA",
-                "Harry Potter 3 - El prisionero de Azkaban|Harry Potter|3|ALTA",
+                "Harry Potter 3 - El prisionero de Azkaban|Harry Potter|3|MEDIA",
                 "Mundodisco, libro 13: Pirómides|Mundodisco|13|ALTA",
                 "Dune 2 - El mesías de Dune|Dune|2|MEDIA",
-                "Los Cinco II - Los Cinco se escapan|Los Cinco|2|MEDIA",
+                "Los Cinco II - Los Cinco se escapan|Los Cinco|2|ALTA",
+                "Crónicas del Alba #3 - El regreso|Crónicas del Alba|3|ALTA",
                 "Luna nueva. Libro 2 de la saga Crepúsculo|Crepúsculo|2|ALTA",
                 "Las dos torres, tomo 2 de El Señor de los Anillos|El Señor de los Anillos|2|MEDIA",
-                "La saga de los Longevos 1.5 - Relato|La saga de los Longevos|1.5|ALTA"})
+                "La saga de los Longevos 1.5 - Relato|La saga de los Longevos|1.5|MEDIA"})
         void detecta(String titulo, String saga, String numero, Confianza c) {
             Saga s = de(titulo).orElseThrow();
             assertThat(s.nombre()).isEqualTo(saga);
@@ -115,6 +116,39 @@ class DatosAutomaticos072Test {
                 "El principito (Ilustrado 3)"})
         void noDetecta(String titulo) {
             assertThat(de(titulo)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("revision 0.7.2: sin autor no se deduce saga, ni con marcador")
+        void sinAutor() {
+            assertThat(DetectorDeSagas.detectar("El pozo de la ascensión (Nacidos de la bruma, #2)", null, List.of()))
+                    .isEmpty();
+            assertThat(DetectorDeSagas.detectar("Word Document", "qa-datos-D04-docx.docx", null)).isEmpty();
+        }
+
+        @ParameterizedTest(name = "archivo {0}: no es saga")
+        @CsvSource(delimiter = '|', value = {
+                "qa-datos-D01-docx-con-titulos.docx", "qa datos D02 - docx sin titulos.docx",
+                "lote-B07-escaneo.pdf", "Documento 3 - final.docx", "test 2 - prueba.epub", "Copia 2 - Informe.pdf",
+                "IMG 12 - Pagina.pdf", "Serie D 01 - Algo.epub"})
+        void archivosDeTrabajo(String archivo) {
+            assertThat(DetectorDeSagas.detectar("Un libro cualquiera", archivo, List.of("Ana Pérez"))).isEmpty();
+        }
+
+        @Test
+        @DisplayName("revision 0.7.2: «Nombre 2 - Título» suelto es una sugerencia; dos del mismo autor, saga segura")
+        void prefijoEnGrupo() {
+            UUID a = UUID.randomUUID();
+            UUID b = UUID.randomUUID();
+            UUID c = UUID.randomUUID();
+            Map<UUID, Saga> r = DetectorDeSagas.agrupar(List.of(
+                    new Libro(a, "Las crónicas del faro 1 - La llegada", List.of("Ana Pérez")),
+                    new Libro(b, "Las crónicas del faro 2 - La tormenta", List.of("Pérez, Ana")),
+                    new Libro(c, "Las crónicas del faro 3 - La marea", List.of("Otra Persona"))));
+            assertThat(r).containsOnlyKeys(a, b);
+            assertThat(r.get(b).nombre()).isEqualTo("Las crónicas del faro");
+            assertThat(r.get(b).numero()).isEqualByComparingTo("2");
+            assertThat(r.get(b).confianza()).isEqualTo(Confianza.ALTA);
         }
 
         @Test

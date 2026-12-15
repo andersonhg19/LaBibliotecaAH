@@ -60,6 +60,10 @@ import java.util.UUID;
 @Component
 public class CompletadorDeDatos {
 
+    /** Revision 0.7.2: la obra se relee con SELECT ... FOR UPDATE antes de tocarla (ver {@link #bloquear}). */
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager em;
+
     /** Lo que se haria con un libro. Va tal cual en el informe del ensayo y es lo que aplica el lote. */
     public record Plan(UUID ejemplarId, UUID obraId, Long usuarioId, String titulo, List<String> autores,
                        String confianza, String fuente, Map<String, Object> rellenar, Long portadaId,
@@ -315,7 +319,7 @@ public class CompletadorDeDatos {
     private Guardado guardar(Plan p, UUID loteId, String origen, boolean conPortada) {
         Ejemplar e = ejemplares.conObraYArchivo(List.of(p.ejemplarId())).stream().findFirst().orElse(null);
         if (e == null || !Objects.equals(e.getUsuarioId(), p.usuarioId())) return null;
-        Obra o = e.getObra();
+        Obra o = bloquear(e.getObra());
         boolean portada = conPortada && portadaAutomatica(e);
         Map<String, Object> antes = new LinkedHashMap<>();
         Map<String, Object> despues = new LinkedHashMap<>();
@@ -375,6 +379,16 @@ public class CompletadorDeDatos {
         }
     }
 
+    /**
+     * Revision 0.7.2: relee la obra con bloqueo de fila (SELECT ... FOR UPDATE) dentro de la transaccion. Asi un
+     * guardado de la ficha a la vez no se pierde: o termina antes (y aqui se lee ya con su cambio) o espera a que
+     * esta transaccion acabe. Sin EntityManager (pruebas unitarias sin JPA) se usa tal cual.
+     */
+    Obra bloquear(Obra o) {
+        if (em != null && o != null && em.contains(o)) em.refresh(o, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        return o;
+    }
+
     // ------------------------------------------------------------------ deshacer
 
     /**
@@ -386,7 +400,7 @@ public class CompletadorDeDatos {
     public int deshacer(DatosAutomaticosRepository.Cambio c) {
         if (c.deshecho()) return 0;
         Integer n = tx.execute(s -> {
-            Obra o = obras.findById(c.obraId()).orElse(null);
+            Obra o = obras.findById(c.obraId()).map(this::bloquear).orElse(null);
             if (o == null) return 0;
             int devueltos = 0;
             boolean todos = true;
@@ -400,7 +414,11 @@ public class CompletadorDeDatos {
                     todos = false;
                 }
             }
-            if (todos && c.antes().hasNonNull(FUENTE)) {
+            /* Revision 0.7.2: la fuente vuelve a su antes solo si sigue siendo la que puso el cambio. Si el usuario
+               edito despues (MANUAL), se queda: si no, la tarea de metadatos podria volver a pisar su titulo. */
+            if (todos && c.antes().hasNonNull(FUENTE) && c.despues().hasNonNull(FUENTE)
+                    && o.getFuenteMetadatos() != null
+                    && o.getFuenteMetadatos().name().equals(c.despues().get(FUENTE).asText())) {
                 o.setFuenteMetadatos(FuenteMetadatos.valueOf(c.antes().get(FUENTE).asText()));
             }
             if (c.portada() && o.isPortadaPropia() && portadaSigue(o.getId(), c.portadaMarca())) {
