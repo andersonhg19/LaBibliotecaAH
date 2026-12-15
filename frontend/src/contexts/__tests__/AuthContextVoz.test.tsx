@@ -5,7 +5,7 @@ import { Text } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { act, render, waitFor } from '@testing-library/react-native'
 
-import { AuthProvider, useAuth } from '@contextos/AuthContext'
+import { AuthProvider, RENOVAR_AL_VOLVER_MS, useAuth } from '@contextos/AuthContext'
 import { authService } from '@servicios/authService'
 
 /*
@@ -31,6 +31,7 @@ jest.mock('@servicios/api', () => ({
   TOKEN_KEY: '@token',
   fijarTokenEnMemoria: jest.fn(),
   olvidarColaSinRed: jest.fn(),
+  registrarTokenRenovado: jest.fn(),
   registrarCierreDeSesion: (fn: (() => void) | null) => {
     mockAlCaducar = fn
   },
@@ -135,6 +136,41 @@ describe('Arranque con la sesión guardada (H10)', () => {
     const r = await montar()
     await act(async () => {})
     expect(r.getByText('samy')).toBeTruthy()
+  })
+
+  it('0.7.2: un 401 que auth no pudo confirmar (sin red al despertar) no echa a nadie', async () => {
+    guardada()
+    ;(authService.getUser as jest.Mock).mockRejectedValue({ response: { status: 401 }, sesionSinConfirmar: true })
+    const r = await montar()
+    await act(async () => {})
+    expect(r.getByText('samy')).toBeTruthy()
+    expect(auth.avisoDeSesion).toBeFalsy()
+  })
+
+  it('0.7.2: al volver a la app tras un rato se renueva el token (los temporizadores del iPhone se congelan)', async () => {
+    guardada()
+    ;(authService.getUser as jest.Mock).mockResolvedValue({ correct: true })
+    const oyentes: Record<string, () => void> = {}
+    const g = globalThis as unknown as { document?: unknown }
+    g.document = {
+      visibilityState: 'visible',
+      addEventListener: (t: string, f: () => void) => (oyentes[t] = f),
+      removeEventListener: () => {},
+    }
+    const volver = () => oyentes.visibilitychange?.()
+    const ahora = jest.spyOn(Date, 'now')
+    ahora.mockReturnValue(1_000_000)
+    await montar()
+    await act(async () => {})
+    const antes = (authService.renovar as jest.Mock).mock.calls.length
+    ahora.mockReturnValue(1_000_000 + RENOVAR_AL_VOLVER_MS + 1)
+    await act(async () => volver())
+    expect((authService.renovar as jest.Mock).mock.calls.length).toBe(antes + 1)
+    // Enseguida otra vez: no.
+    await act(async () => volver())
+    expect((authService.renovar as jest.Mock).mock.calls.length).toBe(antes + 1)
+    ahora.mockRestore()
+    delete g.document
   })
 
   it('al cerrar sesión, la próxima cuenta vuelve a ajustar sus copias sin conexión', async () => {

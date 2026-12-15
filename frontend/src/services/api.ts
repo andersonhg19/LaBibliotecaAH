@@ -267,14 +267,49 @@ if (
   if (colaSinRed().length) programarVaciado(5000)
 }
 
+/*
+ * 0.7.2 (QA W-03): EL TOKEN CADUCADO SE RENUEVA ANTES DE CERRAR. El token dura 24 h; quien no abría la app en un
+ * día volvía con él caducado, /auth/sesion decía 401 y se le echaba a la entrada. auth-service acepta en
+ * /auth/renovar un token caducado hace poco (y con la sesión vigente: cambiar la clave lo sigue matando), así que
+ * un 401 de /auth/sesion se intenta salvar renovando UNA vez; con el token nuevo la petición se repite.
+ */
+const RUTA_RENOVAR = `${AUTH_PREFIJO}/auth/renovar`
+type AlRenovarElToken = (token: string) => void
+let alRenovarElToken: AlRenovarElToken | null = null
+/** Lo registra AuthContext: guarda el token renovado aquí (con un 401 de por medio) donde guarda los demás. */
+export const registrarTokenRenovado = (fn: AlRenovarElToken | null) => {
+  alRenovarElToken = fn
+}
+
+const estadoDe = (e: unknown) => (e as { response?: { status?: number } } | null)?.response?.status
+
+const renovarAntesDeCerrar = async (): Promise<Confirmacion> => {
+  const config: ConfigBah & AxiosRequestConfig = { _bahConfirmacion: true }
+  try {
+    const r = await api.post(RUTA_RENOVAR, undefined, config)
+    const d = r?.data as { correct?: boolean; object?: { token?: unknown } } | undefined
+    const nuevo = d?.correct ? d.object?.token : null
+    if (typeof nuevo !== 'string' || !nuevo) return 'revocada'
+    fijarTokenEnMemoria(nuevo)
+    try {
+      alRenovarElToken?.(nuevo)
+    } catch (e) {
+      console.error('[api] no se pudo guardar el token renovado', e)
+    }
+    return 'vigente'
+  } catch (e) {
+    return estadoDe(e) === 401 ? 'revocada' : 'desconocida'
+  }
+}
+
 const confirmarSesion = (): Promise<Confirmacion> => {
   if (!confirmando) {
     const config: ConfigBah & AxiosRequestConfig = { _bahConfirmacion: true }
     confirmando = api
       .post(RUTA_SESION, undefined, config)
       .then((): Confirmacion => 'vigente')
-      .catch((e: unknown): Confirmacion =>
-        (e as { response?: { status?: number } } | null)?.response?.status === 401 ? 'revocada' : 'desconocida',
+      .catch((e: unknown): Promise<Confirmacion> | Confirmacion =>
+        estadoDe(e) === 401 ? renovarAntesDeCerrar() : 'desconocida',
       )
     const esta = confirmando
     esta.finally(() =>
@@ -337,7 +372,13 @@ api.interceptors.response.use(
       // La petición no llegó a hacerse (el 401 lo da el filtro antes): repetirla es seguro.
       return api.request({ ...config, _bahReintento: true } as InternalAxiosRequestConfig)
     }
-    return Promise.reject(Object.assign(error, { sesionVigente: confirmacion === 'vigente' }))
+    /* sesionSinConfirmar (0.7.2): auth no contestó (sin red al despertar): nadie debe cerrar la sesión por este 401. */
+    return Promise.reject(
+      Object.assign(error, {
+        sesionVigente: confirmacion === 'vigente',
+        sesionSinConfirmar: confirmacion === 'desconocida',
+      }),
+    )
   },
 )
 

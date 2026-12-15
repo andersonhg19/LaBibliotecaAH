@@ -992,7 +992,8 @@ sale un botón de recargar». Diagnóstico con el diario del reproductor y la au
   clave, la sesión seguía viva. Lo que se veía era la entrada sin datos: al despertar el iPhone (Tailscale
   reconectando) o durante un despliegue la primera petición no llega y la estantería pintaba «No se pudo cargar ·
   Error al cargar datos. Intenta de nuevo» con un ESCUDO rojo y «Reintentar» (parece un problema de la cuenta), sin
-  reintentar sola. Segundo candidato: la tarjeta «Algo salió mal… Reintentar» del ErrorBoundary, cuyos fallos solo
+  reintentar sola (la QA lo confirmó: no se recupera ni con `online` ni al volver; el 11-dic Docker estuvo caído
+  de madrugada). Tercero: el token de 24 h sin renovar (QA W-03, abajo). Segundo candidato: la tarjeta «Algo salió mal… Reintentar» del ErrorBoundary, cuyos fallos solo
   iban a la consola; el conocido es la carrera de foliate al abrir `/leer?frase=` (la cita del día lo usa).
 
 | Qué | Cómo |
@@ -1002,13 +1003,18 @@ sale un botón de recargar». Diagnóstico con el diario del reproductor y la au
 | Interrupción (llamada, Siri) | `pausa-sistema` lleva ahora `sesion=<estado de navigator.audioSession> oculta=<s>`. Si la sesión está `interrupted`: `causa-pausa` y aviso; al pasar a `active`/`inactive` (evento `statechange`, Safari 16.4+) antes de 2 min, se sigue SOLA aunque la pantalla siga bloqueada. Si el usuario pausó entre tanto o pasó más rato, no |
 | Sin red al abrir | `useCarga` distingue el fallo de RED (sin respuesta, tiempo agotado, 502/503/504): «Sin conexión con la biblioteca. Reintentando…», nube tachada en vez del escudo, «Reintentar ahora», y reintenta sola (2, 4, 8, 15 y 30 s, hasta 40 veces) sin el spinner de pantalla completa, y YA al volver la red (`online`) o la app (`visibilitychange`). Vale para todas las pantallas con `useCarga` |
 | Fallos al diario | `utils/fallos.ts`: lo que captura un ErrorBoundary va como `fallo-pantalla` (con el nombre de la pantalla) y window `error`/`unhandledrejection` como `fallo-global`; sin tokens, correos ni servidores, sin ruido conocido (ResizeObserver, AbortError, Network Error), sin repetir y con tope de 15 por página. El servidor ya acepta tipos nuevos (`^[a-z0-9-]+$`) |
+| Ficha: guardar «Datos» sin géneros (QA W-02) | El guardado optimista metía `generos: null` (la validación convierte la lista vacía en null = «vaciar») y la ficha reventaba en `libro.generos.length`. `conListas()` pinta las listas null como vacías, antes y después de la respuesta |
+| Sesión de 24 h (QA W-03) | El token dura 24 h y `/auth/renovar` exigía uno vigente: quien no abría la app un día volvía a la entrada. auth-service acepta en `POST /v1/auth/renovar` (y solo ahí) un token caducado hace menos de `RENOVAR_GRACIA_DIAS` (30; 0 = sin gracia) con la cuenta activa y la misma versión de sesión. La web, ante un 401 que `/auth/sesion` confirma, renueva una vez antes de cerrar y repite la petición con el token nuevo; renueva también al volver a la app (los temporizadores del iPhone se congelan); y un 401 que auth no pudo confirmar (sin red) ya no cierra la sesión al arrancar |
 | Carrera de foliate al abrir en una frase | Raíz: abrir con `?frase=` abría el principio del libro y enseguida saltaba al capítulo (dos cargas seguidas del iframe). Ahora va directo a la sección de la frase (`init({ lastLocation: índice })`) y `irAFrase` solo desplaza. Y dos parches `BAH 0.7.2` en `paginator.js`: `View.load` espera al `load` que trae body (nunca `getComputedStyle(null)`), y `View.destroy` no hace `unobserve(null)` ni deja pintar a una vista destruida a mitad de carga |
 
 Pruebas: `motorAudio050.test.ts` (6 nuevas: ⏸ repetido, audífonos fuera con aviso y sin reanudar al volver, pausa
 normal sin explicación, interrupción breve que sigue sola, larga o pausada que no, sesión que cambia sin pausa del
 sistema), `useCarga.test.tsx` (5: qué es fallo de red, reintentos con espera creciente sin spinner, otro error no
-reintenta, al volver la red, al desmontar), `fallos072.test.ts` (5) y `SinRedYFallos072.test.tsx` (3: tarjeta sin
-red, otro fallo igual que antes, ErrorBoundary al diario). Demo con Playwright: 24 aperturas seguidas de
+reintenta, al volver la red, al desmontar), `fallos072.test.ts` (5), `SinRedYFallos072.test.tsx` (3: tarjeta sin
+red, otro fallo igual que antes, ErrorBoundary al diario), `BibliotecaDeLujo.test.tsx` (W-02), `sesion401.test.ts`
+(3 de renovar antes de cerrar), `AuthContextVoz.test.tsx` (2: 401 sin confirmar, renovar al volver) y backend
+`JWTAuthorizationFilterTest` (6 de la gracia: pasa en renovar, no en otra ruta, fuera de plazo, versión nueva,
+gracia 0, otra firma). Demo con Playwright: 24 aperturas seguidas de
 `/leer/…?frase=` (390 y 1366) en Chromium y en WebKit sin ningún `pageerror` y con la frase en pantalla.
 
 Por confirmar en el iPhone: que el ⏸ de los AirPods ya no se «rebote»; que `navigator.audioSession` dé `interrupted`
