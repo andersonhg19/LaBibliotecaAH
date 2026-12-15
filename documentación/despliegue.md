@@ -329,8 +329,9 @@ el servicio se reinicia a mitad, el lote queda en ERROR: lo aplicado hasta ahí 
 también lo devuelve.
 
 **0.7.3 (sagas con Wikidata)**: Flyway V13 aditiva (`total_saga`, sin relleno). Variables opcionales nuevas:
-`WIKIDATA_URL` (https://query.wikidata.org) y `WIKIDATA_HABILITADO` (true). Si el cortafuegos filtra la salida,
-permitir HTTPS (443) hacia `query.wikidata.org`. Después de desplegar, repetir el ensayo
+`WIKIDATA_URL` (https://www.wikidata.org), `WIKIDATA_SPARQL_URL` (https://query.wikidata.org) y
+`WIKIDATA_HABILITADO` (true). Si el cortafuegos filtra la salida, permitir HTTPS (443) hacia `www.wikidata.org` y
+`query.wikidata.org`. Después de desplegar, repetir el ensayo
 (`ops/completar-biblioteca.sh ensayar`) y revisar las columnas «Saga (fuente)» y «Total» antes de aplicar.
 
 ## Reclasificar la estructura tras desplegar la 0.4.0 (una vez; se puede repetir sin riesgo)

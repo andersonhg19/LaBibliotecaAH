@@ -138,7 +138,8 @@ services:
       OPEN_LIBRARY_PORTADAS_URL: ${OPEN_LIBRARY_PORTADAS_URL:-https://covers.openlibrary.org}
       OPEN_LIBRARY_BUSQUEDAS_POR_HORA: ${OPEN_LIBRARY_BUSQUEDAS_POR_HORA:-60}
       # 0.7.3: sagas desde Wikidata (SPARQL sin clave; solo viaja el título o el nombre de la saga). false lo apaga.
-      WIKIDATA_URL: ${WIKIDATA_URL:-https://query.wikidata.org}
+      WIKIDATA_URL: ${WIKIDATA_URL:-https://www.wikidata.org}
+      WIKIDATA_SPARQL_URL: ${WIKIDATA_SPARQL_URL:-https://query.wikidata.org}
       WIKIDATA_HABILITADO: ${WIKIDATA_HABILITADO:-true}
       TRADUCTOR_IDIOMAS: ${TRADUCTOR_IDIOMAS:-en,es}
       TRADUCTOR_CARACTERES_POR_MINUTO: ${TRADUCTOR_CARACTERES_POR_MINUTO:-20000}
