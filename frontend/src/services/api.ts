@@ -274,7 +274,11 @@ if (
  * un 401 de /auth/sesion se intenta salvar renovando UNA vez; con el token nuevo la petición se repite.
  */
 const RUTA_RENOVAR = `${AUTH_PREFIJO}/auth/renovar`
-type AlRenovarElToken = (token: string) => void
+/**
+ * Revisión 0.7.2: recibe el token nuevo y el que se usó para pedirlo; devuelve false si ya no es la sesión de
+ * AuthContext (cerró sesión o entró otra cuenta mientras tanto): entonces el token nuevo no se aplica.
+ */
+type AlRenovarElToken = (token: string, usado: string | null) => boolean | void
 let alRenovarElToken: AlRenovarElToken | null = null
 /** Lo registra AuthContext: guarda el token renovado aquí (con un 401 de por medio) donde guarda los demás. */
 export const registrarTokenRenovado = (fn: AlRenovarElToken | null) => {
@@ -285,17 +289,21 @@ const estadoDe = (e: unknown) => (e as { response?: { status?: number } } | null
 
 const renovarAntesDeCerrar = async (): Promise<Confirmacion> => {
   const config: ConfigBah & AxiosRequestConfig = { _bahConfirmacion: true }
+  // Revisión 0.7.2: el token con el que se pide. Si al volver la respuesta ya hay otro (logout, otra cuenta), el
+  // renovado es de una sesión que ya no está: no se aplica (ni se cierra nada por él).
+  const usado = tokenEnMemoria
   try {
     const r = await api.post(RUTA_RENOVAR, undefined, config)
     const d = r?.data as { correct?: boolean; object?: { token?: unknown } } | undefined
     const nuevo = d?.correct ? d.object?.token : null
+    if (tokenEnMemoria !== usado) return 'desconocida'
     if (typeof nuevo !== 'string' || !nuevo) return 'revocada'
-    fijarTokenEnMemoria(nuevo)
     try {
-      alRenovarElToken?.(nuevo)
+      if (alRenovarElToken?.(nuevo, usado) === false) return 'desconocida'
     } catch (e) {
       console.error('[api] no se pudo guardar el token renovado', e)
     }
+    fijarTokenEnMemoria(nuevo)
     return 'vigente'
   } catch (e) {
     return estadoDe(e) === 401 ? 'revocada' : 'desconocida'

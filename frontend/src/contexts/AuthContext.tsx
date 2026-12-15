@@ -152,10 +152,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setUser(null)
     })
     /* 0.7.2 (QA W-03): el token que api.ts renovó al salvar un 401 se guarda como cualquier otro. */
-    registrarTokenRenovado((nuevo) => {
-      if (!tokenRef.current) return
+    /* Revisión 0.7.2: solo si la sesión sigue siendo la del token con que se pidió (no tras un logout u otra cuenta). */
+    registrarTokenRenovado((nuevo, usado) => {
+      if (!tokenRef.current || tokenRef.current !== usado) return false
       AsyncStorage.setItem(TOKEN_KEY, nuevo).catch(() => {})
       fijarToken(nuevo)
+      return true
     })
     return () => {
       registrarCierreDeSesion(null)
@@ -279,6 +281,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     olvidarTerminadosDeLaCuenta()
     // Revisión 0.7.1: la cita del día guardada lleva el texto de las notas de esta cuenta.
     await olvidarCitasDelDia()
+    // Revisión 0.7.2: el servidor anula el token de este dispositivo (si no, seguiría valiendo hasta caducar).
+    if (tokenRef.current) await authService.cerrarSesion().catch(() => {})
     await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(USER_KEY)])
     fijarToken(null)
     setUser(null)
