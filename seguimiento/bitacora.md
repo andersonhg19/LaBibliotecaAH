@@ -1020,6 +1020,7 @@ gracia 0, otra firma). Demo con Playwright: 24 aperturas seguidas de
 Por confirmar en el iPhone: que el ⏸ de los AirPods ya no se «rebote»; que `navigator.audioSession` dé `interrupted`
 en una llamada (si no, la pausa queda como «el sistema la pausó» y se sigue al volver a la app, como antes); y, la
 próxima vez que salga una tarjeta de fallo, mirar en el diario `fallo-pantalla`/`fallo-global`.
+
 ## 2026-12-15 — 0.7.2: datos automáticos (rama `feat/072-auto-datos`)
 
 Pedido del dueño: que completar datos y sagas sea lo más automático posible, y aplicarlo a lo que ya hay. Contratos
@@ -1048,6 +1049,7 @@ Spec OpenAPI regenerada.
 Pendiente o anotado: los libros de antes NO se completan solos (solo con el lote, con ensayo y el sí del dueño); el
 umbral de 0,9 es conservador a propósito (más sugerencias que errores); los duplicados y los autores «Apellido,
 Nombre» solo se avisan.
+
 ## 2026-12-15 — 0.7.2: taller y operación (rama `fix/072-taller-ops`)
 
 Hallazgos de la QA de backend de la 0.7.2 (QA-01, 02, 03, 08 y 10). Lo que crecía sin control era el disco, no los
