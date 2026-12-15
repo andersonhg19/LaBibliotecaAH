@@ -41,20 +41,7 @@
       ]
     },
     {
-      "source": "fuentes/*.ttf",
-      "headers": [
-        {
-          "key": "Content-Type",
-          "value": "font/ttf"
-        },
-        {
-          "key": "Cache-Control",
-          "value": "public, max-age=2592000, immutable"
-        }
-      ]
-    },
-    {
-      "source": "fuentes/*.woff2",
+      "source": "fuentes/**/*.woff2",
       "headers": [
         {
           "key": "Content-Type",

@@ -60,6 +60,27 @@ function guardarEn(nombre, clave, respuesta) {
     })
 }
 
+/**
+ * 0.7.2: los trozos de JS que se bajan al abrir su pantalla (admin, hojas, estadísticas), para que también abran
+ * sin conexión. La lista la escribe scripts/precarga.mjs al construir; sin ella (desarrollo), nada.
+ */
+function trozosDeLaApp() {
+  return fetch('/precarga-app.json', { cache: 'no-store' })
+    .then(function (r) {
+      return r.ok ? r.json() : []
+    })
+    .then(function (lista) {
+      return Array.isArray(lista)
+        ? lista.filter(function (u) {
+            return typeof u === 'string' && /^\/_expo\/static\/js\/web\/[\w.-]+\.js$/.test(u)
+          })
+        : []
+    })
+    .catch(function () {
+      return []
+    })
+}
+
 /** Baja un archivo de la app y lo guarda solo si es lo que dice ser (nunca el index.html bajo otra URL). */
 function anadir(c, u) {
   return fetch(u)
@@ -83,6 +104,7 @@ self.addEventListener('install', function (e) {
           var urls = recursosDe(html)
             .concat(['/manifest.webmanifest', '/iconos/icono-192.png', '/iconos/icono-512.png'])
             .concat(L.PRECARGA_LECTOR)
+            .concat(await trozosDeLaApp())
           await Promise.all(
             urls.map(function (u) {
               return anadir(c, u)

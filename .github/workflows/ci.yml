@@ -123,7 +123,9 @@ jobs:
         run: |
           ./node_modules/.bin/expo export --platform web
           test -f dist/foliate/view.js
-          test -f dist/fuentes/Literata-Regular.ttf
+          test -f dist/fuentes/Literata-Regular.woff2
           test -f dist/sw.js
           test -f dist/serve.json
           node scripts/csp.mjs dist/serve.json
+          node scripts/precarga.mjs dist
+          test -s dist/precarga-app.json

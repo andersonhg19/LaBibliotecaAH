@@ -66,7 +66,7 @@ describe('C12 · qué estrategia toca a cada petición', () => {
   it('la app: navegación (red primero) y estáticos del propio origen (caché primero)', () => {
     expect(e(`${WEB}/biblioteca/libro/e1`, 'GET', 'navigate')).toBe('navegacion')
     expect(e(`${WEB}/_expo/static/js/web/index-1fcac599.js`)).toBe('app')
-    expect(e(`${WEB}/fuentes/Literata-Regular.ttf`)).toBe('app')
+    expect(e(`${WEB}/fuentes/Literata-Regular.woff2`)).toBe('app')
     expect(e(`${WEB}/iconos/icono-512.png`)).toBe('app')
     expect(e(`${WEB}/demo/libros/x/libro.epub`)).toBeNull()
     expect(e('https://otro.sitio/_expo/static/js/x.js')).toBeNull()

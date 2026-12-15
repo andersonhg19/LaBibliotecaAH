@@ -28,9 +28,13 @@
 
   /**
    * Lo que el LECTOR necesita y el index.html no referencia: foliate-js (se importa al abrir un libro) y las
-   * fuentes del interior del libro. Se guardan al instalar: sin esto, leer sin conexión solo funcionaba si el
-   * lector se había abierto con red en ESTA versión de la web (cada despliegue estrena caché de app).
-   * Una prueba de jest comprueba que esta lista es exactamente lo que hay en public/foliate y public/fuentes.
+   * fuentes. Se guardan al instalar: sin esto, leer sin conexión solo funcionaba si el lector se había abierto con
+   * red en ESTA versión de la web (cada despliegue estrena caché de app).
+   * 0.7.2 (QA web): fuentes en WOFF2 y solo las de siempre: las de la interfaz y Literata (la del lector por
+   * defecto, que es la misma de la interfaz). Las otras del lector (FUENTES_A_DEMANDA) se guardan la primera vez
+   * que se eligen (estrategia «app»): antes se bajaban ~2 MB de fuentes que casi nadie usa en cada despliegue.
+   * Una prueba de jest comprueba que entre las dos listas está exactamente lo que hay en public/foliate y
+   * public/fuentes.
    */
   var PRECARGA_LECTOR = [
     '/foliate/view.js',
@@ -50,14 +54,25 @@
     '/foliate/uri-template.js',
     '/foliate/vendor/fflate.js',
     '/foliate/vendor/zip.js',
-    '/fuentes/Literata-Regular.ttf',
-    '/fuentes/Literata-Italic.ttf',
-    '/fuentes/EBGaramond-Regular.ttf',
-    '/fuentes/EBGaramond-Italic.ttf',
-    '/fuentes/Lora-Regular.ttf',
-    '/fuentes/Lora-Italic.ttf',
-    '/fuentes/AtkinsonHyperlegible-Regular.ttf',
-    '/fuentes/AtkinsonHyperlegible-Italic.ttf',
+    '/fuentes/Literata-Regular.woff2',
+    '/fuentes/Literata-Italic.woff2',
+    '/fuentes/ui/Inter-400.woff2',
+    '/fuentes/ui/Inter-500.woff2',
+    '/fuentes/ui/Inter-600.woff2',
+    '/fuentes/ui/Inter-700.woff2',
+    '/fuentes/ui/CormorantGaramond-500-cursiva.woff2',
+    '/fuentes/ui/CormorantGaramond-600.woff2',
+    '/fuentes/ui/CormorantGaramond-700.woff2',
+  ]
+
+  /** Las otras fuentes del lector: se guardan al usarlas por primera vez (no al instalar). */
+  var FUENTES_A_DEMANDA = [
+    '/fuentes/EBGaramond-Regular.woff2',
+    '/fuentes/EBGaramond-Italic.woff2',
+    '/fuentes/Lora-Regular.woff2',
+    '/fuentes/Lora-Italic.woff2',
+    '/fuentes/AtkinsonHyperlegible-Regular.woff2',
+    '/fuentes/AtkinsonHyperlegible-Italic.woff2',
     '/fuentes/OpenDyslexic-Regular.woff2',
     '/fuentes/OpenDyslexic-Italic.woff2',
   ]
@@ -342,6 +357,7 @@
     CACHE_PORTADAS: CACHE_PORTADAS,
     CABECERA_COPIA: CABECERA_COPIA,
     PRECARGA_LECTOR: PRECARGA_LECTOR,
+    FUENTES_A_DEMANDA: FUENTES_A_DEMANDA,
     esPortada: esPortada,
     clavePortada: clavePortada,
     marcarComoCopia: marcarComoCopia,

@@ -13,17 +13,11 @@ import { useTheme } from '@contextos/ThemeContext'
 import { useAvisoDeTerminados } from '@hooks/useAvisoDeTerminados'
 import { sincronizarLeyendoAlEntrar } from '@logica/leyendo'
 import { Rutas, irAlInicio, linking } from '@navegacion/linking'
-import AdminAuditScreen from '@pantallas/admin/AdminAuditScreen'
-import AdminModulesScreen from '@pantallas/admin/AdminModulesScreen'
-import AdminRolesScreen from '@pantallas/admin/AdminRolesScreen'
-import AdminUsersScreen from '@pantallas/admin/AdminUsersScreen'
 import AjustesScreen from '@pantallas/ajustes/AjustesScreen'
 import LoginScreen from '@pantallas/auth/LoginScreen'
 import RegisterScreen from '@pantallas/auth/RegisterScreen'
 import BibliotecaScreen from '@pantallas/biblioteca/BibliotecaScreen'
 import DocumentosScreen from '@pantallas/biblioteca/DocumentosScreen'
-import EstadisticasScreen from '@pantallas/estadisticas/EstadisticasScreen'
-import HojaScreen from '@pantallas/hoja/HojaScreen'
 import LectorScreen from '@pantallas/lector/LectorScreen'
 import LibroScreen from '@pantallas/libro/LibroScreen'
 import NotasScreen from '@pantallas/notas/NotasScreen'
@@ -56,6 +50,27 @@ const pantalla = (c: CualquierPantalla): CualquierPantalla => {
   envueltas.set(c, Envuelta)
   return Envuelta
 }
+
+/*
+ * 0.7.2 (QA web, rendimiento): lo que casi nunca se abre se baja al abrirlo, en su propio trozo de JS (admin, el
+ * visor de hojas de cálculo y las estadísticas), en vez de ir en el JS de arranque.
+ */
+const diferida = (nombre: string, cargar: () => Promise<{ default: CualquierPantalla }>): CualquierPantalla => {
+  const Perezosa = React.lazy(cargar)
+  const Diferida: React.FC<PantallaProps> = (props) => (
+    <React.Suspense fallback={<Spinner fullScreen />}>
+      <Perezosa {...props} />
+    </React.Suspense>
+  )
+  Diferida.displayName = nombre
+  return Diferida
+}
+const AdminAuditScreen = diferida('AdminAuditScreen', () => import('@pantallas/admin/AdminAuditScreen'))
+const AdminModulesScreen = diferida('AdminModulesScreen', () => import('@pantallas/admin/AdminModulesScreen'))
+const AdminRolesScreen = diferida('AdminRolesScreen', () => import('@pantallas/admin/AdminRolesScreen'))
+const AdminUsersScreen = diferida('AdminUsersScreen', () => import('@pantallas/admin/AdminUsersScreen'))
+const EstadisticasScreen = diferida('EstadisticasScreen', () => import('@pantallas/estadisticas/EstadisticasScreen'))
+const HojaScreen = diferida('HojaScreen', () => import('@pantallas/hoja/HojaScreen'))
 
 const Pila = createNativeStackNavigator<Rutas>()
 export const navegacion = createNavigationContainerRef<Rutas>()

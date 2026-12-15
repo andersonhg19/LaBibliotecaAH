@@ -12,6 +12,7 @@ import path from 'node:path'
 
 interface SwAuditoria {
   PRECARGA_LECTOR: string[]
+  FUENTES_A_DEMANDA: string[]
   CACHE_PORTADAS: string
   CABECERA_COPIA: string
   esPortada(ruta: string | null): boolean
@@ -47,13 +48,25 @@ describe('H01 · lo que el lector necesita se guarda al instalar', () => {
             : [],
       )
 
-  it('la lista es EXACTAMENTE foliate-js y las fuentes del lector que hay en public/', () => {
+  it('entre la precarga y las de a demanda está EXACTAMENTE foliate-js y las fuentes que hay en public/', () => {
     const hay = [...listar('foliate', /\.js$/), ...listar('fuentes', /\.(ttf|woff2)$/)].sort()
-    expect([...L.PRECARGA_LECTOR].sort()).toEqual(hay)
+    expect([...L.PRECARGA_LECTOR, ...L.FUENTES_A_DEMANDA].sort()).toEqual(hay)
+  })
+
+  it('0.7.2: se precargan solo las fuentes de siempre (interfaz y Literata), en WOFF2', () => {
+    const fuentes = L.PRECARGA_LECTOR.filter((u) => u.startsWith('/fuentes/'))
+    expect(fuentes.every((u) => u.endsWith('.woff2'))).toBe(true)
+    expect(fuentes).toContain('/fuentes/Literata-Regular.woff2')
+    expect(fuentes.filter((u) => /EBGaramond|Lora|Atkinson|OpenDyslexic/.test(u))).toEqual([])
+  })
+
+  it('0.7.2: las fuentes de la interfaz que registra la app son las que se precargan', () => {
+    const { ARCHIVOS_FUENTES_APP } = require('@tema/fuentes') as { ARCHIVOS_FUENTES_APP: Record<string, string> }
+    for (const u of Object.values(ARCHIVOS_FUENTES_APP)) expect(L.PRECARGA_LECTOR).toContain(u)
   })
 
   it('todo lo de la lista es «app» para el service worker (se sirve de su caché sin red)', () => {
-    for (const u of L.PRECARGA_LECTOR)
+    for (const u of [...L.PRECARGA_LECTOR, ...L.FUENTES_A_DEMANDA])
       expect(L.estrategia({ url: `https://casa.ejemplo:7050${u}`, origen: 'https://casa.ejemplo:7050' })).toBe('app')
   })
 })

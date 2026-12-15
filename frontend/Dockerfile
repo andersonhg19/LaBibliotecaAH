@@ -17,9 +17,10 @@ ENV EXPO_PUBLIC_API_URL=$EXPO_PUBLIC_API_URL \
 # public/ (foliate-js, fuentes del lector, demo, serve.json) termina dentro de dist/.
 RUN npx expo export --platform web \
  && test -f dist/foliate/view.js \
- && test -f dist/fuentes/Literata-Regular.ttf \
+ && test -f dist/fuentes/Literata-Regular.woff2 \
  && test -f dist/serve.json \
- && node scripts/csp.mjs dist/serve.json
+ && node scripts/csp.mjs dist/serve.json \
+ && node scripts/precarga.mjs dist
 
 FROM node:${NODE_VERSION} AS servidor
 ENV NODE_ENV=production TZ=America/Bogota

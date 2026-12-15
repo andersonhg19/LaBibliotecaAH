@@ -50,7 +50,7 @@ describe('F13 · Atkinson Hyperlegible y OpenDyslexic en el lector', () => {
   it('el CSS del libro declara cada letra con su formato (woff2 u otf/ttf)', () => {
     const css = cssDelLibro({ ...PREFERENCIAS_INICIALES, fuente: 'opendyslexic' })
     expect(css).toContain("url('/fuentes/OpenDyslexic-Regular.woff2') format('woff2')")
-    expect(css).toContain("url('/fuentes/AtkinsonHyperlegible-Regular.ttf') format('truetype')")
+    expect(css).toContain("url('/fuentes/AtkinsonHyperlegible-Regular.woff2') format('woff2')")
     expect(css).toContain("font-family:'OpenDyslexic', Verdana, sans-serif!important")
     expect(formatoFuente('x.woff2')).toBe('woff2')
   })
