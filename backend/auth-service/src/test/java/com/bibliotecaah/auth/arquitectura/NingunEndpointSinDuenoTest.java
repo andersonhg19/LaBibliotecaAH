@@ -76,6 +76,8 @@ class NingunEndpointSinDuenoTest {
                 "publica por definicion: crea una cuenta nueva, no toca ninguna existente", null));
         EXENTAS.put("/v1/auth/renovar", new Exencion(
                 "no recibe ningun identificador: renueva la sesion del propio token (userId del token)", null));
+        EXENTAS.put("/v1/auth/cerrar-sesion", new Exencion(
+                "no recibe ningun identificador: cierra la sesion (sid) del propio token", null));
         EXENTAS.put("/v1/auth/sesion", new Exencion(
                 "no recibe ningun identificador ni devuelve datos: solo confirma que el propio token vale", null));
     }

@@ -361,6 +361,12 @@ export const PAUSA_REPETIDA_MS = 2_000
 export const RUTA_TRAS_PAUSA_MS = 3_000
 /** 0.7.2: tras una interrupción del sistema (llamada, Siri) que acaba pronto, se reanuda sola; más tarde, no. */
 export const REANUDAR_TRAS_INTERRUPCION_MS = 2 * 60 * 1000
+/**
+ * Revisión 0.7.2: una pausa del sistema solo se toma como interrupción (y se reanuda al acabar) si la sesión de audio
+ * pasa a 'interrupted' casi a la vez. Una pausa de antes (audífonos fuera) que luego coincide con un aviso o Siri
+ * sigue siendo lo que era: reanudarla haría sonar la voz por el altavoz.
+ */
+export const INTERRUPCION_A_LA_VEZ_MS = 1_000
 /** 0.7.2: cuánto dura el aviso del porqué en la pantalla bloqueada. */
 const AVISO_PAUSA_BLOQUEO_MS = 2 * 60 * 1000
 /** Una pausa justo tras cambiar la fuente es del propio cambio (el navegador para al recargar), no del sistema. */
@@ -1828,7 +1834,8 @@ export class MotorAudio {
   private alCambiarSesionAudio(estado: string | null) {
     if (!this.estado.libro) return
     if (estado === 'interrupted') {
-      if (this.pausaSistema && this.motivoPausa !== 'interrupcion') this.explicarPausa('interrupcion')
+      const aLaVez = this.deps.ahora() - this.ultimaPausaSistemaEn <= INTERRUPCION_A_LA_VEZ_MS
+      if (this.pausaSistema && this.motivoPausa === 'sistema' && aLaVez) this.explicarPausa('interrupcion')
       return
     }
     if (estado !== 'active' && estado !== 'inactive') return

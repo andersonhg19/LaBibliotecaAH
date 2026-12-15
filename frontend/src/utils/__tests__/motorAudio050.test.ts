@@ -14,6 +14,7 @@ import { GUARDIA_MS, type GuardiaPausa } from '@utils/guardiaPausa'
 import {
   ATASCO_MS,
   DependenciasMotor,
+  INTERRUPCION_A_LA_VEZ_MS,
   LatidoVoz,
   MAX_RECUPERACIONES,
   MotorAudio,
@@ -1258,6 +1259,45 @@ describe('0.7.2 · las pausas «sin razón» del iPhone (diario del 12-14 y el 1
     m2.motor.pausar()
     ses2.cambiar('active')
     expect(m2.el.paused).toBe(true)
+  })
+
+  it('revisión: audífonos fuera y, al minuto, un aviso o Siri: sigue en pausa (no suena por el altavoz)', async () => {
+    const ms = conMediaSession()
+    try {
+      const ses = sesionDeMentira()
+      const m = montar(ses.deps)
+      await sonando(m, 30)
+      m.verse(false)
+      elSistemaPara(m)
+      m.avanzarReloj(500)
+      ms.acciones.pause?.() // ⏸ del sistema justo tras la pausa: audífonos desconectados
+      m.avanzarReloj(60_000)
+      ses.cambiar('interrupted')
+      m.avanzarReloj(5_000)
+      ses.cambiar('active')
+      await esperar()
+      expect(m.el.paused).toBe(true)
+      expect(m.diario.filter((x) => x.tipo === 'causa-pausa').map((x) => x.detalle)).toEqual([
+        expect.stringMatching(/^audífonos o Bluetooth desconectados/),
+      ])
+    } finally {
+      ms.restaurar()
+    }
+  })
+
+  it('revisión: una pausa del sistema de hace rato que coincide con una interrupción no se reanuda sola', async () => {
+    const ses = sesionDeMentira()
+    const m = montar(ses.deps)
+    await sonando(m, 30)
+    m.verse(false)
+    elSistemaPara(m)
+    m.avanzarReloj(INTERRUPCION_A_LA_VEZ_MS + 5_000)
+    ses.cambiar('interrupted')
+    m.avanzarReloj(10_000)
+    ses.cambiar('active')
+    await esperar()
+    expect(m.el.paused).toBe(true)
+    expect(m.tipos()).not.toContain('causa-pausa')
   })
 
   it('una sesión de audio que cambia sin pausa del sistema (o sin libro) no hace sonar nada', async () => {

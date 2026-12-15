@@ -21,6 +21,14 @@ describe('0.7.2 · fallos de la web al diario', () => {
     )
   })
 
+  it('revisión 0.7.2: un JWT suelto, sin «Bearer» delante, tampoco sale', () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjF9.c2lnbmF0dXJhX2RlX3BydWViYQ'
+    expect(limpiarTextoDeFallo(`no se pudo leer ${jwt} del almacén`)).toBe('no se pudo leer …jwt… del almacén')
+    expect(limpiarTextoDeFallo(`{"token":"${jwt}"}`)).toBe('{"token":"…jwt…"}')
+    // Lo que solo se parece (versiones, nombres de archivo) se queda.
+    expect(limpiarTextoDeFallo('chunk app.1a2b.js v1.2.3')).toBe('chunk app.1a2b.js v1.2.3')
+  })
+
   it('de la pila toma la primera línea con un sitio (no el mensaje)', () => {
     const pila = 'TypeError: x is null\n    at View.load (https://casa:7050/foliate/paginator.js:262:30)\n    at otra'
     expect(primeraLineaDePila(pila)).toBe('at View.load (/foliate/paginator.js:262:30)')

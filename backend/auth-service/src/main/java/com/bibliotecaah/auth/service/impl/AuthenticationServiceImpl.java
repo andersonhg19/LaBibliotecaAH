@@ -104,12 +104,12 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<AuthenticationResponse> renovar(Long userId) {
+    public Optional<AuthenticationResponse> renovar(Long userId, String sid) {
         return userRepository.findByIdWithRoles(userId)
                 .filter(u -> Boolean.TRUE.equals(u.getActive()))
                 .map(u -> {
                     List<String> roles = EmisorDeTokens.rolesActivos(u);
-                    return respuesta(u, roles, tokens.emitir(u, roles));
+                    return respuesta(u, roles, tokens.emitir(u, roles, sid));
                 });
     }
 

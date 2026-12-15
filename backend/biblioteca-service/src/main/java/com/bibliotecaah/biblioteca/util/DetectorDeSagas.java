@@ -21,13 +21,18 @@ import java.util.regex.Pattern;
  *
  * <ul>
  *   <li>«Título (Saga X, #3)», «Título [Saga X 3]» → ALTA.</li>
- *   <li>«Saga X 2 - Título», «Saga X, libro 2: Título» → ALTA con palabra clave (#, libro, tomo, vol.) o con un
- *       nombre de al menos dos palabras y numero hasta 30; si no, MEDIA (p. ej. «Dune 2 - El mesías»).</li>
+ *   <li>«Saga X, libro 2: Título», «Saga X #2 - Título» → ALTA (palabra clave: #, libro, tomo, vol.); «Saga X II -
+ *       Título» → ALTA con un nombre de dos palabras o mas; «Saga X 2 - Título» (arabigo sin palabra clave) → MEDIA, una
+ *       sugerencia: solo en grupo ({@link #agrupar}, dos o mas del mismo autor) pasa a ALTA.</li>
  *   <li>«Libro 2 de la saga X» → ALTA (con «saga», «serie», «trilogía»…); «Tomo 2 de X» → MEDIA.</li>
  *   <li>«Título 2», «Título II» solo cuentan en grupo ({@link #agrupar}): dos o mas libros del mismo autor con el
  *       mismo nombre y numeros distintos → ALTA. Varios libros del mismo autor con el mismo «Nombre: …» → MEDIA, sin
  *       numero.</li>
  * </ul>
+ *
+ * Revision 0.7.2 (ensayo en QA: «qa-datos-D01-…», «qa-datos-D02-…» salian como la saga «qa-datos-D»): sin autor no
+ * se deduce nada; el numero va separado del nombre (un codigo pegado como «D01» no es un tomo); y el nombre tiene que
+ * parecer un nombre (no un «slug» de archivo con guiones, ni palabras de relleno como «qa», «test», «documento»).
  *
  * Numeros de 1 a 99 (admite ,5 y romanos II–XCIX; «I» suelto solo con palabra clave o entre parentesis). Nunca
  * es saga lo que parece una edicion («Spanish Edition», «Edición especial»). Probado en {@code DetectorDeSagasTest}.
@@ -50,7 +55,7 @@ public final class DetectorDeSagas {
     private static final Pattern PARENTESIS = Pattern.compile("^(?<titulo>.+?)\\s*[(\\[]\\s*"
             + "(?<saga>[^()\\[\\]]*?\\p{L}[^()\\[\\]]*?)\\s*[,;:]?\\s*" + CLAVE + "?" + NUM + "\\s*[)\\]]\\s*$", FLAGS);
     /** «Saga X 2 - Título». */
-    private static final Pattern PREFIJO = Pattern.compile("^(?<saga>[^\\d()\\[\\]]*?\\p{L}[^\\d()\\[\\]]*?)\\s*[,;]?\\s*"
+    private static final Pattern PREFIJO = Pattern.compile("^(?<saga>[^\\d()\\[\\]]*?\\p{L}[^\\d()\\[\\]]*?)(?:\\s*[,;]\\s*|\\s+)"
             + CLAVE + "?" + NUM + "\\s*(?:[-–—:.]|\\s[-–—]\\s)\\s*(?<titulo>\\S.*)$", FLAGS);
     /** «Libro 2 de la saga X». */
     private static final Pattern LIBRO_DE = Pattern.compile("(?:^|[\\s,(])(?:libro|tomo|volumen|vol\\.)\\s+" + NUM
@@ -62,11 +67,16 @@ public final class DetectorDeSagas {
     private static final Set<String> NO_SON_SAGA = Set.of("edicion", "edition", "spanish edition", "edicion especial",
             "ed", "version", "version espanola", "spanish", "espanol", "ebook", "epub", "pdf", "parte", "libro", "tomo",
             "capitulo", "vol", "volumen", "book", "numero", "anotado", "ilustrado", "illustrated", "annotated", "completo", "complete");
+    /** Palabras que delatan un nombre de archivo de trabajo, no una saga (revision 0.7.2). */
+    private static final Set<String> RELLENO = Set.of("qa", "test", "tests", "prueba", "pruebas", "demo", "documento",
+            "document", "doc", "docx", "scan", "escaneo", "copia", "copy", "file", "archivo", "img", "imagen", "untitled",
+            "sin titulo", "nuevo", "new", "borrador", "draft", "datos");
 
     private DetectorDeSagas() { }
 
     /** Del titulo y, si no da nada, del nombre del archivo (sin extension). */
     public static Optional<Saga> detectar(String titulo, String nombreArchivo, List<String> autores) {
+        if (autorClave(autores) == null) return Optional.empty();
         Optional<Saga> s = deTexto(titulo, autores, "el título");
         if (s.isPresent() || nombreArchivo == null) return s;
         return deTexto(limpiarNombre(nombreArchivo), autores, "el nombre del archivo");
@@ -93,8 +103,7 @@ public final class DetectorDeSagas {
             BigDecimal n = numero(m.group("num"), clave);
             boolean dosPalabras = nombre != null && nombre.trim().split(" ").length >= 2;
             boolean arabigo = m.group("num").matches("\\d.*");
-            Confianza c = clave || (dosPalabras && arabigo && n != null && n.intValue() <= 30) ? Confianza.ALTA
-                    : Confianza.MEDIA;
+            Confianza c = clave || (dosPalabras && !arabigo && n != null) ? Confianza.ALTA : Confianza.MEDIA;
             Optional<Saga> r = saga(nombre, m.group("num"), clave, c, autores, deDonde);
             if (r.isPresent()) return r;
         }
@@ -116,6 +125,16 @@ public final class DetectorDeSagas {
             String autor = autorClave(l.autores());
             if (autor == null || l.titulo() == null) continue;
             String t = l.titulo().trim().replaceAll("\\s+", " ");
+            Matcher p = PREFIJO.matcher(t);
+            if (p.matches()) {
+                String nombre = sinAutor(p.group("saga"), l.autores());
+                BigDecimal n = numero(p.group("num"), p.group("kw") != null);
+                if (nombre != null && n != null && !noEsSaga(nombre)) {
+                    conNumero.computeIfAbsent(autor + "|" + CoincidenciaDeLibro.normalizar(nombre),
+                            k -> new ArrayList<>()).add(new Miembro(l.id(), nombre.trim(), n));
+                    continue;
+                }
+            }
             Matcher m = SUFIJO.matcher(t);
             if (m.matches()) {
                 BigDecimal n = numero(m.group("num"), m.group("kw") != null);
@@ -186,7 +205,16 @@ public final class DetectorDeSagas {
 
     private static boolean noEsSaga(String nombre) {
         String n = CoincidenciaDeLibro.normalizar(nombre);
-        return n.length() < 3 || NO_SON_SAGA.contains(n) || n.matches("\\d+");
+        if (n.length() < 3 || NO_SON_SAGA.contains(n) || n.matches("\\d+")) return true;
+        /* Revision 0.7.2: un «slug» de archivo (palabras unidas por guiones, sin espacios) no es un nombre. */
+        if (!nombre.trim().contains(" ") && nombre.matches(".*[\\p{L}\\d][-_][\\p{L}\\d].*")) return true;
+        String[] palabras = n.split(" ");
+        /* Termina en una letra suelta («Serie D»): un codigo de lote, no una saga. */
+        if (palabras.length > 1 && palabras[palabras.length - 1].length() == 1) return true;
+        for (String w : palabras) {
+            if (RELLENO.contains(w)) return true;
+        }
+        return RELLENO.contains(n) || java.util.Arrays.stream(palabras).noneMatch(w -> w.length() >= 3);
     }
 
     /** 1 a 99 (y ,5); romanos II-XCIX, y «I» solo con palabra clave. null si no vale. */

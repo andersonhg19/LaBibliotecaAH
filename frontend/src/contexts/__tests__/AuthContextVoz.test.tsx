@@ -27,11 +27,14 @@ jest.mock('@contextos/VozContext', () => ({
 }))
 
 let mockAlCaducar: (() => void) | null = null
+let mockAlRenovar: ((nuevo: string, usado: string | null) => boolean | void) | null = null
 jest.mock('@servicios/api', () => ({
   TOKEN_KEY: '@token',
   fijarTokenEnMemoria: jest.fn(),
   olvidarColaSinRed: jest.fn(),
-  registrarTokenRenovado: jest.fn(),
+  registrarTokenRenovado: (fn: typeof mockAlRenovar) => {
+    mockAlRenovar = fn
+  },
   registrarCierreDeSesion: (fn: (() => void) | null) => {
     mockAlCaducar = fn
   },
@@ -51,6 +54,7 @@ jest.mock('@servicios/authService', () => ({
     register: jest.fn(),
     getUser: jest.fn(),
     renovar: jest.fn(async () => ({ correct: false, message: 'no', errorCode: 0, object: null })),
+    cerrarSesion: jest.fn(async () => ({ correct: true, object: true })),
   },
 }))
 
@@ -91,6 +95,45 @@ describe('La voz se va con la sesión (QA LV-03)', () => {
     await act(() => auth.login('anderson', 'x'))
     await act(() => auth.logout())
     expect(mockDetener).toHaveBeenCalledWith()
+  })
+
+  it('revisión 0.7.2: al cerrar sesión se anula en el servidor el token de este dispositivo', async () => {
+    await montar()
+    await act(() => auth.login('anderson', 'x'))
+    ;(authService.cerrarSesion as jest.Mock).mockClear()
+    await act(() => auth.logout())
+    expect(authService.cerrarSesion).toHaveBeenCalledTimes(1)
+    expect(auth.token).toBeNull()
+  })
+
+  it('revisión 0.7.2: sin red para avisar al servidor, el logout local sigue igual', async () => {
+    await montar()
+    await act(() => auth.login('anderson', 'x'))
+    ;(authService.cerrarSesion as jest.Mock).mockRejectedValueOnce(new Error('Network Error'))
+    await act(() => auth.logout())
+    expect(auth.token).toBeNull()
+  })
+
+  it('revisión 0.7.2: un token renovado de una sesión que ya no está (logout u otra cuenta) no se aplica', async () => {
+    await montar()
+    await act(() => auth.login('anderson', 'x'))
+    let r: boolean | void = undefined
+    act(() => {
+      r = mockAlRenovar?.('token-nuevo', 'tok-otra-cuenta')
+    })
+    expect(r).toBe(false)
+    expect(auth.token).toBe('tok-anderson')
+    act(() => {
+      r = mockAlRenovar?.('token-nuevo', 'tok-anderson')
+    })
+    expect(r).toBe(true)
+    expect(auth.token).toBe('token-nuevo')
+    await act(() => auth.logout())
+    act(() => {
+      r = mockAlRenovar?.('otro', 'token-nuevo')
+    })
+    expect(r).toBe(false)
+    expect(auth.token).toBeNull()
   })
 
   it('si entra otra cuenta con algo sonando, la voz de la anterior se olvida', async () => {

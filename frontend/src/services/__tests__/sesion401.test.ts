@@ -123,7 +123,35 @@ describe('0.7.2 (QA W-03) · un token caducado se renueva antes de echar a nadie
     expect(llamadas).toEqual(['/libros/get/x', '/auth/sesion', '/auth/renovar', '/libros/get/x'])
     expect(cabeceras[3]).toBe('Bearer token-nuevo')
     expect(tokenActual()).toBe('token-nuevo')
-    expect(guardado).toHaveBeenCalledWith('token-nuevo')
+    expect(guardado).toHaveBeenCalledWith('token-nuevo', 'token-caducado')
+    expect(cierre).not.toHaveBeenCalled()
+  })
+
+  it('revisión 0.7.2: si al volver la renovación ya hay otro token (logout u otra cuenta), no se aplica ni se cierra', async () => {
+    const guardado = jest.fn(() => true)
+    registrarTokenRenovado(guardado)
+    fijarTokenEnMemoria('token-caducado')
+    const antes = api.defaults.adapter
+    api.defaults.adapter = (async (c: InternalAxiosRequestConfig) => {
+      if (String(c.url).endsWith('/auth/renovar')) fijarTokenEnMemoria('token-de-otra-cuenta')
+      return responder(c)
+    }) as never
+    guion = { '/libros/get/x': [401], '/auth/sesion': [401], '/auth/renovar': [200] }
+    await expect(pedir()).rejects.toMatchObject({ sesionSinConfirmar: true })
+    api.defaults.adapter = antes
+    expect(tokenActual()).toBe('token-de-otra-cuenta')
+    expect(guardado).not.toHaveBeenCalled()
+    expect(cierre).not.toHaveBeenCalled()
+  })
+
+  it('revisión 0.7.2: si AuthContext dice que ya no es su sesión, el token renovado no se aplica', async () => {
+    const guardado = jest.fn(() => false)
+    registrarTokenRenovado(guardado)
+    fijarTokenEnMemoria('token-caducado')
+    guion = { '/libros/get/x': [401], '/auth/sesion': [401], '/auth/renovar': [200] }
+    await expect(pedir()).rejects.toMatchObject({ sesionSinConfirmar: true })
+    expect(guardado).toHaveBeenCalledWith('token-nuevo', 'token-caducado')
+    expect(tokenActual()).toBe('token-caducado')
     expect(cierre).not.toHaveBeenCalled()
   })
 

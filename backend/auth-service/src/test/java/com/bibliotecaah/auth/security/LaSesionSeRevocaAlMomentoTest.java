@@ -223,4 +223,32 @@ class LaSesionSeRevocaAlMomentoTest {
             assertThat(cuerpo(r).get("errorCode").asInt()).isEqualTo(403);
         }
     }
+
+    @Nested
+    @DisplayName("revision 0.7.2: cerrar sesion cierra ESE dispositivo")
+    class CerrarSesion {
+
+        @Test
+        @DisplayName("el token de ese dispositivo deja de valer, otro dispositivo sigue y renovar conserva la sesion")
+        void porDispositivo() throws Exception {
+            String movil = entrar("ana");
+            String pc = entrar("ana");
+            String sidMovil = JWT.decode(movil).getClaim("sid").asString();
+            assertThat(sidMovil).isNotBlank().isNotEqualTo(JWT.decode(pc).getClaim("sid").asString());
+
+            JsonNode renovado = cuerpo(llamar("/v1/auth/renovar", movil, null));
+            String movil2 = renovado.get("object").get("token").asText();
+            assertThat(JWT.decode(movil2).getClaim("sid").asString()).isEqualTo(sidMovil);
+
+            JsonNode cerrado = cuerpo(llamar("/v1/auth/cerrar-sesion", movil2, null));
+            assertThat(cerrado.get("object").asBoolean()).isTrue();
+
+            for (String t : new String[]{movil, movil2}) {
+                MockHttpServletResponse r = llamar("/v1/auth/sesion", t, null);
+                assertThat(r.getStatus()).isEqualTo(401);
+                assertThat(cuerpo(r).get("message").asText()).isEqualTo("Cerraste esta sesión. Vuelve a iniciar sesión.");
+            }
+            sigueValiendo(pc);
+        }
+    }
 }

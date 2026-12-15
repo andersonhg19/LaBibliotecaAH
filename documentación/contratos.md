@@ -506,6 +506,11 @@ Todo es **aditivo**: una web o un taller de antes siguen funcionando (esperan al
   (30 por defecto; 0 = sin gracia), con firma buena, cuenta activa y la misma versión de sesión; ninguna otra ruta
   lo acepta. La web renueva al abrir, cada pocas horas, al volver la red, al volver a la app (cada 30 min como
   mucho) y, ante un 401 que `/auth/sesion` confirma, una vez antes de cerrar la sesión.
+  Revisión de la 0.7.2: la gracia exige `iat` y no pasa de `expired-time` + `RENOVAR_GRACIA_DIAS` desde él. Los
+  tokens llevan el claim `sid` (uno por login; `/renovar` conserva el del token). `POST /v1/auth/cerrar-sesion`
+  anula los tokens de ese `sid` (este dispositivo; los demás siguen dentro): después responden **HTTP 401**
+  «Cerraste esta sesión. Vuelve a iniciar sesión.», también en `/renovar`. `object: false` si el token no traía
+  `sid` (anterior a la revisión; caduca solo). La web lo llama al salir, sin esperar más de 4 s.
 - **auth** `POST /v1/users/save`: si cambia la propia clave, la respuesta trae `object.token` (el nuevo): la web
   debe reemplazar el suyo (el viejo ya no vale).
 - **auth** `POST /v1/auth/register`: cerrado por defecto (`REGISTRO_PUBLICO=false`) → `errorCode 403`

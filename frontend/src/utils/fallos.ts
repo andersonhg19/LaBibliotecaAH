@@ -42,13 +42,17 @@ export function olvidarFallosAnotados() {
 
 /** Quita lo que podría ser personal o secreto de un texto de error. */
 export function limpiarTextoDeFallo(texto: string): string {
-  return texto
-    .replace(/([?&](t|token)=)[^&\s)]+/gi, '$1…')
-    .replace(/Bearer\s+[\w.-]+/gi, 'Bearer …')
-    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '…@…')
-    .replace(/https?:\/\/[^/\s)]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return (
+    texto
+      .replace(/([?&](t|token)=)[^&\s)]+/gi, '$1…')
+      .replace(/Bearer\s+[\w.-]+/gi, 'Bearer …')
+      // Revisión 0.7.2: un JWT suelto (tres trozos base64url con puntos, sin «Bearer» delante) tampoco sale.
+      .replace(/\beyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]{4,}/g, '…jwt…')
+      .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '…@…')
+      .replace(/https?:\/\/[^/\s)]+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  )
 }
 
 /** La primera línea de la pila que no es del propio mensaje (dónde pasó), ya limpia. */

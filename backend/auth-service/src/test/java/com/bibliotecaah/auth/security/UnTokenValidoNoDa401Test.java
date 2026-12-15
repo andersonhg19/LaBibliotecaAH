@@ -51,7 +51,7 @@ class UnTokenValidoNoDa401Test {
         Mockito.when(params.getExpiredTime()).thenReturn(86_400_000L);
         usuarios = Mockito.mock(UserRepository.class);
         Mockito.when(usuarios.estadoDeSesion(5L)).thenReturn(Optional.of(new EstadoDeSesion(true, 2)));
-        filtro = new JWTAuthorizationFilter(params, usuarios);
+        filtro = new JWTAuthorizationFilter(params, usuarios, Mockito.mock(com.bibliotecaah.auth.repository.SesionCerradaRepository.class));
         registro = new ListAppender<>();
         registro.start();
         registradores = new Logger[]{(Logger) LoggerFactory.getLogger(JWTAuthorizationFilter.class),
