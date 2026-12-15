@@ -93,6 +93,8 @@ services:
       SECRET: ${SECRET:?Define SECRET en .env}
       # Vida del token en ms (24 h); la web lo renueva con /v1/auth/renovar (QA SE-02).
       EXP_TIME: ${EXP_TIME:-86400000}
+      # Dias tras caducar en que el token aun sirve para renovarlo (solo /v1/auth/renovar; 0 = sin gracia). 0.7.2, QA W-03.
+      RENOVAR_GRACIA_DIAS: ${RENOVAR_GRACIA_DIAS:-30}
       # Alta publica cerrada por defecto: las cuentas las crea un ADMIN (QA SE-03).
       REGISTRO_PUBLICO: ${REGISTRO_PUBLICO:-false}
       # Proxies de confianza delante de auth para saber el origen de un login (QA SE-08).

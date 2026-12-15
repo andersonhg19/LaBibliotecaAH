@@ -1,6 +1,15 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native'
 
-import { MENSAJE_ERROR_POR_DEFECTO, errorDeCarga, exigir, mensajeDeError, useCarga } from '@hooks/useCarga'
+import {
+  ESPERAS_REINTENTO_MS,
+  MENSAJE_ERROR_POR_DEFECTO,
+  MENSAJE_SIN_RED,
+  errorDeCarga,
+  esFalloDeRed,
+  exigir,
+  mensajeDeError,
+  useCarga,
+} from '@hooks/useCarga'
 
 describe('exigir', () => {
   it('devuelve el object cuando la respuesta es correcta', () => {
@@ -89,5 +98,106 @@ describe('useCarga', () => {
     expect(result.current.cargando).toBe(false)
     expect(result.current.refrescando).toBe(false)
     expect(tarea).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('0.7.2 · sin red no es «perder la sesión»: se dice y se reintenta solo', () => {
+  beforeEach(() => jest.useFakeTimers())
+  afterEach(() => jest.useRealTimers())
+
+  const sinRed = () => Object.assign(new Error('Network Error'), { isAxiosError: true, code: 'ERR_NETWORK' })
+
+  it('reconoce los fallos de red (sin respuesta, tiempo agotado, la pasarela sin el servicio) y nada más', () => {
+    expect(esFalloDeRed(sinRed())).toBe(true)
+    expect(esFalloDeRed({ isAxiosError: true, code: 'ECONNABORTED', message: 'timeout of 15000ms exceeded' })).toBe(
+      true,
+    )
+    expect(esFalloDeRed({ response: { status: 503 } })).toBe(true)
+    expect(esFalloDeRed({ response: { status: 500, data: {} } })).toBe(false)
+    expect(esFalloDeRed({ response: { status: 401 } })).toBe(false)
+    expect(esFalloDeRed(errorDeCarga('No existe'))).toBe(false)
+    expect(esFalloDeRed(null)).toBe(false)
+  })
+
+  it('un fallo de red pone «Sin conexión… Reintentando» y vuelve a probar solo, con espera creciente, hasta que va', async () => {
+    let fallos = 2
+    const tarea = jest.fn(async () => {
+      if (fallos-- > 0) throw sinRed()
+    })
+    const { result } = renderHook(() => useCarga(tarea))
+    await act(async () => {
+      await result.current.cargar()
+    })
+    expect(result.current.error).toBe(MENSAJE_SIN_RED)
+    expect(result.current.sinRed).toBe(true)
+    expect(tarea).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      jest.advanceTimersByTime(ESPERAS_REINTENTO_MS[0])
+    })
+    expect(tarea).toHaveBeenCalledTimes(2)
+    // El reintento solo no enseña el spinner de pantalla completa.
+    expect(result.current.cargando).toBe(false)
+    await act(async () => {
+      jest.advanceTimersByTime(ESPERAS_REINTENTO_MS[0])
+    })
+    expect(tarea).toHaveBeenCalledTimes(2) // la segunda espera es más larga
+    await act(async () => {
+      jest.advanceTimersByTime(ESPERAS_REINTENTO_MS[1])
+    })
+    expect(tarea).toHaveBeenCalledTimes(3)
+    expect(result.current.error).toBeNull()
+    expect(result.current.sinRed).toBe(false)
+  })
+
+  it('un error que no es de red no se reintenta solo', async () => {
+    const tarea = jest.fn(async () => {
+      throw errorDeCarga('Sin permiso')
+    })
+    const { result } = renderHook(() => useCarga(tarea))
+    await act(async () => {
+      await result.current.cargar()
+    })
+    await act(async () => {
+      jest.advanceTimersByTime(120_000)
+    })
+    expect(tarea).toHaveBeenCalledTimes(1)
+    expect(result.current.sinRed).toBe(false)
+  })
+
+  it('al volver la red se prueba ya, sin esperar el turno', async () => {
+    const w = window as unknown as Record<string, unknown>
+    const antes = { add: w.addEventListener, remove: w.removeEventListener }
+    const oyentes: Record<string, () => void> = {}
+    w.addEventListener = (t: string, f: () => void) => (oyentes[t] = f)
+    w.removeEventListener = () => {}
+    let hayRed = false
+    const tarea = jest.fn(async () => {
+      if (!hayRed) throw sinRed()
+    })
+    const { result } = renderHook(() => useCarga(tarea))
+    await act(async () => {
+      await result.current.cargar()
+    })
+    hayRed = true
+    await act(async () => {
+      oyentes.online?.()
+    })
+    expect(tarea).toHaveBeenCalledTimes(2)
+    expect(result.current.error).toBeNull()
+    w.addEventListener = antes.add
+    w.removeEventListener = antes.remove
+  })
+
+  it('al desmontar la pantalla deja de reintentar', async () => {
+    const tarea = jest.fn(async () => {
+      throw sinRed()
+    })
+    const { result, unmount } = renderHook(() => useCarga(tarea))
+    await act(async () => {
+      await result.current.cargar()
+    })
+    unmount()
+    jest.advanceTimersByTime(10 * 60_000)
+    expect(tarea).toHaveBeenCalledTimes(1)
   })
 })

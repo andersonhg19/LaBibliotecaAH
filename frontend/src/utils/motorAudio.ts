@@ -254,6 +254,30 @@ export interface DependenciasMotor {
   alTerminarLibro?: (ejemplarId: string) => void
   /** (0.5.2) El estado de la sesión de audio del navegador (Safari 16.4+: 'active' | 'inactive' | 'interrupted'). */
   estadoSesionAudio?: () => string | null
+  /**
+   * 0.7.2: avisa cuando cambia el estado de la sesión de audio (`navigator.audioSession` 'statechange', Safari 16.4+);
+   * devuelve cómo dejar de escuchar. Por defecto, el del navegador si existe.
+   */
+  alCambiarSesionAudio?: (fn: (estado: string | null) => void) => () => void
+}
+
+/** 0.7.2: por qué se paró sola la voz, si se sabe. */
+export type MotivoPausa = 'ruta' | 'interrupcion' | 'sistema'
+
+/** 0.7.2: el 'statechange' de `navigator.audioSession` (Safari 16.4+); fuera de él, nada. */
+function sesionAudioDelNavegador(fn: (estado: string | null) => void): () => void {
+  try {
+    const as =
+      typeof navigator !== 'undefined'
+        ? (navigator as Navigator & { audioSession?: EventTarget & { state?: string } }).audioSession
+        : undefined
+    if (!as || typeof as.addEventListener !== 'function') return () => {}
+    const alCambiar = () => fn(as.state ?? null)
+    as.addEventListener('statechange', alCambiar)
+    return () => as.removeEventListener('statechange', alCambiar)
+  } catch {
+    return () => {}
+  }
 }
 
 /** El capítulo siguiente pedido antes de que acabe el actual (para pasar a él sin esperar al servidor). */
@@ -297,6 +321,13 @@ export const TEXTOS_VOZ = {
     `Fin del capítulo. El temporizador apagó la voz; toca ▶ para seguir con «${titulo}».`,
   /** RP-02: al acabar el libro. */
   finLibro: 'Has terminado el libro.',
+  /** 0.7.2: por qué se paró sola la voz (se dice al volver a la app y en la pantalla bloqueada). */
+  pausaPorRuta: 'Se pausó porque se desconectaron los audífonos o el Bluetooth. Toca ▶ para seguir.',
+  pausaPorInterrupcion: 'Se pausó porque el iPhone la interrumpió (una llamada, Siri u otra app). Toca ▶ para seguir.',
+  pausaPorSistema: 'El teléfono pausó la voz. Toca ▶ para seguir donde iba.',
+  /** 0.7.2: el título corto de la pantalla bloqueada mientras dura el aviso. */
+  bloqueoPorRuta: '⏸ Audífonos desconectados',
+  bloqueoPorInterrupcion: '⏸ Interrumpida por el iPhone',
   /** RP-04: la cinta (escucha continua del iPhone) se apagó tras fallar varias veces. */
   cintaApagada:
     'La escucha continua se apagó por un fallo: con la pantalla bloqueada la voz puede pararse al cambiar de capítulo.',
@@ -317,6 +348,21 @@ export const ESPERA_LARGA_MS = 3_000
  * (p. ej. se quitaron los auriculares y el teléfono quedó en la mesa) no: sonaría por el altavoz sin esperarlo.
  */
 const REANUDAR_HASTA_MS = 15 * 60 * 1000
+/**
+ * 0.7.2: un ⏸ de la pantalla bloqueada que llega tan poco después de otra pausa es el MISMO toque repetido (iOS y
+ * los audífonos mandan a veces dos «pause» seguidos: el diario del 12-15 los muestra a la vez en el mismo segundo),
+ * no un ▶ de alguien que ve la guardia sonando: no reanuda.
+ */
+export const PAUSA_REPETIDA_MS = 2_000
+/**
+ * 0.7.2: un ⏸ del sistema que llega justo tras una pausa del sistema (el <audio> ya se paró solo) es la firma de un
+ * cambio de ruta: se desconectaron los audífonos o el Bluetooth del coche. Lo correcto es quedarse en pausa.
+ */
+export const RUTA_TRAS_PAUSA_MS = 3_000
+/** 0.7.2: tras una interrupción del sistema (llamada, Siri) que acaba pronto, se reanuda sola; más tarde, no. */
+export const REANUDAR_TRAS_INTERRUPCION_MS = 2 * 60 * 1000
+/** 0.7.2: cuánto dura el aviso del porqué en la pantalla bloqueada. */
+const AVISO_PAUSA_BLOQUEO_MS = 2 * 60 * 1000
 /** Una pausa justo tras cambiar la fuente es del propio cambio (el navegador para al recargar), no del sistema. */
 const PAUSA_DE_CAMBIO_MS = 1_500
 /**
@@ -565,6 +611,12 @@ export class MotorAudio {
   private interrupcionAnotada = false
   /** (0.5.2) Ya se anotó que el atasco espera a que se vea la página. */
   private atascoOcultoAnotado = false
+  /** 0.7.2: cuándo fue la última pausa del sistema (para reconocer el ⏸ de un cambio de ruta que la sigue). */
+  private ultimaPausaSistemaEn = 0
+  /** 0.7.2: por qué se paró sola, hasta que vuelva a sonar (se dice al volver a la app). */
+  private motivoPausa: MotivoPausa | null = null
+  /** 0.7.2: desde cuándo está oculta la página (0 = se ve). */
+  private ocultaDesde = 0
 
   constructor(private deps: DependenciasMotor) {
     deps.alVolverLaRed?.(() => {
@@ -578,6 +630,12 @@ export class MotorAudio {
       escuchar((visible) => this.alCambiarVisibilidad(visible))
     } catch {
       /* sin página: nada que vigilar */
+    }
+    try {
+      const sesionAudio = deps.alCambiarSesionAudio ?? sesionAudioDelNavegador
+      sesionAudio((estado) => this.alCambiarSesionAudio(estado))
+    } catch {
+      /* sin sesión de audio: nada que vigilar */
     }
   }
 
@@ -1636,6 +1694,7 @@ export class MotorAudio {
       this.anotar('reanuda', this.pausaSistema ? 'tras pausa del sistema' : null)
     this.quiereSonar = true
     this.pausaSistema = false
+    this.motivoPausa = null
     // La guardia nunca suena a la vez que la voz: se para ANTES del play() del libro.
     this.soltarGuardia('reanuda')
     this.asegurarVigia()
@@ -1714,6 +1773,7 @@ export class MotorAudio {
   pausar(o: { otraVoz?: boolean } = {}) {
     this.quiereSonar = false
     this.pausaSistema = false
+    this.motivoPausa = null
     this.atasco.intentos = 0
     this.el?.pause()
     if (o.otraVoz) return
@@ -1729,12 +1789,60 @@ export class MotorAudio {
    * toque es un ▶.
    */
   private pausaDeLaSesion() {
+    const ahora = this.deps.ahora()
     if (!this.quiereSonar && this.guardia?.activa) {
+      // 0.7.2: el mismo toque repetido (dos «pause» seguidos) no deshace la pausa que acaba de pedirse.
+      if (ahora - this.ultimaPausaUsuario < PAUSA_REPETIDA_MS) {
+        this.anotar('guardia', '⏸ repetido: se ignora')
+        return
+      }
       this.anotar('guardia', '⏸ con la guardia: se toma como ▶')
       this.reproducir()
       return
     }
+    // 0.7.2: el <audio> se paró solo y enseguida llega un ⏸ del sistema: se desconectaron los audífonos o el
+    // Bluetooth. Se queda en pausa (sonaría por el altavoz), pero se dice por qué.
+    const tras = this.pausaSistema && ahora - this.ultimaPausaSistemaEn < RUTA_TRAS_PAUSA_MS
     this.pausar()
+    if (tras) this.explicarPausa('ruta')
+  }
+
+  /** 0.7.2: anota por qué se paró sola y lo dice en la pantalla bloqueada (y al volver a la app). */
+  private explicarPausa(motivo: MotivoPausa, detalle: string | null = null) {
+    this.motivoPausa = motivo
+    const texto =
+      motivo === 'ruta'
+        ? 'audífonos o Bluetooth desconectados (⏸ del sistema justo tras la pausa)'
+        : motivo === 'interrupcion'
+          ? 'sesión de audio interrumpida (llamada, Siri u otra app)'
+          : 'el sistema paró el audio sin decir por qué'
+    this.anotar('causa-pausa', detalle ? `${texto} · ${detalle}` : texto)
+    if (motivo !== 'sistema')
+      this.avisoEnPantallaBloqueada(
+        motivo === 'ruta' ? TEXTOS_VOZ.bloqueoPorRuta : TEXTOS_VOZ.bloqueoPorInterrupcion,
+        AVISO_PAUSA_BLOQUEO_MS,
+      )
+  }
+
+  /** 0.7.2: la sesión de audio cambió: tras una interrupción breve (llamada, Siri), se sigue donde iba. */
+  private alCambiarSesionAudio(estado: string | null) {
+    if (!this.estado.libro) return
+    if (estado === 'interrupted') {
+      if (this.pausaSistema && this.motivoPausa !== 'interrupcion') this.explicarPausa('interrupcion')
+      return
+    }
+    if (estado !== 'active' && estado !== 'inactive') return
+    const reciente = this.deps.ahora() - this.ultimaPausaSistemaEn < REANUDAR_TRAS_INTERRUPCION_MS
+    if (
+      this.motivoPausa === 'interrupcion' &&
+      this.pausaSistema &&
+      this.quiereSonar &&
+      this.estado.fase === 'pausado' &&
+      reciente
+    ) {
+      this.anotar('causa-pausa', `acabó la interrupción (${estado}): se sigue`)
+      this.reproducir() // anota «reanuda · tras pausa del sistema»
+    }
   }
 
   // ------------------------------------------------------------ guardia de la pausa (iPhone, 0.5.2)
@@ -1782,16 +1890,7 @@ export class MotorAudio {
 
   /** La sesión de audio del navegador está interrumpida (llamada, otra app): la voz no avanza, pero no es atasco. */
   private sesionAudioInterrumpida(): boolean {
-    try {
-      const estado = this.deps.estadoSesionAudio
-        ? this.deps.estadoSesionAudio()
-        : ((typeof navigator !== 'undefined' &&
-            (navigator as Navigator & { audioSession?: { state?: string } }).audioSession?.state) ??
-          null)
-      return estado === 'interrupted'
-    } catch {
-      return false
-    }
+    return this.leerSesionAudio() === 'interrupted'
   }
 
   // ------------------------------------------------------------ blindaje (C13)
@@ -1974,6 +2073,8 @@ export class MotorAudio {
       this.anotar(visible ? 'visible' : 'oculta', `fase=${this.estado.fase} sonar=${this.quiereSonar}`)
     this.ultimaVisibilidadAnotada = visible
     this.visible = visible
+    if (!visible && !this.ocultaDesde) this.ocultaDesde = this.deps.ahora()
+    if (visible) this.ocultaDesde = 0
     if (!visible) {
       // (0.5.2) Pausó en la app hace nada y bloqueó el teléfono: la guardia, para que el ▶ de la pantalla de
       // bloqueo siga llegando aquí.
@@ -1994,6 +2095,9 @@ export class MotorAudio {
     const reciente = this.deps.ahora() - this.ultimaPausa < REANUDAR_HASTA_MS
     if (this.pausaSistema && this.quiereSonar && this.estado.fase === 'pausado' && reciente) {
       this.reproducir() // anota «reanuda · tras pausa del sistema»
+    } else if (this.motivoPausa && this.estado.fase === 'pausado') {
+      // 0.7.2: se paró sola con la pantalla bloqueada y se quedó así (audífonos fuera): al volver, se dice por qué.
+      this.poner({ mensaje: this.textoMotivo(this.motivoPausa) })
     } else if (this.quiereSonar && this.estado.fase === 'reproduciendo') {
       // Al volver se mira ya si la voz avanza (sin esperar a la siguiente vuelta del vigilante).
       this.vigilar()
@@ -2010,7 +2114,33 @@ export class MotorAudio {
     // El final del archivo también pausa (antes de 'ended'), y recargar la fuente también: no son del sistema.
     if (el.ended || this.deps.ahora() - this.cambioFuenteEn < PAUSA_DE_CAMBIO_MS) return
     this.pausaSistema = true
-    this.anotar('pausa-sistema', this.fotoAudio())
+    this.ultimaPausaSistemaEn = this.deps.ahora()
+    // 0.7.2: con qué estado de la sesión de audio y cuánto llevaba oculta: así el diario dice el porqué.
+    const sesionAudio = this.leerSesionAudio()
+    const oculta = this.ocultaDesde ? ` oculta=${Math.round((this.deps.ahora() - this.ocultaDesde) / 1000)}s` : ''
+    this.anotar('pausa-sistema', `${this.fotoAudio()} sesion=${sesionAudio ?? 'n/d'}${oculta}`)
+    if (sesionAudio === 'interrupted') this.explicarPausa('interrupcion')
+    else this.motivoPausa = 'sistema'
+  }
+
+  private textoMotivo(m: MotivoPausa): string {
+    if (m === 'ruta') return TEXTOS_VOZ.pausaPorRuta
+    if (m === 'interrupcion') return TEXTOS_VOZ.pausaPorInterrupcion
+    return TEXTOS_VOZ.pausaPorSistema
+  }
+
+  /** El estado de la sesión de audio del navegador, o null si no se sabe. */
+  private leerSesionAudio(): string | null {
+    try {
+      if (this.deps.estadoSesionAudio) return this.deps.estadoSesionAudio()
+      return (
+        (typeof navigator !== 'undefined' &&
+          (navigator as Navigator & { audioSession?: { state?: string } }).audioSession?.state) ||
+        null
+      )
+    } catch {
+      return null
+    }
   }
 
   alternar() {

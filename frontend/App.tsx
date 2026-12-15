@@ -24,6 +24,7 @@ import { ThemeProvider, useTheme } from '@contextos/ThemeContext'
 import { ToastProvider } from '@contextos/ToastContext'
 import AppNavigator from '@navegacion/AppNavigator'
 import { ponerEstilosGlobales } from '@tema/estilosGlobales'
+import { vigilarFallosGlobales } from '@utils/fallos'
 
 const Barra: React.FC = () => {
   const { isDark, colors } = useTheme()
@@ -32,6 +33,8 @@ const Barra: React.FC = () => {
 }
 
 export default function App() {
+  /* 0.7.2: los fallos que nadie atendió van al diario (antes solo a la consola del teléfono). */
+  useEffect(() => vigilarFallosGlobales(), [])
   /* Las fuentes de la casa. Si tardan, se espera un instante; si fallan, se
      sigue con las del sistema (mejor leer en Georgia que no leer). */
   const [cargadas, error] = useFonts({

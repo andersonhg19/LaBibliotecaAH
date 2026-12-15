@@ -464,6 +464,10 @@ Todo es **aditivo**: una web o un taller de antes siguen funcionando (esperan al
   `{"correct":false,"errorCode":401,"message":"Tu sesión ya no es válida…"}` (QA SE-02).
 - **auth** nuevos: `POST /v1/auth/renovar` (token nuevo, misma respuesta que `/login`; la web lo llama al abrir y
   cada pocas horas) y `POST /v1/auth/sesion` (`object: true` si el token sigue vigente; uso interno).
+  Desde 0.7.2 (QA W-03) `/renovar` acepta también un token **caducado** hace menos de `RENOVAR_GRACIA_DIAS`
+  (30 por defecto; 0 = sin gracia), con firma buena, cuenta activa y la misma versión de sesión; ninguna otra ruta
+  lo acepta. La web renueva al abrir, cada pocas horas, al volver la red, al volver a la app (cada 30 min como
+  mucho) y, ante un 401 que `/auth/sesion` confirma, una vez antes de cerrar la sesión.
 - **auth** `POST /v1/users/save`: si cambia la propia clave, la respuesta trae `object.token` (el nuevo): la web
   debe reemplazar el suyo (el viejo ya no vale).
 - **auth** `POST /v1/auth/register`: cerrado por defecto (`REGISTRO_PUBLICO=false`) → `errorCode 403`

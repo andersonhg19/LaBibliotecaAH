@@ -194,4 +194,82 @@ class JWTAuthorizationFilterTest {
             esperaRechazo("Tu sesión ya no es válida");
         }
     }
+
+    @Nested
+    @DisplayName("0.7.2 (QA W-03): renovar con gracia un token caducado")
+    class RenovarConGracia {
+
+        private static final long DIA = 24L * 60 * 60 * 1000;
+
+        private String caducadoHace(long ms, long userId, int version) {
+            return JWT.create().withSubject("ana@biblioteca.ah").withClaim("userId", userId).withClaim("ver", version)
+                    .withExpiresAt(new Date(System.currentTimeMillis() - ms)).sign(Algorithm.HMAC256(SECRETO));
+        }
+
+        private void pide(String metodo, String ruta) {
+            when(secParams.getRenovarGraciaDias()).thenReturn(30L);
+            when(request.getMethod()).thenReturn(metodo);
+            when(request.getRequestURI()).thenReturn(ruta);
+        }
+
+        @Test
+        @DisplayName("caducado hace 2 dias, en POST /v1/auth/renovar y con la sesion vigente: pasa")
+        void pasaEnRenovar() throws Exception {
+            pide("POST", "/v1/auth/renovar");
+            cuenta(3L, true, 2);
+            conToken(caducadoHace(2 * DIA, 3L, 2));
+
+            filter.doFilterInternal(request, response, filterChain);
+
+            verify(filterChain).doFilter(request, response);
+            assertThat(SecurityContextHolder.getContext().getAuthentication().getDetails()).isEqualTo(3L);
+        }
+
+        @Test
+        @DisplayName("el mismo token en cualquier otra ruta: 401")
+        void noEnOtraRuta() throws Exception {
+            pide("POST", "/v1/auth/sesion");
+            cuenta(3L, true, 2);
+            conToken(caducadoHace(2 * DIA, 3L, 2));
+            esperaRechazo("Sesión inválida o vencida");
+        }
+
+        @Test
+        @DisplayName("caducado hace mas que la gracia: 401")
+        void fueraDeLaGracia() throws Exception {
+            pide("POST", "/v1/auth/renovar");
+            cuenta(3L, true, 2);
+            conToken(caducadoHace(31 * DIA, 3L, 2));
+            esperaRechazo("Sesión inválida o vencida");
+        }
+
+        @Test
+        @DisplayName("con la clave cambiada (version de sesion nueva) la gracia no salva: 401")
+        void versionNueva() throws Exception {
+            pide("POST", "/v1/auth/renovar");
+            cuenta(3L, true, 3);
+            conToken(caducadoHace(2 * DIA, 3L, 2));
+            esperaRechazo("Tu sesión ya no es válida");
+        }
+
+        @Test
+        @DisplayName("con la gracia en 0 no hay gracia")
+        void sinGracia() throws Exception {
+            pide("POST", "/v1/auth/renovar");
+            when(secParams.getRenovarGraciaDias()).thenReturn(0L);
+            cuenta(3L, true, 2);
+            conToken(caducadoHace(1000, 3L, 2));
+            esperaRechazo("Sesión inválida o vencida");
+        }
+
+        @Test
+        @DisplayName("la firma sigue mandando: un token caducado con otra clave no pasa")
+        void otraFirma() throws Exception {
+            pide("POST", "/v1/auth/renovar");
+            cuenta(3L, true, 2);
+            conToken(JWT.create().withSubject("x").withClaim("userId", 3L).withClaim("ver", 2)
+                    .withExpiresAt(new Date(System.currentTimeMillis() - DIA)).sign(Algorithm.HMAC256("otra")));
+            esperaRechazo("Sesión inválida o vencida");
+        }
+    }
 }

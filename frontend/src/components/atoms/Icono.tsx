@@ -110,6 +110,8 @@ const DIBUJOS: Record<string, Dibujo> = {
   user: varios(circulo(12, 8, 4), P('M4 21c1-4 4-6 8-6s7 2 8 6')),
   users: varios(circulo(9, 8, 3.5), P('M2.5 20c.8-3.5 3.5-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8')),
   shield: P('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'),
+  /** 0.7.2: sin conexión con la biblioteca (una nube tachada): no es un fallo de seguridad ni de la sesión. */
+  sinRed: P('M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 9.1 4.5 4.5 0 0 0 7 18zM4 4l16 16'),
   /** F12: estadísticas (tres barras). */
   barras: P('M5 20v-8M12 20V5M19 20v-5M3 20h18'),
   history: varios(P('M3 12a9 9 0 1 0 3-6.7L3 8'), P('M3 3v5h5M12 7v5l3 2')),

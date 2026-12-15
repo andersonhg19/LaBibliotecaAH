@@ -7,3 +7,4 @@ Parches propios (marcados «BAH» en el código):
 - paginator.js (0.5.6): con texto elegido, el dedo no arrastra la página ni la reencaja (#hasSelection en touchmove/touchend).
 - paginator.js (0.6.1): View.render no pinta si el documento aún no tiene body (render del ResizeObserver o de un cambio de atributo durante la carga de otra sección: «Cannot destructure property 'style' of 'el'»).
 - paginator.js (0.6.1): #afterScroll tampoco anuncia «relocate» sin body (misma carrera: «createTreeWalker … not of type 'Node'»).
+- paginator.js (0.7.2): View.load espera al 'load' que trae body (el about:blank inicial o una navegación cortada ya no llegan a getComputedStyle(null)), y View.destroy no hace unobserve(null) ni deja pintar a una vista destruida a mitad de carga.

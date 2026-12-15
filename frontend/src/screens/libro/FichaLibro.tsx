@@ -91,6 +91,20 @@ type Pestana = 'capitulos' | 'notas' | 'diario' | 'datos'
 export const ANCHO_BARRA_ACCIONES = 720
 /** Por debajo de este alto (teléfono en horizontal) también va la barra fija. */
 export const ALTO_MINIMO_SIN_BARRA = 500
+/**
+ * 0.7.2 (QA W-02): en el guardado optimista, un `null` de una lista («vaciar», contrato v1.2: guardar «Datos» de un
+ * libro sin géneros o etiquetas lo manda así) se pinta como lista vacía. Antes entraba tal cual en el libro y la
+ * ficha reventaba en `libro.generos.length` («null is not an object»).
+ */
+export function conListas<T extends { generos?: unknown; etiquetas?: unknown; autores?: unknown }>(l: T): T {
+  return {
+    ...l,
+    generos: Array.isArray(l.generos) ? l.generos : [],
+    etiquetas: Array.isArray(l.etiquetas) ? l.etiquetas : [],
+    autores: Array.isArray(l.autores) ? l.autores : [],
+  }
+}
+
 /** Alto de esa barra (sin la zona segura). */
 const ALTO_BARRA_ACCIONES = 76
 /** Ancho desde el que los cinco estados caben en una sola fila. */
@@ -204,11 +218,11 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
     enCurso.current = true
     setGuardando(true)
     const antes = libro
-    setLibro({ ...libro, ...cambio } as EjemplarDetalleDTO)
+    setLibro(conListas({ ...libro, ...cambio } as EjemplarDetalleDTO))
     try {
       const r = await librosService.guardar({ id: libro.id, ...cambio })
       if (!r.correct) throw Object.assign(new Error(r.message), { codigo: r.errorCode })
-      setLibro((l) => (l ? { ...l, ...r.object } : l))
+      setLibro((l) => (l ? conListas({ ...l, ...r.object }) : l))
       if (!seAplico(cambio, r.object)) showToast('warning', MENSAJES.noSeAplico)
       else if (cambio.estado === 'LEIDO' && antes.estado !== 'LEIDO') terminado(antes)
       else if (aviso) showToast('success', aviso)

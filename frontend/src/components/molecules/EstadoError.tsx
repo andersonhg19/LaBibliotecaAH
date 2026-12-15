@@ -6,6 +6,7 @@ import Button from '@componentes/atoms/Button'
 import Icono from '@componentes/atoms/Icono'
 import AppText from '@componentes/atoms/Text'
 import { useTheme } from '@contextos/ThemeContext'
+import { MENSAJE_SIN_RED } from '@hooks/useCarga'
 import { spacing } from '@tema'
 
 interface EstadoErrorProps {
@@ -20,16 +21,24 @@ interface EstadoErrorProps {
  */
 const EstadoError: React.FC<EstadoErrorProps> = ({ mensaje, onReintentar, titulo = 'No se pudo cargar' }) => {
   const { colors } = useTheme()
+  /* 0.7.2: sin red no es un fallo de la cuenta ni de seguridad (el escudo rojo lo parecía): una nube tachada, el
+     aviso en tono tranquilo y que se reintenta solo (useCarga); el botón queda para no esperar. */
+  const sinRed = mensaje === MENSAJE_SIN_RED
   return (
-    <View style={styles.container} testID="estado-error" accessibilityRole="alert">
-      <Icono nombre="shield" color={colors.danger} tamano={48} />
+    <View style={styles.container} testID={sinRed ? 'estado-sin-red' : 'estado-error'} accessibilityRole="alert">
+      <Icono nombre={sinRed ? 'sinRed' : 'shield'} color={sinRed ? colors.textSecondary : colors.danger} tamano={48} />
       <AppText variant="subtitle" align="center" style={styles.titulo}>
-        {titulo}
+        {sinRed ? 'Sin conexión' : titulo}
       </AppText>
-      <AppText variant="body" color={colors.danger} align="center" style={styles.mensaje}>
+      <AppText
+        variant="body"
+        color={sinRed ? colors.textSecondary : colors.danger}
+        align="center"
+        style={styles.mensaje}
+      >
         {mensaje}
       </AppText>
-      <Button title="Reintentar" onPress={onReintentar} variant="outline" />
+      <Button title={sinRed ? 'Reintentar ahora' : 'Reintentar'} onPress={onReintentar} variant="outline" />
     </View>
   )
 }

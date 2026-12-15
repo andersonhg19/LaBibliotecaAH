@@ -5,7 +5,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { motor } from '@contextos/VozContext'
 import { olvidarSincronizacionDeSesion } from '@logica/leyendo'
 import { PREFIJO_CITA_DEL_DIA } from '@logica/notas'
-import { TOKEN_KEY, fijarTokenEnMemoria, olvidarColaSinRed, registrarCierreDeSesion } from '@servicios/api'
+import {
+  TOKEN_KEY,
+  fijarTokenEnMemoria,
+  olvidarColaSinRed,
+  registrarCierreDeSesion,
+  registrarTokenRenovado,
+} from '@servicios/api'
 import { authService } from '@servicios/authService'
 import { olvidarTerminadosDeLaCuenta } from '@utils/terminarLibro'
 
@@ -43,6 +49,8 @@ interface AuthContextType {
 
 /** Cada cuánto se renueva el token de 24 h. */
 export const RENOVAR_CADA_MS = 4 * 60 * 60 * 1000
+/** 0.7.2: al volver a la app se renueva si la última vez fue hace más de esto. */
+export const RENOVAR_AL_VOLVER_MS = 30 * 60 * 1000
 
 export const AVISO_SESION_EXPIRADA = 'Tu sesión expiró. Vuelve a entrar para seguir leyendo.'
 
@@ -95,8 +103,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } catch (e) {
         /* Un 401 aquí es que el token ya no vale: se dice, no se sigue con todo vacío. Salvo que auth-service
            acabe de confirmar que la sesión sigue viva (V-NUEVO-2): entonces fue un tropiezo, se sigue. */
-        const err = e as { response?: { status?: number }; sesionVigente?: boolean } | null
-        if (err?.response?.status === 401 && !err.sesionVigente && tokenRef.current === guardado) {
+        const err = e as {
+          response?: { status?: number }
+          sesionVigente?: boolean
+          sesionSinConfirmar?: boolean
+        } | null
+        if (
+          err?.response?.status === 401 &&
+          !err.sesionVigente &&
+          !err.sesionSinConfirmar &&
+          tokenRef.current === guardado
+        ) {
           await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(USER_KEY)])
           setAvisoDeSesion(AVISO_SESION_EXPIRADA)
           fijarToken(null)
@@ -134,7 +151,16 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       fijarToken(null)
       setUser(null)
     })
-    return () => registrarCierreDeSesion(null)
+    /* 0.7.2 (QA W-03): el token que api.ts renovó al salvar un 401 se guarda como cualquier otro. */
+    registrarTokenRenovado((nuevo) => {
+      if (!tokenRef.current) return
+      AsyncStorage.setItem(TOKEN_KEY, nuevo).catch(() => {})
+      fijarToken(nuevo)
+    })
+    return () => {
+      registrarCierreDeSesion(null)
+      registrarTokenRenovado(null)
+    }
   }, [fijarToken])
 
   const limpiarAvisoDeSesion = useCallback(() => setAvisoDeSesion(null), [])
@@ -215,10 +241,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     // C12: tras un rato sin red (modo avión), al volver se renueva ya: el token pudo quedarse viejo mientras tanto.
     const w = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null
     w?.addEventListener('online', renovar)
+    /* 0.7.2 (QA W-03): en el iPhone los temporizadores se congelan con la app en segundo plano: al volver a ella
+       se renueva también (como mucho cada RENOVAR_AL_VOLVER_MS), antes de que el token de 24 h se quede viejo. */
+    let ultima = Date.now()
+    const alVolver = () => {
+      if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
+      if (Date.now() - ultima < RENOVAR_AL_VOLVER_MS) return
+      ultima = Date.now()
+      renovar()
+    }
+    const d = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null
+    d?.addEventListener('visibilitychange', alVolver)
     return () => {
       vivo = false
       clearInterval(t)
       w?.removeEventListener('online', renovar)
+      d?.removeEventListener('visibilitychange', alVolver)
     }
   }, [conSesion, loading, fijarToken])
 

@@ -837,7 +837,12 @@ const LectorFoliate = forwardRef<ControlLector, PropsLector>((props, ref) => {
             if (ini.fraccion != null) await v.init({ lastLocation: { fraction: ini.fraccion } })
             else await v.init({ showTextStart: true })
           }
-        } else if (ini?.fraccion != null && !ini.fraseId) await v.init({ lastLocation: { fraction: ini.fraccion } })
+        } else if (ini?.fraseId) {
+          /* 0.7.2: abrir en una frase («Ir al lugar», la cita del día) va DIRECTO a su capítulo: antes se abría el
+             principio del libro y enseguida se saltaba al capítulo, y esas dos cargas seguidas del iframe eran la
+             carrera de foliate («getComputedStyle … body null»). Luego irAFrase solo desplaza dentro de él. */
+          await v.init({ lastLocation: seccionDeCapitulo(Math.max(0, capituloDeFrase(ini.fraseId))) })
+        } else if (ini?.fraccion != null) await v.init({ lastLocation: { fraction: ini.fraccion } })
         else await v.init({ showTextStart: true })
         if (ini?.fraseId && !ini.cfi) await irAFrase(ini.fraseId)
         ignorarHasta.current = Date.now() + 800

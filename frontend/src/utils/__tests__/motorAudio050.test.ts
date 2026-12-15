@@ -11,7 +11,16 @@
 import type { CapituloResumen, EstadoAudioDTO, ResultDTO, TiemposCapitulo } from '@tipos'
 import type { DatosDiario } from '@utils/diario'
 import { GUARDIA_MS, type GuardiaPausa } from '@utils/guardiaPausa'
-import { ATASCO_MS, DependenciasMotor, LatidoVoz, MAX_RECUPERACIONES, MotorAudio, TEXTOS_VOZ } from '@utils/motorAudio'
+import {
+  ATASCO_MS,
+  DependenciasMotor,
+  LatidoVoz,
+  MAX_RECUPERACIONES,
+  MotorAudio,
+  PAUSA_REPETIDA_MS,
+  REANUDAR_TRAS_INTERRUPCION_MS,
+  TEXTOS_VOZ,
+} from '@utils/motorAudio'
 
 class AudioFalso {
   src = ''
@@ -1112,5 +1121,154 @@ describe('0.7.1 · «siguiente» de los audífonos puede guardar la frase', () =
     } finally {
       ms.restaurar()
     }
+  })
+})
+
+describe('0.7.2 · las pausas «sin razón» del iPhone (diario del 12-14 y el 12-15)', () => {
+  /** Una sesión de audio de mentira (navigator.audioSession): su estado y su 'statechange'. */
+  const sesionDeMentira = () => {
+    const s = { estado: 'active' as string | null, oyente: null as ((e: string | null) => void) | null }
+    return {
+      s,
+      deps: {
+        estadoSesionAudio: () => s.estado,
+        alCambiarSesionAudio: (fn: (e: string | null) => void) => {
+          s.oyente = fn
+          return () => {}
+        },
+      },
+      cambiar: (e: string) => {
+        s.estado = e
+        s.oyente?.(e)
+      },
+    }
+  }
+  /** El sistema para el <audio> sin que nadie lo pida (lo que el diario anota como «pausa-sistema»). */
+  const elSistemaPara = (m: ReturnType<typeof montar>) => m.el.pause()
+
+  it('dos ⏸ seguidos (el mismo toque repetido) dejan el libro en pausa: el segundo no se toma como ▶', async () => {
+    const ms = conMediaSession()
+    try {
+      const g = guardiaFalsa()
+      const m = montar(conGuardia(g))
+      await sonando(m, 30)
+      m.verse(false)
+      ms.acciones.pause?.()
+      m.avanzarReloj(300)
+      ms.acciones.pause?.() // el diario: «arma», «pausa-usuario» y «⏸ con la guardia: se toma como ▶» en el mismo segundo
+      expect(m.motor.obtener().fase).toBe('pausado')
+      expect(m.el.paused).toBe(true)
+      expect(g.activa).toBe(true)
+      expect(m.diario.filter((x) => x.tipo === 'guardia').map((x) => x.detalle)).toEqual([
+        'arma (pausa con la página oculta)',
+        '⏸ repetido: se ignora',
+      ])
+      // Pasado el margen, el ⏸ con la guardia sonando sí es un ▶ (0.5.3).
+      m.avanzarReloj(PAUSA_REPETIDA_MS)
+      ms.acciones.pause?.()
+      expect(m.motor.obtener().fase).toBe('reproduciendo')
+    } finally {
+      ms.restaurar()
+    }
+  })
+
+  it('el <audio> se para solo y enseguida llega un ⏸ del sistema: audífonos desconectados, se queda en pausa y lo dice', async () => {
+    const ms = conMediaSession()
+    try {
+      const m = montar()
+      await sonando(m, 30)
+      m.verse(false)
+      m.avanzarReloj(60_000)
+      elSistemaPara(m)
+      m.avanzarReloj(800)
+      ms.acciones.pause?.()
+      expect(m.motor.obtener().fase).toBe('pausado')
+      expect(m.diario.find((x) => x.tipo === 'pausa-sistema')?.detalle).toMatch(/sesion=n\/d oculta=60s$/)
+      expect(m.diario.find((x) => x.tipo === 'causa-pausa')?.detalle).toMatch(/^audífonos o Bluetooth desconectados/)
+      // En la pantalla bloqueada, el porqué en el título.
+      expect(ms.metadatos[ms.metadatos.length - 1].title).toBe(TEXTOS_VOZ.bloqueoPorRuta)
+      // Al volver a la app NO suena sola (sonaría por el altavoz) y se dice por qué.
+      m.avanzarReloj(5 * 60_000)
+      m.verse(true)
+      expect(m.el.paused).toBe(true)
+      expect(m.motor.obtener().mensaje).toBe(TEXTOS_VOZ.pausaPorRuta)
+      // ▶ lo quita.
+      m.motor.reproducir()
+      await esperar()
+      expect(m.motor.obtener().mensaje).toBeNull()
+    } finally {
+      ms.restaurar()
+    }
+  })
+
+  it('una pausa del usuario normal (sin pausa del sistema antes) no se explica como desconexión', async () => {
+    const ms = conMediaSession()
+    try {
+      const m = montar()
+      await sonando(m, 30)
+      m.verse(false)
+      ms.acciones.pause?.()
+      m.verse(true)
+      expect(m.tipos()).not.toContain('causa-pausa')
+      expect(m.motor.obtener().mensaje).toBeNull()
+    } finally {
+      ms.restaurar()
+    }
+  })
+
+  it('una interrupción breve (llamada, Siri) se sigue sola al acabar, aunque la pantalla siga bloqueada', async () => {
+    const ms = conMediaSession()
+    try {
+      const ses = sesionDeMentira()
+      const m = montar(ses.deps)
+      await sonando(m, 30)
+      m.verse(false)
+      ses.cambiar('interrupted')
+      elSistemaPara(m)
+      expect(m.diario.find((x) => x.tipo === 'pausa-sistema')?.detalle).toMatch(/sesion=interrupted/)
+      expect(m.diario.find((x) => x.tipo === 'causa-pausa')?.detalle).toMatch(/^sesión de audio interrumpida/)
+      m.avanzarReloj(40_000)
+      ses.cambiar('active')
+      await esperar()
+      expect(m.el.paused).toBe(false)
+      expect(m.motor.obtener().fase).toBe('reproduciendo')
+      expect(m.diario.find((x) => x.tipo === 'reanuda')?.detalle).toBe('tras pausa del sistema')
+    } finally {
+      ms.restaurar()
+    }
+  })
+
+  it('si la interrupción dura mucho, o el usuario pausó entre tanto, NO se reanuda sola', async () => {
+    const ses = sesionDeMentira()
+    const m = montar(ses.deps)
+    await sonando(m, 30)
+    m.verse(false)
+    ses.cambiar('interrupted')
+    elSistemaPara(m)
+    m.avanzarReloj(REANUDAR_TRAS_INTERRUPCION_MS + 1)
+    ses.cambiar('active')
+    expect(m.el.paused).toBe(true)
+
+    const ses2 = sesionDeMentira()
+    const m2 = montar(ses2.deps)
+    await sonando(m2, 30)
+    m2.verse(false)
+    ses2.cambiar('interrupted')
+    elSistemaPara(m2)
+    m2.motor.pausar()
+    ses2.cambiar('active')
+    expect(m2.el.paused).toBe(true)
+  })
+
+  it('una sesión de audio que cambia sin pausa del sistema (o sin libro) no hace sonar nada', async () => {
+    const ses = sesionDeMentira()
+    const m = montar(ses.deps)
+    ses.cambiar('active') // sin libro: nada
+    await sonando(m, 30)
+    m.motor.pausar()
+    ses.cambiar('interrupted')
+    ses.cambiar('active')
+    expect(m.el.paused).toBe(true)
+    expect(m.tipos()).not.toContain('causa-pausa')
   })
 })

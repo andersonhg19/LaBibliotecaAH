@@ -5,6 +5,7 @@ import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTDecodeException;
 import com.auth0.jwt.exceptions.JWTVerificationException;
+import com.auth0.jwt.exceptions.TokenExpiredException;
 import com.auth0.jwt.interfaces.DecodedJWT;
 import com.bibliotecaah.auth.repository.UserRepository;
 import jakarta.servlet.FilterChain;
@@ -32,6 +33,7 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
     private static final String AUTHORIZATION = "Authorization";
     private static final String CLAIM_USER_ID = "userId";
     private static final String CLAIM_ROLES = "roles";
+    static final String RUTA_RENOVAR = "/v1/auth/renovar";
 
     static final String TOKEN_INVALIDO =
             "{\"correct\":false,\"message\":\"Sesión inválida o vencida. Vuelve a iniciar sesión.\",\"errorCode\":401}";
@@ -58,8 +60,8 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
         }
 
         DecodedJWT decodedJWT;
+        String token = authHeader.substring(BEARER.length());
         try {
-            String token = authHeader.substring(BEARER.length());
             /* exp y userId obligatorios (QA SE-18): un token sin caducidad o sin
                dueno no lo emite nunca este servicio. */
             /* iat no se exige "en el pasado" (validacion web 0.4.0, V-NUEVO-2): con un reloj que se
@@ -71,6 +73,15 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
                     .ignoreIssuedAt()
                     .build();
             decodedJWT = verifier.verify(token);
+        } catch (TokenExpiredException e) {
+            decodedJWT = renovacionConGracia(request, token);
+            if (decodedJWT == null) {
+                log.warn("Token rechazado en {} {}: {}", request.getMethod(), request.getRequestURI(), motivo(e));
+                rechazar(response, TOKEN_INVALIDO);
+                return;
+            }
+            log.info("Renovacion con gracia: token caducado el {} (usuario {})",
+                    decodedJWT.getExpiresAt(), decodedJWT.getClaim(CLAIM_USER_ID).asLong());
         } catch (JWTVerificationException e) {
             log.warn("Token rechazado en {} {}: {}", request.getMethod(), request.getRequestURI(), motivo(e));
             rechazar(response, TOKEN_INVALIDO);
@@ -111,6 +122,35 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * 0.7.2 (QA W-03): RENOVAR CON GRACIA. El token dura 24 h y /renovar exigia uno vigente, asi que quien no abria
+     * la app en un dia tenia que volver a escribir la clave. Solo para {@code POST /v1/auth/renovar}, un token con
+     * firma buena que caduco hace menos de {@code renovar-gracia-dias} se acepta; la version de sesion y la cuenta
+     * activa se comprueban despues igual que siempre (cambiar la clave o desactivar la cuenta lo sigue matando).
+     * Ninguna otra ruta lo acepta: con el token caducado solo se puede pedir uno nuevo.
+     *
+     * @return el token decodificado, o null si no cabe la gracia
+     */
+    DecodedJWT renovacionConGracia(HttpServletRequest request, String token) {
+        Long dias = secParams.getRenovarGraciaDias();
+        String uri = request.getRequestURI();
+        if (dias == null || dias <= 0 || !"POST".equalsIgnoreCase(request.getMethod())
+                || uri == null || !uri.endsWith(RUTA_RENOVAR)) {
+            return null;
+        }
+        try {
+            return JWT.require(Algorithm.HMAC256(secParams.getSecret()))
+                    .withClaimPresence("exp")
+                    .withClaimPresence(CLAIM_USER_ID)
+                    .ignoreIssuedAt()
+                    .acceptExpiresAt(dias * 24 * 60 * 60)
+                    .build()
+                    .verify(token);
+        } catch (JWTVerificationException e) {
+            return null;
+        }
     }
 
     /**
