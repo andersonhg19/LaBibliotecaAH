@@ -32,6 +32,10 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
+import com.bibliotecaah.biblioteca.dto.input.AjusteDatosDTO;
+import com.bibliotecaah.biblioteca.dto.output.SugerenciaDatosDTO;
+import com.bibliotecaah.biblioteca.repository.DatosAutomaticosRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.UUID;
 
@@ -61,6 +65,15 @@ public class DatosLibroServiceImpl implements DatosLibroService {
     private final TransactionTemplate tx;
     private final LimitadorPorUsuario freno;
     private final long plazoNanos;
+    private DatosAutomaticosRepository automaticos;
+    private ObjectMapper json;
+
+    /** (0.7.2) Sugerencias y ajuste del completado automatico. */
+    @Autowired
+    void setAutomaticos(DatosAutomaticosRepository automaticos, ObjectMapper json) {
+        this.automaticos = automaticos;
+        this.json = json;
+    }
 
     @Autowired
     public DatosLibroServiceImpl(OpenLibraryClient openLibrary, EjemplarRepository ejemplares, ObraRepository obras,
@@ -162,6 +175,7 @@ public class DatosLibroServiceImpl implements DatosLibroService {
         try {
             Ejemplar e = guardar(yo, ejemplarId, dto, jpeg != null);
             if (preparada != null) colocar(preparada, obraId);
+            if (automaticos != null) automaticos.borrarSugerencia(ejemplarId, yo);
             log.info("Usuario {}: datos de Open Library aplicados a {}{}", yo, ejemplarId,
                     jpeg != null ? " (con portada)" : "");
             return ensamblador.uno(yo, e);
@@ -208,6 +222,39 @@ public class DatosLibroServiceImpl implements DatosLibroService {
             }
             throw new ValidationException(Message.Msj.portadaNoDisponible, CodigoError.SERVICIO_NO_DISPONIBLE);
         }
+    }
+
+    // ------------------------------------------------------------------ sugerencias y ajuste (0.7.2)
+
+    @Override
+    public SugerenciaDatosDTO sugerencia(UUID ejemplarId) {
+        Long yo = SecurityUtils.usuarioActual();
+        propio(yo, ejemplarId);
+        return automaticos.sugerencia(ejemplarId, yo).map(s -> SugerenciaDatosDTO.builder()
+                .motivo(s.motivo()).confianza(s.confianza())
+                .candidato(json.convertValue(s.candidato(), CandidatoDatosDTO.class)).build()).orElse(null);
+    }
+
+    @Override
+    public void descartarSugerencia(UUID ejemplarId) {
+        Long yo = SecurityUtils.usuarioActual();
+        propio(yo, ejemplarId);
+        ValidationUtils.exigir(automaticos.borrarSugerencia(ejemplarId, yo), Message.Msj.sugerenciaNoEncontrada,
+                CodigoError.NO_ENCONTRADO);
+        log.info("Usuario {}: descarta los datos sugeridos de {}", yo, ejemplarId);
+    }
+
+    @Override
+    public AjusteDatosDTO ajuste() {
+        return new AjusteDatosDTO(automaticos.completarDatos(SecurityUtils.usuarioActual()));
+    }
+
+    @Override
+    public AjusteDatosDTO guardarAjuste(AjusteDatosDTO dto) {
+        Long yo = SecurityUtils.usuarioActual();
+        automaticos.guardarCompletarDatos(yo, dto.getCompletarDatos());
+        log.info("Usuario {}: completar datos de los libros nuevos = {}", yo, dto.getCompletarDatos());
+        return ajuste();
     }
 
     // ------------------------------------------------------------------ ayudas

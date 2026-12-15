@@ -1,0 +1,197 @@
+package com.bibliotecaah.biblioteca.repository;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+import java.sql.Array;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * (0.7.2, V12) Lo que guarda el completado automatico de datos: ajustes del usuario, sugerencias, lotes del admin y
+ * el registro de cambios (con el antes) para deshacer. SQL directo: son tablas de apoyo, sin entidad.
+ */
+@Repository
+public class DatosAutomaticosRepository {
+
+    /** Una sugerencia guardada: lo que se encontro (CandidatoDatosDTO en JSON) y por que no se aplico solo. */
+    public record Sugerencia(UUID id, UUID ejemplarId, String confianza, String motivo, JsonNode candidato) { }
+
+    public record Lote(UUID id, Long pedidoPor, List<Long> usuarios, String estado, int total, int hechos,
+                       JsonNode informe, String error, Instant creado, Instant actualizado) { }
+
+    public record Cambio(UUID id, UUID loteId, Long usuarioId, UUID ejemplarId, UUID obraId, JsonNode antes,
+                         JsonNode despues, boolean portada, Long portadaMarca, boolean deshecho) { }
+
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper json;
+    private final boolean completarPorDefecto;
+
+    public DatosAutomaticosRepository(JdbcTemplate jdbc, ObjectMapper json,
+                                      @Value("${biblioteca.datos-auto.por-defecto:true}") boolean completarPorDefecto) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.completarPorDefecto = completarPorDefecto;
+    }
+
+    // ------------------------------------------------------------------ ajustes
+
+    public boolean completarDatos(Long usuarioId) {
+        List<Boolean> r = jdbc.queryForList("SELECT completar_datos FROM bah_lib_ajuste WHERE usuario_id = ?",
+                Boolean.class, usuarioId);
+        return r.isEmpty() ? completarPorDefecto : Boolean.TRUE.equals(r.get(0));
+    }
+
+    public void guardarCompletarDatos(Long usuarioId, boolean valor) {
+        jdbc.update("INSERT INTO bah_lib_ajuste (usuario_id, completar_datos) VALUES (?, ?) "
+                + "ON CONFLICT (usuario_id) DO UPDATE SET completar_datos = EXCLUDED.completar_datos, actualizado = now()",
+                usuarioId, valor);
+    }
+
+    // ------------------------------------------------------------------ libros
+
+    /** Ejemplares LIBRO recien subidos que esperan datos (archivo convertido y con sus metadatos ya aplicados). */
+    public List<UUID> pendientes(int maximo) {
+        return jdbc.queryForList("SELECT e.id FROM bah_lib_ejemplar e JOIN bah_lib_obra o ON o.id = e.obra_id "
+                + "JOIN bah_lib_archivo a ON a.id = e.archivo_id "
+                + "WHERE o.datos_pendientes AND e.tipo = 'LIBRO' AND e.retirado_en IS NULL "
+                + "AND a.estado_conversion = 'LISTO' AND a.metadatos_aplicados ORDER BY e.fecha_llegada LIMIT ?",
+                UUID.class, maximo);
+    }
+
+    public void marcarRevisada(UUID obraId) {
+        jdbc.update("UPDATE bah_lib_obra SET datos_pendientes = FALSE WHERE id = ?", obraId);
+    }
+
+    /** Los libros (no documentos ni deseos, no retirados) de estos usuarios, del mas antiguo al mas nuevo. */
+    public List<UUID> librosDe(Collection<Long> usuarios) {
+        if (usuarios.isEmpty()) return List.of();
+        return jdbc.queryForList("SELECT id FROM bah_lib_ejemplar WHERE tipo = 'LIBRO' AND retirado_en IS NULL "
+                + "AND usuario_id = ANY (?) ORDER BY fecha_llegada, id", UUID.class, (Object) usuarios.toArray(Long[]::new));
+    }
+
+    // ------------------------------------------------------------------ sugerencias
+
+    public void guardarSugerencia(UUID ejemplarId, Long usuarioId, String confianza, String motivo, Object candidato,
+                                  UUID loteId) {
+        jdbc.update("INSERT INTO bah_lib_sugerencia_datos (id, ejemplar_id, usuario_id, confianza, motivo, candidato, lote_id) "
+                + "VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), ?) ON CONFLICT (ejemplar_id) DO UPDATE SET "
+                + "confianza = EXCLUDED.confianza, motivo = EXCLUDED.motivo, candidato = EXCLUDED.candidato, "
+                + "lote_id = EXCLUDED.lote_id, creado = now()",
+                UUID.randomUUID(), ejemplarId, usuarioId, confianza, recortar(motivo, 300), texto(candidato), loteId);
+    }
+
+    public Optional<Sugerencia> sugerencia(UUID ejemplarId, Long usuarioId) {
+        return jdbc.query("SELECT id, ejemplar_id, confianza, motivo, candidato::text FROM bah_lib_sugerencia_datos "
+                        + "WHERE ejemplar_id = ? AND usuario_id = ?",
+                (rs, i) -> new Sugerencia(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3),
+                        rs.getString(4), arbol(rs.getString(5))), ejemplarId, usuarioId).stream().findFirst();
+    }
+
+    public boolean borrarSugerencia(UUID ejemplarId, Long usuarioId) {
+        return jdbc.update("DELETE FROM bah_lib_sugerencia_datos WHERE ejemplar_id = ? AND usuario_id = ?",
+                ejemplarId, usuarioId) > 0;
+    }
+
+    public int borrarSugerenciasDeLote(UUID loteId) {
+        return jdbc.update("DELETE FROM bah_lib_sugerencia_datos WHERE lote_id = ?", loteId);
+    }
+
+    // ------------------------------------------------------------------ lotes
+
+    public void crearLote(UUID id, Long pedidoPor, Collection<Long> usuarios, String estado) {
+        jdbc.update("INSERT INTO bah_lib_lote_datos (id, pedido_por, usuarios, estado) VALUES (?, ?, ?, ?)",
+                id, pedidoPor, usuarios.toArray(Long[]::new), estado);
+    }
+
+    public void avanceLote(UUID id, String estado, int total, int hechos) {
+        jdbc.update("UPDATE bah_lib_lote_datos SET estado = ?, total = ?, hechos = ?, actualizado = now() WHERE id = ?",
+                estado, total, hechos, id);
+    }
+
+    public void cerrarLote(UUID id, String estado, Object informe, String error) {
+        jdbc.update("UPDATE bah_lib_lote_datos SET estado = ?, informe = COALESCE(CAST(? AS jsonb), informe), "
+                + "error = ?, actualizado = now() WHERE id = ?", estado, informe == null ? null : texto(informe), error, id);
+    }
+
+    public Optional<Lote> lote(UUID id) {
+        return jdbc.query("SELECT id, pedido_por, usuarios, estado, total, hechos, informe::text, error, creado, actualizado "
+                + "FROM bah_lib_lote_datos WHERE id = ?", (rs, i) -> lote(rs), id).stream().findFirst();
+    }
+
+    /** Lotes que se quedaron a medias (el servicio se reinicio): pasan a ERROR. */
+    public int cerrarInterrumpidos() {
+        return jdbc.update("UPDATE bah_lib_lote_datos SET estado = 'ERROR', error = 'Interrumpido: el servicio se "
+                + "reinicio a mitad. Vuelve a lanzar el ensayo.', actualizado = now() "
+                + "WHERE estado IN ('ENSAYANDO', 'APLICANDO')");
+    }
+
+    private Lote lote(ResultSet rs) throws SQLException {
+        Array a = rs.getArray(3);
+        List<Long> usuarios = new ArrayList<>();
+        for (Object o : (Object[]) a.getArray()) usuarios.add(((Number) o).longValue());
+        return new Lote(rs.getObject(1, UUID.class), rs.getLong(2), usuarios, rs.getString(4), rs.getInt(5),
+                rs.getInt(6), arbol(rs.getString(7)), rs.getString(8), rs.getTimestamp(9).toInstant(),
+                rs.getTimestamp(10).toInstant());
+    }
+
+    // ------------------------------------------------------------------ cambios
+
+    public UUID guardarCambio(UUID loteId, String origen, Long usuarioId, UUID ejemplarId, UUID obraId, Object antes,
+                              Object despues, boolean portada) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO bah_lib_cambio_datos (id, lote_id, origen, usuario_id, ejemplar_id, obra_id, antes, "
+                        + "despues, portada) VALUES (?, ?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), ?)",
+                id, loteId, origen, usuarioId, ejemplarId, obraId, texto(antes), texto(despues), portada);
+        return id;
+    }
+
+    public void marcaDePortada(UUID cambioId, long marca) {
+        jdbc.update("UPDATE bah_lib_cambio_datos SET portada_marca = ? WHERE id = ?", marca, cambioId);
+    }
+
+    public List<Cambio> cambiosDeLote(UUID loteId) {
+        return jdbc.query("SELECT id, lote_id, usuario_id, ejemplar_id, obra_id, antes::text, despues::text, portada, "
+                        + "portada_marca, deshecho FROM bah_lib_cambio_datos WHERE lote_id = ? ORDER BY creado, id",
+                (rs, i) -> new Cambio(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getLong(3),
+                        rs.getObject(4, UUID.class), rs.getObject(5, UUID.class), arbol(rs.getString(6)),
+                        arbol(rs.getString(7)), rs.getBoolean(8), (Long) rs.getObject(9), rs.getBoolean(10)), loteId);
+    }
+
+    public void marcarDeshecho(UUID cambioId) {
+        jdbc.update("UPDATE bah_lib_cambio_datos SET deshecho = TRUE WHERE id = ?", cambioId);
+    }
+
+    // ------------------------------------------------------------------ json
+
+    private String texto(Object valor) {
+        try {
+            return valor instanceof JsonNode n ? n.toString() : json.writeValueAsString(valor);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("No se pudo escribir el JSON", e);
+        }
+    }
+
+    private JsonNode arbol(String s) {
+        if (s == null) return null;
+        try {
+            return json.readTree(s);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("JSON ilegible en la base", e);
+        }
+    }
+
+    private static String recortar(String s, int max) {
+        return s == null || s.length() <= max ? s : s.substring(0, max);
+    }
+}

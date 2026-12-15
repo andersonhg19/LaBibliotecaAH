@@ -1,6 +1,7 @@
 package com.bibliotecaah.biblioteca.controller;
 
 import com.bibliotecaah.biblioteca.dto.filter.FiltroLibrosDTO;
+import com.bibliotecaah.biblioteca.dto.input.AjusteDatosDTO;
 import com.bibliotecaah.biblioteca.dto.input.AplicarDatosDTO;
 import com.bibliotecaah.biblioteca.dto.input.DeseoDTO;
 import com.bibliotecaah.biblioteca.dto.input.LibroSaveDTO;
@@ -145,5 +146,32 @@ public class LibroController {
     @PostMapping(value = "/datos/aplicar", produces = "application/json")
     public ResponseEntity<ResultDTO> aplicarDatos(@Valid @RequestBody AplicarDatosDTO dto) {
         return ResponseEntity.ok(new ResultDTO(datos.aplicar(dto)));
+    }
+
+    @Operation(summary = "(0.7.2) Datos encontrados solos para el libro, sin aplicar (confianza media); null si no hay",
+            description = "Lo ofrece la ficha: «Encontramos datos para este libro · Revisar». Aplicar va por "
+                    + "/datos/aplicar (y quita la sugerencia); /datos/descartar la quita sin aplicar.")
+    @PostMapping(value = "/datos/sugerencia/{ejemplarId}", produces = "application/json")
+    public ResponseEntity<ResultDTO> sugerenciaDatos(@PathVariable UUID ejemplarId) {
+        return ResponseEntity.ok(new ResultDTO(datos.sugerencia(ejemplarId)));
+    }
+
+    @Operation(summary = "(0.7.2) Descarta la sugerencia de datos del libro")
+    @PostMapping(value = "/datos/descartar/{ejemplarId}", produces = "application/json")
+    public ResponseEntity<ResultDTO> descartarDatos(@PathVariable UUID ejemplarId) {
+        datos.descartarSugerencia(ejemplarId);
+        return ResponseEntity.ok(new ResultDTO(ejemplarId));
+    }
+
+    @Operation(summary = "(0.7.2) ¿Completar solos los datos de los libros nuevos? (por defecto si)")
+    @PostMapping(value = "/datos/ajuste", produces = "application/json")
+    public ResponseEntity<ResultDTO> ajusteDatos() {
+        return ResponseEntity.ok(new ResultDTO(datos.ajuste()));
+    }
+
+    @Operation(summary = "(0.7.2) Guarda si se completan solos los datos de los libros nuevos")
+    @PostMapping(value = "/datos/ajuste/save", produces = "application/json")
+    public ResponseEntity<ResultDTO> guardarAjusteDatos(@Valid @RequestBody AjusteDatosDTO dto) {
+        return ResponseEntity.ok(new ResultDTO(datos.guardarAjuste(dto)));
     }
 }

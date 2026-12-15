@@ -1,6 +1,17 @@
 {
   "components" : {
     "schemas" : {
+      "AjusteDatosDTO" : {
+        "properties" : {
+          "completarDatos" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "completarDatos"
+        ],
+        "type" : "object"
+      },
       "AnotacionDTO" : {
         "description" : "Anotacion sobre el texto de un libro",
         "properties" : {
@@ -115,6 +126,27 @@
         },
         "required" : [
           "datos"
+        ],
+        "type" : "object"
+      },
+      "AplicarLoteDTO" : {
+        "properties" : {
+          "ejemplares" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 5000,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "lote" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "lote"
         ],
         "type" : "object"
       },
@@ -271,6 +303,32 @@
         },
         "required" : [
           "eventos"
+        ],
+        "type" : "object"
+      },
+      "EnsayoDatosDTO" : {
+        "properties" : {
+          "ejemplares" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "maxItems" : 5000,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "usuarios" : {
+            "items" : {
+              "format" : "int64",
+              "type" : "integer"
+            },
+            "maxItems" : 20,
+            "minItems" : 0,
+            "type" : "array"
+          }
+        },
+        "required" : [
+          "usuarios"
         ],
         "type" : "object"
       },
@@ -1001,6 +1059,134 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/v1/admin/datos/aplicar" : {
+      "post" : {
+        "description" : "Cada cambio guarda su antes: el lote se puede deshacer con /datos/deshacer/{id}.",
+        "operationId" : "aplicarDatos_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AplicarLoteDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Aplica EXACTAMENTE el informe de un ensayo (o solo algunos libros), solo en huecos",
+        "tags" : [
+          "Administracion"
+        ]
+      }
+    },
+    "/v1/admin/datos/deshacer/{id}" : {
+      "post" : {
+        "operationId" : "deshacerDatos",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "uuid",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Deshace un lote aplicado: cada campo vuelve a su antes si nadie lo cambio despues",
+        "tags" : [
+          "Administracion"
+        ]
+      }
+    },
+    "/v1/admin/datos/ensayar" : {
+      "post" : {
+        "description" : "Revisa los libros de los usuarios dados (siempre explicitos) y deja en el lote un informe por libro: que huecos rellenaria, con que confianza y fuente, si cambiaria la portada automatica, la sugerencia y los avisos. En segundo plano: consulta el avance con /datos/lote/{id}.",
+        "operationId" : "ensayarDatos",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EnsayoDatosDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "«Completar biblioteca»: ENSAYO para unos usuarios (0.7.2, v1.14). No cambia nada",
+        "tags" : [
+          "Administracion"
+        ]
+      }
+    },
+    "/v1/admin/datos/lote/{id}" : {
+      "post" : {
+        "operationId" : "loteDatos",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "id",
+            "required" : true,
+            "schema" : {
+              "format" : "uuid",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Estado, avance e informe de un lote de «completar biblioteca»",
+        "tags" : [
+          "Administracion"
+        ]
+      }
+    },
     "/v1/admin/libros/reclasificar-estructura" : {
       "post" : {
         "description" : "Encola RECLASIFICAR_ESTRUCTURA para cada archivo LISTO cuya estructura.json aun no es v2 (o es v2 con un clasificador anterior a BIBLIOTECA_CLASIFICADOR_MINIMO, por defecto 2) y sin trabajo vivo. El taller solo anade tipo/region/numero/enVoz: indices, titulos y palabras no cambian (progreso, notas y audio intactos). Sin el disco: 503.",
@@ -2471,6 +2657,58 @@
         ]
       }
     },
+    "/v1/libros/datos/ajuste" : {
+      "post" : {
+        "operationId" : "ajusteDatos",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.2) ¿Completar solos los datos de los libros nuevos? (por defecto si)",
+        "tags" : [
+          "Libros"
+        ]
+      }
+    },
+    "/v1/libros/datos/ajuste/save" : {
+      "post" : {
+        "operationId" : "guardarAjusteDatos",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AjusteDatosDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.2) Guarda si se completan solos los datos de los libros nuevos",
+        "tags" : [
+          "Libros"
+        ]
+      }
+    },
     "/v1/libros/datos/aplicar" : {
       "post" : {
         "description" : "datos: como /save (ausente = no tocar), solo datos de la obra. portadaId: el del candidato; el servidor la descarga y la guarda como portada propia. Fuente OPEN_LIBRARY. Sin nada que aplicar, 120; portada que no llega, 503 y no se guarda nada.",
@@ -2531,6 +2769,71 @@
           }
         },
         "summary" : "(0.7.0) Buscar datos del libro en Open Library: hasta 3 candidatos, sin guardar nada",
+        "tags" : [
+          "Libros"
+        ]
+      }
+    },
+    "/v1/libros/datos/descartar/{ejemplarId}" : {
+      "post" : {
+        "operationId" : "descartarDatos",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "ejemplarId",
+            "required" : true,
+            "schema" : {
+              "format" : "uuid",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.2) Descarta la sugerencia de datos del libro",
+        "tags" : [
+          "Libros"
+        ]
+      }
+    },
+    "/v1/libros/datos/sugerencia/{ejemplarId}" : {
+      "post" : {
+        "description" : "Lo ofrece la ficha: «Encontramos datos para este libro · Revisar». Aplicar va por /datos/aplicar (y quita la sugerencia); /datos/descartar la quita sin aplicar.",
+        "operationId" : "sugerenciaDatos",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "ejemplarId",
+            "required" : true,
+            "schema" : {
+              "format" : "uuid",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.2) Datos encontrados solos para el libro, sin aplicar (confianza media); null si no hay",
         "tags" : [
           "Libros"
         ]

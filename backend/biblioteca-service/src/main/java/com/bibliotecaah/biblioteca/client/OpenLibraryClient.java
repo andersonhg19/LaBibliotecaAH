@@ -44,7 +44,7 @@ public class OpenLibraryClient {
     /** Un libro tal como lo cuenta Open Library. Lo que no se sabe, null (o lista vacia). */
     public record Candidato(String clave, String titulo, String subtitulo, List<String> autores, Integer anio,
                             String editorial, String isbn, String sinopsis, List<String> materias, String saga,
-                            BigDecimal numeroSaga, Long portadaId) { }
+                            BigDecimal numeroSaga, Long portadaId, String edicionClave) { }
 
     static final int PORTADA_MAXIMA_BYTES = 5 * 1024 * 1024;
     static final int REDIRECCIONES = 3;
@@ -74,6 +74,11 @@ public class OpenLibraryClient {
      * ({@link System#nanoTime()}), los candidatos van sin los datos extra de su obra y su edicion.
      */
     public List<Candidato> buscar(String isbn, String titulo, String autor, int maximo, long limite) {
+        return buscarCon(isbn, titulo, autor, maximo, () -> System.nanoTime() < limite);
+    }
+
+    private List<Candidato> buscarCon(String isbn, String titulo, String autor, int maximo,
+                                      java.util.function.BooleanSupplier aTiempo) {
         JsonNode respuesta = pedir(u -> {
             UriBuilder b = u.path("/search.json").queryParam("limit", maximo).queryParam("fields", CAMPOS);
             if (isbn != null) return b.queryParam("isbn", isbn).build();
@@ -89,7 +94,7 @@ public class OpenLibraryClient {
         List<Candidato> salida = new ArrayList<>();
         for (JsonNode d : docs) {
             if (salida.size() >= maximo) break;
-            salida.add(completar(d, isbn, System.nanoTime() < limite));
+            salida.add(completar(d, isbn, aTiempo.getAsBoolean()));
         }
         return salida;
     }
@@ -157,23 +162,42 @@ public class OpenLibraryClient {
     // ------------------------------------------------------------------ candidato
 
     private Candidato completar(JsonNode d, String isbnBuscado, boolean aTiempo) {
-        String clave = texto(d, "key");
-        JsonNode obra = aTiempo && clave != null && clave.startsWith("/works/") ? opcional(clave + ".json") : null;
-        String edicionClave = texto(d, "cover_edition_key");
-        JsonNode edicion = !aTiempo ? null : isbnBuscado != null ? opcional("/isbn/" + isbnBuscado + ".json")
-                : edicionClave != null ? opcional("/books/" + edicionClave + ".json") : null;
+        Candidato base = resumen(d, isbnBuscado);
+        return aTiempo ? conDetalles(base, isbnBuscado) : base;
+    }
 
+    /** (0.7.2) Solo lo que trae la busqueda (una peticion): para puntuar antes de pedir mas. */
+    private Candidato resumen(JsonNode d, String isbnBuscado) {
+        String isbn = isbnBuscado != null ? isbnBuscado : isbnDe(null, d);
+        Long portada = d.hasNonNull("cover_i") && d.get("cover_i").asLong() > 0 ? d.get("cover_i").asLong() : null;
+        Integer anio = d.hasNonNull("first_publish_year") ? d.get("first_publish_year").asInt() : null;
+        return new Candidato(texto(d, "key"), texto(d, "title"), texto(d, "subtitle"), lista(d.get("author_name"), 20),
+                anio, recortar(primero(d.get("publisher")), 300), isbn, null, lista(d.get("subject"), 40), null, null,
+                portada, texto(d, "cover_edition_key"));
+    }
+
+    /**
+     * (0.7.2) Hasta {@code maximo} candidatos SIN los datos extra de su obra y su edicion (una sola peticion): lo
+     * usa el completado automatico, que puntua primero y pide los detalles solo del elegido.
+     */
+    public List<Candidato> buscarResumido(String isbn, String titulo, String autor, int maximo) {
+        return buscarCon(isbn, titulo, autor, maximo, () -> false);
+    }
+
+    /** (0.7.2) Completa un candidato con su obra (sinopsis, materias) y su edicion (editorial, ISBN, serie). */
+    public Candidato conDetalles(Candidato c, String isbnBuscado) {
+        String clave = c.clave();
+        JsonNode obra = clave != null && clave.startsWith("/works/") ? opcional(clave + ".json") : null;
+        JsonNode edicion = isbnBuscado != null ? opcional("/isbn/" + isbnBuscado + ".json")
+                : c.edicionClave() != null ? opcional("/books/" + c.edicionClave() + ".json") : null;
         String[] serie = serie(edicion);
         String editorial = primero(edicion == null ? null : edicion.get("publishers"));
-        if (editorial == null) editorial = primero(d.get("publisher"));
-        String isbn = isbnBuscado != null ? isbnBuscado : isbnDe(edicion, d);
-        Long portada = d.hasNonNull("cover_i") && d.get("cover_i").asLong() > 0 ? d.get("cover_i").asLong() : null;
-        List<String> materias = lista(d.get("subject"), 40);
-        if (materias.isEmpty() && obra != null) materias = lista(obra.get("subjects"), 40);
-        Integer anio = d.hasNonNull("first_publish_year") ? d.get("first_publish_year").asInt() : null;
-        return new Candidato(clave, texto(d, "title"), texto(d, "subtitle"), lista(d.get("author_name"), 20), anio,
-                recortar(editorial, 300), isbn, sinopsis(obra), materias, serie == null ? null : serie[0],
-                serie == null || serie[1] == null ? null : new BigDecimal(serie[1]), portada);
+        String isbn = isbnBuscado != null ? isbnBuscado : isbnDeEdicion(edicion);
+        List<String> materias = c.materias().isEmpty() && obra != null ? lista(obra.get("subjects"), 40) : c.materias();
+        return new Candidato(clave, c.titulo(), c.subtitulo(), c.autores(), c.anio(),
+                editorial != null ? recortar(editorial, 300) : c.editorial(), isbn != null ? isbn : c.isbn(),
+                sinopsis(obra), materias, serie == null ? null : serie[0],
+                serie == null || serie[1] == null ? null : new BigDecimal(serie[1]), c.portadaId(), c.edicionClave());
     }
 
     /** "series" de la edicion ("Saga del faro #2") partida en nombre y numero; null si no hay. */
@@ -203,14 +227,20 @@ public class OpenLibraryClient {
     }
 
     private static String isbnDe(JsonNode edicion, JsonNode doc) {
-        String isbn = edicion == null ? null : primero(edicion.get("isbn_13"));
-        if (isbn == null && edicion != null) isbn = primero(edicion.get("isbn_10"));
+        String isbn = isbnDeEdicion(edicion);
         if (isbn == null && doc.get("isbn") != null) {
             for (JsonNode i : doc.get("isbn")) {
                 if (i.asText().length() == 13) return i.asText();
             }
             isbn = primero(doc.get("isbn"));
         }
+        return isbn == null ? null : isbn.replaceAll("[^0-9Xx]", "").toUpperCase(Locale.ROOT);
+    }
+
+    private static String isbnDeEdicion(JsonNode edicion) {
+        if (edicion == null) return null;
+        String isbn = primero(edicion.get("isbn_13"));
+        if (isbn == null) isbn = primero(edicion.get("isbn_10"));
         return isbn == null ? null : isbn.replaceAll("[^0-9Xx]", "").toUpperCase(Locale.ROOT);
     }
 

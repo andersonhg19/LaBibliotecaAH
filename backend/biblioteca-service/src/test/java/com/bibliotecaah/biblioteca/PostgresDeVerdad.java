@@ -101,7 +101,8 @@ public abstract class PostgresDeVerdad {
     protected void limpiarTodo() throws IOException {
         jdbc.execute("TRUNCATE bah_lib_estante_item, bah_lib_estante, bah_lib_progreso, bah_lib_anotacion, "
                 + "bah_lib_comentario, bah_lib_ejemplar, bah_lib_obra, bah_lib_archivo, bah_lib_trabajo, "
-                + "bah_lib_audio, bah_lib_cambio, bah_lib_traduccion, bah_lib_carpeta, bah_lib_capitulo_voz, bah_lib_sesion, bah_lib_pronunciacion, bah_lib_diario CASCADE");
+                + "bah_lib_audio, bah_lib_cambio, bah_lib_traduccion, bah_lib_carpeta, bah_lib_capitulo_voz, bah_lib_sesion, bah_lib_pronunciacion, bah_lib_diario, "
+                + "bah_lib_ajuste, bah_lib_sugerencia_datos, bah_lib_lote_datos, bah_lib_cambio_datos CASCADE");
         TRADUCTOR.reiniciar();
         OPEN_LIBRARY.reiniciar();
         borrar(DATOS);

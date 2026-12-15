@@ -181,6 +181,8 @@ public class IngestaServiceImpl implements IngestaService {
                 .autores(new ArrayList<>())
                 .generos(new ArrayList<>())
                 .fuenteMetadatos(FuenteMetadatos.NOMBRE_ARCHIVO)
+                /* 0.7.2: los libros nuevos esperan a TareaCompletarDatos (solo rellena huecos). */
+                .datosPendientes(tipo == TipoEjemplar.LIBRO)
                 .build();
         String metadatosListos = Archivo.LISTO.equals(archivo.getEstadoConversion())
                 ? trabajos.metadatosDe(archivo.getId()) : null;

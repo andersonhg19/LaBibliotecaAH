@@ -31,9 +31,12 @@ public class SecurityConfig {
     private final JWTAuthorizationFilter authorizationFilter;
     private final Mensajes mensajes;
     private final ObjectMapper json;
+    private final SecParams secParams;
 
-    public SecurityConfig(JWTAuthorizationFilter authorizationFilter, Mensajes mensajes, ObjectMapper json) {
+    public SecurityConfig(JWTAuthorizationFilter authorizationFilter, Mensajes mensajes, ObjectMapper json,
+                          SecParams secParams) {
         this.authorizationFilter = authorizationFilter;
+        this.secParams = secParams;
         this.mensajes = mensajes;
         this.json = json;
     }
@@ -57,7 +60,9 @@ public class SecurityConfig {
                         .authenticationEntryPoint((req, res, ex) -> sinSesion(req, res))
                         /* Con sesion pero sin el rol: 403 con el ResultDTO del contrato. */
                         .accessDeniedHandler((req, res, ex) -> sinPermiso(res)))
-                .addFilterBefore(authorizationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(authorizationFilter, UsernamePasswordAuthenticationFilter.class)
+                /* 0.7.2: «completar biblioteca» desde dentro del contenedor (MantenimientoLocalFilter). */
+                .addFilterAfter(new MantenimientoLocalFilter(secParams.getSecret()), JWTAuthorizationFilter.class);
         return http.build();
     }
 
