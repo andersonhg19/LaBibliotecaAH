@@ -14,6 +14,7 @@ import Input from '@componentes/atoms/Input'
 import AppText from '@componentes/atoms/Text'
 import Portada from '@componentes/estanteria/Portada'
 import { ALTO_MINI } from '@componentes/lector/disenoLector'
+import AvisoSugerencia from '@componentes/libro/AvisoSugerencia'
 import BuscarDatos from '@componentes/libro/BuscarDatos'
 import SagaDelLibro from '@componentes/libro/SagaDelLibro'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
@@ -73,6 +74,7 @@ import type {
   EstanteDTO,
   FuenteMetadatos,
   GuardarEjemplarDTO,
+  SugerenciaDatosDTO,
 } from '@tipos'
 import { estadoElegible } from '@utils/aria'
 import { compartirCita, descargarTexto } from '@utils/compartirCita'
@@ -170,6 +172,8 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
   /* 0.7.0: «Buscar datos» (Open Library) y la versión del formulario de datos (se rehace al aplicar). */
   const [buscandoDatos, setBuscandoDatos] = useState(false)
   const [versionDatos, setVersionDatos] = useState(0)
+  /* 0.7.2: lo encontrado solo al subirlo, para revisar («Encontramos datos para este libro»). */
+  const [sugerencia, setSugerencia] = useState<SugerenciaDatosDTO | null>(null)
   /* 0.5.6: ancho del selector de estado; si no caben los cinco en una fila, van 3 + 2 (nunca 4 + uno huérfano). */
   const [anchoEstados, setAnchoEstados] = useState(0)
   const enCurso = useRef(false)
@@ -245,6 +249,21 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
     } finally {
       enCurso.current = false
       setGuardando(false)
+    }
+  }
+
+  /* 0.7.2: «Descartar» los datos sugeridos: no se vuelven a ofrecer. */
+  const descartarSugerencia = async () => {
+    if (!libro) return
+    setSugerencia(null)
+    try {
+      const r = await librosService.descartarDatos(libro.id)
+      if (!r.correct) throw Object.assign(new Error(r.message), { codigo: r.errorCode })
+      showToast('success', MENSAJES.sugerenciaDescartada)
+    } catch (e) {
+      showToast('error', MENSAJES.errorGuardar, mensajeDelServidor(e, MENSAJES.errorGuardar))
+    } finally {
+      setVersionDatos((v) => v + 1)
     }
   }
 
@@ -379,6 +398,9 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           </Text>
           {/* 0.7.0: la saga, tocable, y el siguiente sin leer cuando este ya está leído. */}
           <SagaDelLibro libro={libro} alinear={alinear} onAbrir={(id) => navigation.push('Libro', { id })} />
+          {libro.tipo === 'LIBRO' ? (
+            <AvisoSugerencia ejemplarId={libro.id} version={versionDatos} onRevisar={setSugerencia} />
+          ) : null}
           <Text style={[styles.meta, { color: colors.textSecondary, textAlign: alinear }]}>
             {[
               libro.anio,
@@ -717,11 +739,16 @@ const FichaLibro: React.FC<Props> = ({ ejemplarId, embebida, onCambio, onCerrar 
           }
         />
       ) : null}
-      {buscandoDatos ? (
+      {buscandoDatos || sugerencia ? (
         <BuscarDatos
           visible
           libro={libro}
-          onCerrar={() => setBuscandoDatos(false)}
+          sugerencia={sugerencia ?? undefined}
+          onDescartar={descartarSugerencia}
+          onCerrar={() => {
+            setBuscandoDatos(false)
+            setSugerencia(null)
+          }}
           onAplicado={(l) => {
             setLibro((x) => (x ? { ...x, ...l } : x))
             setVersionDatos((v) => v + 1)

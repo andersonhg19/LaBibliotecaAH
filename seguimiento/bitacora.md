@@ -1020,3 +1020,31 @@ gracia 0, otra firma). Demo con Playwright: 24 aperturas seguidas de
 Por confirmar en el iPhone: que el ⏸ de los AirPods ya no se «rebote»; que `navigator.audioSession` dé `interrupted`
 en una llamada (si no, la pausa queda como «el sistema la pausó» y se sigue al volver a la app, como antes); y, la
 próxima vez que salga una tarjeta de fallo, mirar en el diario `fallo-pantalla`/`fallo-global`.
+## 2026-12-15 — 0.7.2: datos automáticos (rama `feat/072-auto-datos`)
+
+Pedido del dueño: que completar datos y sagas sea lo más automático posible, y aplicarlo a lo que ya hay. Contratos
+v1.14, Flyway V12 (aditiva, sin relleno: al desplegar ningún libro cambia). La versión no sube en esta rama.
+
+| Qué | Cómo |
+| --- | --- |
+| Al subir | Los libros subidos desde ahora llevan `datos_pendientes`. `TareaCompletarDatos` (cada minuto, 5 por vuelta) espera a que el taller los convierta y a sus metadatos, y busca lo que falta: saga del título o del archivo, y Open Library (por ISBN; si no, título sin subtítulo + primer autor). Con confianza ALTA rellena SOLO huecos (`CompletadorDeDatos`); con MEDIA deja una sugerencia. Open Library caído: sigue pendiente para la siguiente vuelta |
+| Confianza | `CoincidenciaDeLibro`: Levenshtein normalizado (sin tildes, signos ni artículo inicial; lo mejor entre título entero y sin subtítulo) y autores por palabras en común. ALTA: ISBN con título ≥ 0,5, o mismo autor y ≥ 0,9. MEDIA: mismo autor y 0,7–0,9, o ISBN con otro título. Autor distinto: nada |
+| Sagas | `DetectorDeSagas`: «Saga X 2 - Título», «Título (Saga X, #3)», «Libro 2 de la saga X», «Tomo II», romanos solo en mayúscula, «Vol. 1» y ediciones no cuentan. Agrupa los libros del mismo autor que comparten nombre con números distintos (ALTA) o el mismo «Prefijo:» (MEDIA, sin número). Probado con 20 títulos de verdad y de mentira |
+| Portadas | Si la portada era automática (página 1 de un PDF o tapa genérica) y la coincidencia es ALTA, la de Open Library pasa a portada propia; la de un EPUB con portada o una propia no se tocan |
+| Sugerencia en la ficha | «Encontramos datos para este libro · Revisar» bajo la saga: abre la hoja de «Buscar datos» con lo encontrado (sin volver a buscar) y «Descartar». Aplicar o descartar la quitan |
+| Ajuste | Ajustes → «Datos de los libros» → «Completar datos solos: sí/no», guardado en el servidor por usuario (sí de fábrica). Apagado: la tarea quita la marca sin buscar |
+| Completar biblioteca | Para lo que ya existe: `ops/completar-biblioteca.sh ensayar <usuarios>` → informe por libro (qué rellenaría, confianza, fuente, portada, sugerencia, autores «Apellido, Nombre», duplicados) sin cambiar nada; `aplicar <lote>` aplica exactamente ese informe (o algunos libros); `deshacer <lote>` devuelve cada campo si sigue con el valor puesto. Usuarios siempre explícitos. Ver `despliegue.md` |
+| Entrada de mantenimiento | `MantenimientoLocalFilter`: `/v1/admin/**` acepta, solo desde loopback dentro del contenedor, `X-Mantenimiento` = `SECRET` (comparación en tiempo constante). Así el script no necesita la contraseña de admin |
+| Respeto a Open Library | `OpenLibraryAutomatico`: ~1 petición/s entre todos los hilos, caché de 24 h (un ensayo y su aplicación no preguntan dos veces), User-Agent genérico. «Buscar datos» a mano sigue con su freno por usuario |
+
+Pruebas: backend `util/DatosAutomaticos072Test` (30: umbrales, 20 títulos con y sin saga, grupos) e
+`integracion/DatosAutomaticos072Test` (11, Open Library falso: solo huecos, portada fea sí y EPUB no, sugerencia que
+se aplica o descarta, saga del nombre, ajuste apagado sin peticiones, Open Library caído, ensayo que no toca nada y
+solo de los usuarios pedidos, aplicar un subconjunto, idempotencia, deshacer sin pisar lo editado después, avisos y
+duplicados, seguridad: 403 sin ADMIN, 401 desde fuera de loopback, con otra clave o fuera de `/v1/admin`). Web
+`DatosAutomaticos072.test.tsx` (5: aviso, revisar sin buscar, aplicar, descartar, ajuste y su vuelta atrás si falla).
+Spec OpenAPI regenerada.
+
+Pendiente o anotado: los libros de antes NO se completan solos (solo con el lote, con ensayo y el sí del dueño); el
+umbral de 0,9 es conservador a propósito (más sugerencias que errores); los duplicados y los autores «Apellido,
+Nombre» solo se avisan.

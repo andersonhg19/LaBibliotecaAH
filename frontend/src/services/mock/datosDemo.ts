@@ -1,4 +1,4 @@
-import type { CandidatoDatosDTO, EjemplarDTO } from '@tipos'
+import type { CandidatoDatosDTO, EjemplarDTO, SugerenciaDatosDTO } from '@tipos'
 
 /*
  * 0.7.0 · DEMO de «Buscar datos»: lo que respondería Open Library para los libros de la demostración (todos de
@@ -76,4 +76,17 @@ export function candidatosDemo(l: EjemplarDTO): CandidatoDatosDTO[] {
     miniaturasDemo.set(c.portadaId!, mini)
     return { ...c, portadaMiniatura: mini }
   })
+}
+
+/** 0.7.2: el libro de la demostración con datos encontrados solos, pendientes de revisar. */
+export const SUGERIDO_DEMO = 'ej-perfecta'
+
+/** La sugerencia de ese libro (null en los demás o si ya se aplicó o descartó en esta visita). */
+export function sugerenciaDemo(l: EjemplarDTO, quitadas: Set<string>): SugerenciaDatosDTO | null {
+  if (l.id !== SUGERIDO_DEMO || quitadas.has(l.id)) return null
+  return {
+    motivo: 'Open Library tiene un libro parecido del mismo autor',
+    confianza: 'MEDIA',
+    candidato: candidatosDemo(l)[0],
+  }
 }

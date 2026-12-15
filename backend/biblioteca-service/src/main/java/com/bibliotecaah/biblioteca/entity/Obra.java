@@ -77,4 +77,9 @@ public class Obra extends EntidadAuditable {
     @Column(name = "portada_propia", nullable = false)
     @Builder.Default
     private boolean portadaPropia = false;
+
+    /** (0.7.2, V12) Recien subido: espera a que TareaCompletarDatos le busque datos (solo rellena huecos). */
+    @Column(name = "datos_pendientes", nullable = false)
+    @Builder.Default
+    private boolean datosPendientes = false;
 }

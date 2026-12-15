@@ -117,6 +117,7 @@ export const MENSAJES = {
   sagaSinNombre: 'Para poner el número, escribe también el nombre de la saga.',
   isbnInvalido: 'El ISBN debe tener 10 o 13 cifras (el de 10 puede acabar en X).',
   datosAplicados: 'Datos actualizados',
+  sugerenciaDescartada: 'Listo: no te lo volveremos a sugerir',
   sinCandidatos: 'Open Library no encontró este libro. Prueba a corregir el título o el autor, o añade el ISBN.',
   archivoVacio: 'El archivo está vacío.',
   conflicto: 'Otro cambio llegó a la vez. Se recarga lo que hay.',

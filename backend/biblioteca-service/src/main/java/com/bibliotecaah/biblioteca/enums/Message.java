@@ -102,6 +102,11 @@ public final class Message {
         busquedaSinDatos,
         portadaNoDisponible,
         aplicarSinCambios,
-        isbnInvalido
+        isbnInvalido,
+        // 0.7.2: datos automaticos (sugerencias y lotes de admin).
+        sugerenciaNoEncontrada,
+        loteDeDatosNoEncontrado,
+        loteDeDatosEnCurso,
+        loteDeDatosEstado
     }
 }
