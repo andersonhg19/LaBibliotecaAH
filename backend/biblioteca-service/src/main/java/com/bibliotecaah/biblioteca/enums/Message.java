@@ -95,6 +95,13 @@ public final class Message {
         libroSoloRegistro,
         fechaFinInvalida,
         // 0.5.4: cambios en lote (subida y seleccion multiple).
-        loteSinCambios
+        loteSinCambios,
+        // 0.7.0: completar datos con Open Library y sagas.
+        datosExternosNoDisponibles,
+        demasiadasBusquedasDeDatos,
+        busquedaSinDatos,
+        portadaNoDisponible,
+        aplicarSinCambios,
+        isbnInvalido
     }
 }

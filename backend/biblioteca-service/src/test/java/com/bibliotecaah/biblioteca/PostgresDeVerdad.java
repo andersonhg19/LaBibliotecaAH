@@ -71,6 +71,9 @@ public abstract class PostgresDeVerdad {
     /** LibreTranslate de mentira (contratos v1.3): uno por JVM, como el PostgreSQL. */
     protected static final TraductorFalso TRADUCTOR = TraductorFalso.arrancar();
 
+    /** (0.7.0) Open Library de mentira: las pruebas nunca salen a internet. */
+    protected static final OpenLibraryFalso OPEN_LIBRARY = OpenLibraryFalso.arrancar();
+
     static {
         if (DockerClientFactory.instance().isDockerAvailable()) {
             POSTGRES.start();
@@ -86,6 +89,8 @@ public abstract class PostgresDeVerdad {
     static void propiedades(DynamicPropertyRegistry r) {
         r.add("biblioteca.datos", DATOS::toString);
         r.add("biblioteca.traductor.url", TRADUCTOR::url);
+        r.add("biblioteca.open-library.url", OPEN_LIBRARY::url);
+        r.add("biblioteca.open-library.portadas-url", OPEN_LIBRARY::url);
     }
 
     @Autowired protected MockMvc mvc;
@@ -98,6 +103,7 @@ public abstract class PostgresDeVerdad {
                 + "bah_lib_comentario, bah_lib_ejemplar, bah_lib_obra, bah_lib_archivo, bah_lib_trabajo, "
                 + "bah_lib_audio, bah_lib_cambio, bah_lib_traduccion, bah_lib_carpeta, bah_lib_capitulo_voz, bah_lib_sesion, bah_lib_pronunciacion, bah_lib_diario CASCADE");
         TRADUCTOR.reiniciar();
+        OPEN_LIBRARY.reiniciar();
         borrar(DATOS);
         Files.createDirectories(DATOS);
     }

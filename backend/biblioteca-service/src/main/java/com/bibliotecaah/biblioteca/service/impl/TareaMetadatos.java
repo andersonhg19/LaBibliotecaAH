@@ -136,6 +136,12 @@ public class TareaMetadatos {
         if (idioma != null) obra.setIdioma(recortar(idioma, 20));
         String sinopsis = texto(m, "sinopsis");
         if (sinopsis != null) obra.setSinopsis(sinopsis);
+        /* (0.7.0) La saga del OPF (calibre:series o belongs-to-collection), con su numero si lo trae. */
+        String saga = texto(m, "saga");
+        if (saga != null) {
+            obra.setSaga(recortar(saga, 300));
+            obra.setNumeroSaga(numeroSaga(m.get("numeroSaga")));
+        }
         obra.setFuenteMetadatos(FuenteMetadatos.ARCHIVO);
         return true;
     }
@@ -162,6 +168,14 @@ public class TareaMetadatos {
         if (v == null || v.isNull()) return null;
         String s = v.asText().trim();
         return s.matches("\\d{1,4}") ? Integer.valueOf(s) : null;
+    }
+
+    /** 0 a 9999.99 con dos decimales como mucho; lo demas, sin numero. */
+    static java.math.BigDecimal numeroSaga(JsonNode v) {
+        if (v == null || v.isNull()) return null;
+        String s = v.asText().trim().replace(',', '.');
+        if (!s.matches("\\d{1,4}(\\.\\d{1,2})?(0*)")) return null;
+        return new java.math.BigDecimal(s).setScale(2, java.math.RoundingMode.DOWN);
     }
 
     private static String recortar(String s, int max) {

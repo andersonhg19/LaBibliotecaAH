@@ -211,6 +211,7 @@ public class LibroServiceImpl implements LibroService {
         ejemplares.saveAndFlush(ejemplar);
         int heredados = estanteItems.heredarEstantes(deseo.getId(), ejemplar.getId(), yo);
         Obra obraDeseo = deseo.getObra();
+        heredarPortada(obraDeseo, obra);
         ejemplares.delete(deseo);
         ejemplares.flush();
         obras.delete(obraDeseo);
@@ -221,6 +222,27 @@ public class LibroServiceImpl implements LibroService {
         EjemplarDTO dto = ensamblador.uno(yo, ejemplar);
         dto.setYaLoTenias(llegado.getYaLoTenias());
         return dto;
+    }
+
+    /**
+     * (0.7.0) La portada propia de un deseo pasa al libro que lo cumple si este no tiene ya una suya; si no, se
+     * borra con el deseo (despues del commit).
+     */
+    private void heredarPortada(Obra deseo, Obra llegada) {
+        if (!deseo.isPortadaPropia()) return;
+        UUID origen = deseo.getId();
+        if (llegada.isPortadaPropia()) {
+            despuesDelCommit(() -> almacen.borrarPortadaDeObra(origen));
+            return;
+        }
+        try {
+            java.nio.file.Files.move(almacen.portadaDeObra(origen), almacen.portadaDeObra(llegada.getId()),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            llegada.setPortadaPropia(true);
+            obras.save(llegada);
+        } catch (IOException ex) {
+            log.warn("La portada propia del deseo {} no paso al libro {}: {}", origen, llegada.getId(), ex.getMessage());
+        }
     }
 
     /**
@@ -376,35 +398,7 @@ public class LibroServiceImpl implements LibroService {
         Ejemplar e = propio(yo, dto.getId());
         Obra o = e.getObra();
 
-        /* v1.2 (QA BI-07, BI-08): campo ausente = no se toca; campo enviado
-           como null = se vacia. El titulo no se puede vaciar. */
-        boolean datosDeObra = false;
-        if (dto.getTitulo() != null && !dto.getTitulo().isBlank()) {
-            o.setTitulo(dto.getTitulo().trim());
-            datosDeObra = true;
-        }
-        if (dto.tocar("autores", dto.getAutores())) {
-            o.setAutores(limpiar(dto.getAutores()));
-            datosDeObra = true;
-        }
-        if (dto.tocar("anio", dto.getAnio())) {
-            o.setAnio(dto.getAnio());
-            datosDeObra = true;
-        }
-        if (dto.tocar("editorial", dto.getEditorial())) {
-            o.setEditorial(vacioComoNulo(dto.getEditorial()));
-            datosDeObra = true;
-        }
-        if (dto.tocar("sinopsis", dto.getSinopsis())) {
-            o.setSinopsis(vacioComoNulo(dto.getSinopsis()));
-            datosDeObra = true;
-        }
-        if (dto.tocar("generos", dto.getGeneros())) {
-            /* Sinonimos al nombre canonico ("fantastico" -> "Fantasía"); lo demas, tal cual. */
-            o.setGeneros(ClasificadorDeMaterias.normalizarGeneros(dto.getGeneros()));
-            datosDeObra = true;
-        }
-        if (datosDeObra) {
+        if (datosDeObra(o, dto)) {
             /* Lo corregido a mano ya no lo pisa el taller. */
             o.setFuenteMetadatos(FuenteMetadatos.MANUAL);
             obras.save(o);
@@ -421,6 +415,64 @@ public class LibroServiceImpl implements LibroService {
 
         cambio(e, EntityChangeEvent.Accion.ACTUALIZAR, null);
         return ensamblador.uno(yo, e);
+    }
+
+    /**
+     * Los datos bibliograficos de {@code dto} sobre la obra (v1.2, QA BI-07, BI-08): campo ausente = no se toca;
+     * campo enviado como null = se vacia. El titulo no se puede vaciar. (0.7.0) Tambien saga, numero en la saga
+     * (sin saga no hay numero) e ISBN. Lo usan /save (a mano) y /datos/aplicar (Open Library).
+     *
+     * @return si cambio algun dato de la obra
+     */
+    static boolean datosDeObra(Obra o, LibroSaveDTO dto) {
+        boolean cambio = false;
+        if (dto.getTitulo() != null && !dto.getTitulo().isBlank()) {
+            o.setTitulo(dto.getTitulo().trim());
+            cambio = true;
+        }
+        if (dto.tocar("autores", dto.getAutores())) {
+            o.setAutores(limpiar(dto.getAutores()));
+            cambio = true;
+        }
+        if (dto.tocar("anio", dto.getAnio())) {
+            o.setAnio(dto.getAnio());
+            cambio = true;
+        }
+        if (dto.tocar("editorial", dto.getEditorial())) {
+            o.setEditorial(vacioComoNulo(dto.getEditorial()));
+            cambio = true;
+        }
+        if (dto.tocar("sinopsis", dto.getSinopsis())) {
+            o.setSinopsis(vacioComoNulo(dto.getSinopsis()));
+            cambio = true;
+        }
+        if (dto.tocar("generos", dto.getGeneros())) {
+            /* Sinonimos al nombre canonico ("fantastico" -> "Fantasía"); lo demas, tal cual. */
+            o.setGeneros(ClasificadorDeMaterias.normalizarGeneros(dto.getGeneros()));
+            cambio = true;
+        }
+        if (dto.tocar("isbn", dto.getIsbn())) {
+            o.setIsbn(isbnLimpio(dto.getIsbn()));
+            cambio = true;
+        }
+        if (dto.tocar("saga", dto.getSaga())) {
+            o.setSaga(vacioComoNulo(dto.getSaga()));
+            cambio = true;
+        }
+        if (dto.tocar("numeroSaga", dto.getNumeroSaga())) {
+            o.setNumeroSaga(dto.getNumeroSaga());
+            cambio = true;
+        }
+        if (o.getSaga() == null && o.getNumeroSaga() != null) o.setNumeroSaga(null);
+        return cambio;
+    }
+
+    /** (0.7.0) Solo cifras y X (ISBN-10); vacio = null. Un ISBN imposible (ni 10 ni 13) es dato invalido. */
+    static String isbnLimpio(String isbn) {
+        if (isbn == null || isbn.isBlank()) return null;
+        String limpio = ValidationUtils.isbnNormal(isbn);
+        ValidationUtils.exigir(limpio != null, Message.Msj.isbnInvalido, CodigoError.DATO_INVALIDO);
+        return limpio;
     }
 
     private static void cambiarTipo(Ejemplar e, TipoEjemplar tipo) {
@@ -502,6 +554,7 @@ public class LibroServiceImpl implements LibroService {
             ejemplares.delete(e);
             ejemplares.flush();
             obras.delete(obra);
+            if (obra.isPortadaPropia()) despuesDelCommit(() -> almacen.borrarPortadaDeObra(obra.getId()));
         } else {
             e.setArchivoSha256(archivo.getSha256());
             e.setArchivo(null);

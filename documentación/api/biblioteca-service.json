@@ -103,6 +103,21 @@
         ],
         "type" : "object"
       },
+      "AplicarDatosDTO" : {
+        "properties" : {
+          "datos" : {
+            "$ref" : "#/components/schemas/LibroSaveDTO"
+          },
+          "portadaId" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [
+          "datos"
+        ],
+        "type" : "object"
+      },
       "AudioEstadoPeticionDTO" : {
         "properties" : {
           "capitulo" : {
@@ -436,7 +451,8 @@
               "ANIO",
               "PROGRESO",
               "CALIFICACION",
-              "TERMINADO"
+              "TERMINADO",
+              "SAGA"
             ],
             "type" : "string"
           },
@@ -458,6 +474,14 @@
               "SIN_ESTADO"
             ],
             "type" : "string"
+          },
+          "sagas" : {
+            "items" : {
+              "type" : "string"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
           },
           "size" : {
             "format" : "int32",
@@ -580,6 +604,21 @@
           },
           "id" : {
             "format" : "uuid",
+            "type" : "string"
+          },
+          "isbn" : {
+            "maxLength" : 20,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "numeroSaga" : {
+            "maximum" : 9999.99,
+            "minimum" : 0,
+            "type" : "number"
+          },
+          "saga" : {
+            "maxLength" : 300,
+            "minLength" : 0,
             "type" : "string"
           },
           "sinopsis" : {
@@ -2432,6 +2471,71 @@
         ]
       }
     },
+    "/v1/libros/datos/aplicar" : {
+      "post" : {
+        "description" : "datos: como /save (ausente = no tocar), solo datos de la obra. portadaId: el del candidato; el servidor la descarga y la guarda como portada propia. Fuente OPEN_LIBRARY. Sin nada que aplicar, 120; portada que no llega, 503 y no se guarda nada.",
+        "operationId" : "aplicarDatos",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AplicarDatosDTO"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.0) Aplica los datos elegidos de un candidato (y su portada) a la obra",
+        "tags" : [
+          "Libros"
+        ]
+      }
+    },
+    "/v1/libros/datos/buscar/{ejemplarId}" : {
+      "post" : {
+        "description" : "Por ISBN si la obra lo tiene (y si no da nada, por titulo y primer autor). Solo sale de la casa el ISBN o el titulo y el autor. Cada candidato trae titulo, autores, anio, editorial, ISBN, sinopsis, generos (ya clasificados), saga y su numero, y la portada en miniatura (data:). Open Library caido o lento: 503 datosExternosNoDisponibles. Freno: busquedas por hora (429).",
+        "operationId" : "buscarDatos",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "ejemplarId",
+            "required" : true,
+            "schema" : {
+              "format" : "uuid",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.0) Buscar datos del libro en Open Library: hasta 3 candidatos, sin guardar nada",
+        "tags" : [
+          "Libros"
+        ]
+      }
+    },
     "/v1/libros/delete/{ejemplarId}" : {
       "post" : {
         "operationId" : "delete",
@@ -2755,6 +2859,86 @@
         "summary" : "(0.5.4) Marca leidos los libros terminados que se quedaron sin marcar; devuelve los marcados",
         "tags" : [
           "Libros"
+        ]
+      }
+    },
+    "/v1/portadas/{ejemplarId}.jpg" : {
+      "get" : {
+        "operationId" : "portadaPropia",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "ejemplarId",
+            "required" : true,
+            "schema" : {
+              "format" : "uuid",
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "header",
+            "name" : "Range",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.0) Portada propia del libro (JPEG), la elegida en «Buscar datos»",
+        "tags" : [
+          "Archivos"
+        ]
+      },
+      "head" : {
+        "operationId" : "portadaPropia_1",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "ejemplarId",
+            "required" : true,
+            "schema" : {
+              "format" : "uuid",
+              "type" : "string"
+            }
+          },
+          {
+            "in" : "header",
+            "name" : "Range",
+            "required" : false,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.0) Portada propia del libro (JPEG), la elegida en «Buscar datos»",
+        "tags" : [
+          "Archivos"
         ]
       }
     },

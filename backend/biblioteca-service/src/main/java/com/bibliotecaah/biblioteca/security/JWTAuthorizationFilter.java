@@ -40,7 +40,7 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
 
     /** Rutas (sin context-path) que aceptan el token por la URL. */
     static final Pattern RUTAS_CON_TOKEN_EN_URL =
-            Pattern.compile("^/v1/(archivos/.+|voces/[^/]+/muestra\\.mp3)$");
+            Pattern.compile("^/v1/(archivos/.+|voces/[^/]+/muestra\\.mp3|portadas/[^/]+\\.jpg)$");
 
     static final String TOKEN_INVALIDO =
             "{\"correct\":false,\"message\":\"Sesion invalida o vencida\",\"errorCode\":401}";

@@ -90,6 +90,34 @@ public class AlmacenDeArchivos {
         return raiz.resolve("muestras").resolve(vozId + ".mp3");
     }
 
+    /**
+     * (0.7.0) portadas/{obraId}.jpg: la portada propia de una obra (elegida en «Buscar datos»). Va por obra y no por
+     * archivo: el archivo se comparte entre usuarios con el mismo fichero y la obra no (una por ejemplar).
+     */
+    public Path portadaDeObra(UUID obraId) {
+        return raiz.resolve("portadas").resolve(obraId + ".jpg");
+    }
+
+    /** (0.7.0) Escribe la portada propia de una obra de una vez (temporal y mover: nunca queda a medias). */
+    public void guardarPortadaDeObra(UUID obraId, byte[] jpeg) throws IOException {
+        Path destino = portadaDeObra(obraId);
+        Files.createDirectories(destino.getParent());
+        Path tmp = Files.createTempFile(destino.getParent(), "portada-", ".part");
+        try {
+            Files.write(tmp, jpeg);
+            Files.move(tmp, destino, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
+    /** (0.7.0) Borra la portada propia de una obra que ya no existe. Nunca lanza: deja log. */
+    public void borrarPortadaDeObra(UUID obraId) {
+        if (!disponible()) return;
+        borrarUno(portadaDeObra(obraId));
+    }
+
     public Path buzon() {
         return raiz.resolve("buzon");
     }

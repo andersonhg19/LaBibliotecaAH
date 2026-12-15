@@ -14,6 +14,9 @@ public interface ArchivoService {
 
     Binario portada(UUID archivoId);
 
+    /** (0.7.0) portadas/{obraId}.jpg de la obra de TU ejemplar, si tiene portada propia. */
+    Binario portadaPropia(UUID ejemplarId);
+
     Binario original(UUID archivoId);
 
     Binario audio(UUID archivoId, String vozId, String fichero);

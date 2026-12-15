@@ -4,6 +4,9 @@ import com.bibliotecaah.biblioteca.enums.EstadoLectura;
 import com.bibliotecaah.biblioteca.enums.TipoEjemplar;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -14,6 +17,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -64,6 +68,17 @@ public class LibroSaveDTO {
     private Double calificacion;
     private Boolean favorito;
     private TipoEjemplar tipo;
+    /** (0.7.0, v1.13) Saga o serie; null = vaciar (el numero se vacia con ella). */
+    @Size(max = 300, message = "{validacion.maximo}")
+    private String saga;
+    /** (0.7.0) Lugar en la saga, 0 a 9999.99 (1.5 = entre el 1 y el 2); null = vaciar. */
+    @DecimalMin(value = "0", message = "{validacion.rango}")
+    @DecimalMax(value = "9999.99", message = "{validacion.rango}")
+    @Digits(integer = 4, fraction = 2, message = "{validacion.rango}")
+    private BigDecimal numeroSaga;
+    /** (0.7.0) ISBN-10 o ISBN-13 (guiones y espacios se quitan); null = vaciar. */
+    @Size(max = 20, message = "{validacion.maximo}")
+    private String isbn;
 
     /** Los campos que llegaron en el JSON, aunque fuera con null. */
     @JsonIgnore
@@ -114,6 +129,21 @@ public class LibroSaveDTO {
     public void setEtiquetas(List<String> etiquetas) {
         this.etiquetas = etiquetas;
         marcar("etiquetas");
+    }
+
+    public void setSaga(String saga) {
+        this.saga = saga;
+        marcar("saga");
+    }
+
+    public void setNumeroSaga(BigDecimal numeroSaga) {
+        this.numeroSaga = numeroSaga;
+        marcar("numeroSaga");
+    }
+
+    public void setIsbn(String isbn) {
+        this.isbn = isbn;
+        marcar("isbn");
     }
 
     public void setCalificacion(Double calificacion) {

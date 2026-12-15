@@ -53,4 +53,11 @@ public final class ValidationUtils {
         throw new ValidationException(e.getTipo() == TipoEjemplar.DESEO ? Message.Msj.libroSinArchivo
                 : Message.Msj.libroSoloRegistro, CodigoError.DATO_INVALIDO);
     }
+
+    /** (0.7.0) Un ISBN-10 o ISBN-13 como cifras (y X final), sin guiones ni espacios; null si no lo es. */
+    public static String isbnNormal(String isbn) {
+        if (isbn == null) return null;
+        String limpio = isbn.replaceAll("[^0-9Xx]", "").toUpperCase(java.util.Locale.ROOT);
+        return limpio.matches("\\d{9}[\\dX]|\\d{13}") ? limpio : null;
+    }
 }
