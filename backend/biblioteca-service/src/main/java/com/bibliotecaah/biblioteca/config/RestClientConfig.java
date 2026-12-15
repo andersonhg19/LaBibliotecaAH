@@ -81,13 +81,25 @@ public class RestClientConfig {
     }
 
     /**
-     * (0.7.3) Wikidata (query.wikidata.org, SPARQL) para las sagas: 3 s de conexion y 10 s de lectura, el mismo
-     * User-Agent generico y sin seguir redirecciones (la respuesta llega siempre del mismo sitio).
+     * (0.7.3) Wikidata, la API de entidades (www.wikidata.org/w/api.php: wbsearchentities, wbgetentities): 3 s de
+     * conexion y 8 s de lectura, el mismo User-Agent generico y sin seguir redirecciones.
      */
     @Bean
-    public RestClient clienteDeWikidata(@Value("${biblioteca.wikidata.url:https://query.wikidata.org}") String url,
+    public RestClient clienteDeWikidata(@Value("${biblioteca.wikidata.url:https://www.wikidata.org}") String url,
                                         @Value("${biblioteca.wikidata.timeout-conexion-ms:3000}") int conexion,
-                                        @Value("${biblioteca.wikidata.timeout-lectura-ms:10000}") int lectura) {
+                                        @Value("${biblioteca.wikidata.timeout-lectura-ms:8000}") int lectura) {
+        return haciaFuera(url, conexion, lectura, HttpClient.Redirect.NEVER);
+    }
+
+    /**
+     * (0.7.3) SPARQL de Wikidata (query.wikidata.org), solo para listar las obras de una serie que no dice sus partes
+     * (consulta por objeto, rapida), con su propio tiempo: 3 s de conexion y 6 s de lectura.
+     */
+    @Bean
+    public RestClient clienteDeWikidataSparql(
+            @Value("${biblioteca.wikidata.sparql-url:https://query.wikidata.org}") String url,
+            @Value("${biblioteca.wikidata.timeout-conexion-ms:3000}") int conexion,
+            @Value("${biblioteca.wikidata.sparql-timeout-lectura-ms:6000}") int lectura) {
         return haciaFuera(url, conexion, lectura, HttpClient.Redirect.NEVER);
     }
 

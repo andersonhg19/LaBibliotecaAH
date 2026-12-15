@@ -1123,7 +1123,7 @@ editorial), y sagas a medias (un tomo con saga y sus hermanos del mismo autor si
 
 | Qué | Cómo |
 | --- | --- |
-| Wikidata | `WikidataClient`: SPARQL sin clave. Busca la obra por título (es/en, etiquetas y alias), exige mismo autor y título ≥ 0,9; lee P179 (serie) y P1545 (número) y lista la serie entera para el total. ~1 petición/s, caché de 24 h (sin guardar fallos), User-Agent genérico, 3 s de conexión y 10 s de lectura. Caído: sin saga, el resto sigue |
+| Wikidata | `WikidataClient`, sin clave. Revisión en la QA de casa: la búsqueda por etiqueta en SPARQL se cortaba siempre por tiempo, así que va por la API de entidades: `wbsearchentities` del título (es/en; si no, el autor y sus obras con `haswbstatement:P50`, que encuentra «La Élite» por «The Elite»), `wbgetentities` de los candidatos (P31 obra escrita, nunca película o álbum; P50 por la etiqueta del autor; P179 y P1545 en la entidad de la obra) y de la serie (P527, o un SPARQL rápido por objeto con 6 s). ~1 petición/s, caché de 24 h (sin guardar fallos), User-Agent genérico. Caído: sin saga, el resto sigue |
 | Orden | Saga: Wikidata → título/archivo/grupo (0.7.2) → Open Library. Si ya tenía saga y Wikidata dice la misma, solo el total |
 | Total | `total_saga` (V13) y `EjemplarDTO.totalSaga`: «Libro 2 de 5 · Saga» en la ficha (`textoSaga`). Renombrar la saga a mano lo vacía |
 | Colecciones | `ColeccionesEditoriales`: lista de nombres y prefijos («Colección…», «Biblioteca…», «Novela…»…) que nunca son saga, en Wikidata y en Open Library (también en «Buscar datos»). Una serie de Wikidata de autores distintos sin numerar tampoco |

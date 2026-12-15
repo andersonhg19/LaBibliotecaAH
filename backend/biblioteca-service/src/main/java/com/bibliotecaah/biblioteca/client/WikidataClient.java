@@ -9,33 +9,45 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriBuilder;
 
 import java.math.BigDecimal;
+import java.net.URI;
+import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * (0.7.3) Sagas desde Wikidata (SPARQL en query.wikidata.org, sin clave). Open Library casi nunca dice la serie de
- * un libro (el ensayo de la 0.7.2 en produccion encontro 3 de 78, y una era una coleccion editorial); Wikidata si:
- * «parte de la serie» (P179) con su «numero en la serie» (P1545).
+ * (0.7.3) Sagas desde Wikidata, sin clave. Open Library casi nunca dice la serie de un libro (el ensayo de la 0.7.2 en
+ * produccion encontro 3 de 78, y una era una coleccion editorial); Wikidata si: «parte de la serie» (P179) con su
+ * «numero en la serie» (P1545), en la entidad de la OBRA.
  *
- * <ul>
- *   <li>{@link #sagaDe}: busca la obra por titulo (etiqueta o alias en español o ingles, con la busqueda de
- *       entidades de Wikidata) y se queda con la que tiene el MISMO autor (P50) y un titulo casi igual (≥ 0,9).</li>
- *   <li>{@link #serie}: todas las obras de esa serie con su numero y sus titulos, para poner la saga a los hermanos
- *       y saber el TOTAL («Libro 2 de 5»).</li>
- * </ul>
- * Solo sale el titulo del libro (y el identificador Q de la serie); nada del usuario. Una peticion por segundo como
- * mucho, cache de 24 h y User-Agent generico. Si Wikidata no responde, no hay saga (nunca rompe el completado).
+ * <p>Revision 0.7.3 (QA de casa): la busqueda por etiqueta en SPARQL tardaba mas que el tiempo de espera y se cortaba
+ * siempre. Ahora va por la API de entidades, que responde en menos de medio segundo:</p>
+ * <ol>
+ *   <li>{@code wbsearchentities} del titulo (es y en); si no sale, busca al autor y luego sus obras con ese titulo
+ *       ({@code list=search} con {@code haswbstatement:P50=Q…}: encuentra «La Élite» por su etiqueta «The Elite»).</li>
+ *   <li>{@code wbgetentities} de los candidatos: tiene que ser una obra escrita (P31: obra literaria, novela, libro…;
+ *       nunca una pelicula, un album o una edicion), del MISMO autor (P50, por su etiqueta), con titulo casi igual
+ *       (≥ 0,9, etiquetas y alias es/en) y con serie (P179).</li>
+ *   <li>La serie: su nombre (es; si no, en, sin «series») y sus partes (P527 o, si no las dice, un SPARQL rapido por
+ *       objeto con su propio tiempo), con el numero de cada una para el TOTAL.</li>
+ * </ol>
+ * Solo sale el titulo del libro, el nombre del autor o de la saga e identificadores Q; nada del usuario. Una peticion
+ * por segundo como mucho, cache de 24 h (los fallos no se guardan) y User-Agent generico. Si Wikidata no responde, no
+ * hay saga (nunca rompe el completado).
  */
 @Slf4j
 @Component
@@ -51,14 +63,31 @@ public class WikidataClient {
     public record SagaWikidata(Serie serie, BigDecimal numero) { }
 
     static final double TITULO_MINIMO = 0.9;
-    static final int MAXIMO_EN_CACHE = 2000;
+    static final int MAXIMO_EN_CACHE = 5000;
+    static final int MAXIMO_PARTES = 60;
     static final long VIGENCIA_MS = 24L * 60 * 60 * 1000;
     private static final Pattern QID = Pattern.compile("^Q\\d{1,12}$");
     private static final Pattern NUMERO = Pattern.compile("^\\d{1,3}(?:[.,]\\d{1,2})?$");
+    private static final String IDIOMAS = "es|en|mul";
+    /**
+     * Lo que cuenta como obra escrita (P31): obra literaria, novela, libro, obra escrita, novela corta, cuento,
+     * coleccion de cuentos, novela grafica, novela ligera, poemario, ensayo, obra de teatro, manga, historieta.
+     */
+    static final Set<String> OBRAS = Set.of("Q7725634", "Q8261", "Q571", "Q47461344", "Q149537", "Q49084", "Q1279564",
+            "Q725377", "Q747381", "Q5185279", "Q35760", "Q25379", "Q21198342", "Q1004", "Q838795", "Q12308638",
+            "Q17518461", "Q3238337");
+
+    /** Lo minimo de una entidad, para la cache (nunca la entidad entera: algunas pesan cientos de KB). */
+    record Ficha(String qid, List<String> titulos, String nombreEs, String nombreEn, String nombreMul,
+                 Set<String> tipos, List<String> autores, List<Parte> series, List<Parte> partes, BigDecimal numero) { }
+
+    /** Un valor Q con su «numero en la serie» (P1545) si lo trae. */
+    record Parte(String qid, BigDecimal numero) { }
 
     private record Guardado(Object valor, long hasta) { }
 
     private final RestClient api;
+    private final RestClient sparql;
     private final boolean habilitado;
     private final long pausaMs;
     private final Map<String, Guardado> cache = new LinkedHashMap<>(64, 0.75f, true) {
@@ -70,38 +99,50 @@ public class WikidataClient {
     private long siguienteTurno;
 
     public WikidataClient(@Qualifier("clienteDeWikidata") RestClient api,
+                          @Qualifier("clienteDeWikidataSparql") RestClient sparql,
                           @Value("${biblioteca.wikidata.habilitado:true}") boolean habilitado,
                           @Value("${biblioteca.wikidata.pausa-ms:1000}") long pausaMs) {
         this.api = api;
+        this.sparql = sparql;
         this.habilitado = habilitado;
         this.pausaMs = pausaMs;
     }
 
-    /** La saga de un libro segun Wikidata (titulo casi igual y mismo autor), o vacio. Nunca lanza. */
+    // ------------------------------------------------------------------ lo publico
+
+    /** La saga de un libro segun Wikidata (obra escrita, titulo casi igual y mismo autor), o vacio. Nunca lanza. */
     public Optional<SagaWikidata> sagaDe(String titulo, List<String> autores) {
         if (!habilitado || titulo == null || titulo.isBlank() || autores == null || autores.isEmpty()) {
             return Optional.empty();
         }
-        String buscado = CoincidenciaDeLibro.sinSubtitulo(titulo).trim();
-        List<Encontrada> encontradas = enCache("buscar:" + buscado.toLowerCase(java.util.Locale.ROOT),
-                () -> buscar(buscado));
-        if (encontradas == null) return Optional.empty();
-        Encontrada mejor = encontradas.stream()
-                .filter(x -> Boolean.TRUE.equals(CoincidenciaDeLibro.mismoAutor(autores, x.autores())))
-                .filter(x -> similitud(titulo, x.titulos()) >= TITULO_MINIMO)
-                .max(Comparator.comparingDouble(x -> similitud(titulo, x.titulos())))
-                .orElse(null);
-        if (mejor == null) return Optional.empty();
-        Serie s = serie(mejor.serieQid()).orElse(null);
-        if (s == null) return Optional.empty();
-        return Optional.of(new SagaWikidata(s, mejor.numero()));
+        try {
+            String buscado = nfc(CoincidenciaDeLibro.sinSubtitulo(titulo).trim());
+            Set<String> ids = new LinkedHashSet<>(buscarEntidades(buscado, "es"));
+            ids.addAll(buscarEntidades(buscado, "en"));
+            Elegida primera = elegir(titulo, autores, ids);
+            Elegida e = primera != null ? primera : elegir(titulo, autores, porAutor(buscado, autores.get(0)));
+            if (e == null) return Optional.empty();
+            Serie s = serie(e.serie().qid()).orElse(null);
+            if (s == null) return Optional.empty();
+            BigDecimal numero = e.serie().numero() != null ? e.serie().numero() : e.ficha().numero();
+            if (numero == null) {
+                numero = s.miembros().stream().filter(m -> m.qid().equals(e.ficha().qid())).map(Miembro::numero)
+                        .filter(java.util.Objects::nonNull).findFirst().orElse(null);
+            }
+            return Optional.of(new SagaWikidata(s, numero));
+        } catch (SinRespuesta ex) {
+            return Optional.empty();
+        }
     }
 
     /** La serie con sus obras; vacio si no responde, si es una coleccion editorial o si no parece una saga. */
     public Optional<Serie> serie(String qid) {
         if (!habilitado || qid == null || !QID.matcher(qid).matches()) return Optional.empty();
-        Serie s = enCache("serie:" + qid, () -> pedirSerie(qid));
-        return Optional.ofNullable(s);
+        try {
+            return Optional.ofNullable(enCache("serie:" + qid, () -> armarSerie(qid)));
+        } catch (SinRespuesta ex) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -112,42 +153,22 @@ public class WikidataClient {
         if (!habilitado || nombre == null || nombre.isBlank() || autores == null || autores.isEmpty()) {
             return Optional.empty();
         }
-        String buscado = nombre.trim();
-        List<String[]> candidatas = enCache("nombre:" + buscado.toLowerCase(java.util.Locale.ROOT),
-                () -> buscarSeries(buscado));
-        if (candidatas == null) return Optional.empty();
-        for (String[] c : candidatas) {
-            if (similitud(nombre, partir(c[1])) < TITULO_MINIMO) continue;
-            Serie s = serie(c[0]).orElse(null);
-            if (s != null && s.miembros().stream()
-                    .anyMatch(m -> Boolean.TRUE.equals(CoincidenciaDeLibro.mismoAutor(autores, m.autores())))) {
-                return Optional.of(s);
+        try {
+            String buscado = nfc(nombre.trim());
+            Set<String> ids = new LinkedHashSet<>(buscarEntidades(buscado, "es"));
+            ids.addAll(buscarEntidades(buscado, "en"));
+            for (Ficha f : fichas(ids).values()) {
+                if (similitud(nombre, nombresDeSerie(f)) < TITULO_MINIMO) continue;
+                Serie s = serie(f.qid()).orElse(null);
+                if (s != null && s.miembros().stream()
+                        .anyMatch(m -> Boolean.TRUE.equals(CoincidenciaDeLibro.mismoAutor(autores, m.autores())))) {
+                    return Optional.of(s);
+                }
             }
+            return Optional.empty();
+        } catch (SinRespuesta ex) {
+            return Optional.empty();
         }
-        return Optional.empty();
-    }
-
-    /** Las series (algo es «parte de» ellas) con ese nombre: [qid, nombres separados por «|»]. */
-    private List<String[]> buscarSeries(String nombre) {
-        String consulta = """
-                SELECT ?serie (GROUP_CONCAT(DISTINCT ?n; separator="|") AS ?nombres) WHERE {
-                  { SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org";
-                      wikibase:api "EntitySearch"; mwapi:search "%1$s"; mwapi:language "es".
-                      ?serie wikibase:apiOutputItem mwapi:item. } }
-                  UNION
-                  { SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org";
-                      wikibase:api "EntitySearch"; mwapi:search "%1$s"; mwapi:language "en".
-                      ?serie wikibase:apiOutputItem mwapi:item. } }
-                  FILTER EXISTS { ?obra wdt:P179 ?serie }
-                  OPTIONAL { ?serie rdfs:label|skos:altLabel ?n . FILTER(LANG(?n) IN ("es", "en", "mul")) }
-                } GROUP BY ?serie LIMIT 10""".formatted(literal(nombre));
-        JsonNode filas = pedir(consulta);
-        List<String[]> r = new ArrayList<>();
-        for (JsonNode f : filas) {
-            String q = qidDe(valor(f, "serie"));
-            if (q != null) r.add(new String[] {q, valor(f, "nombres")});
-        }
-        return r;
     }
 
     /** ¿Este libro (titulo y autores) es la obra {@code m} de la serie? */
@@ -162,73 +183,140 @@ public class WikidataClient {
         return mejor;
     }
 
-    // ------------------------------------------------------------------ consultas
+    // ------------------------------------------------------------------ la obra
 
-    private record Encontrada(String qid, List<String> titulos, List<String> autores, String serieQid,
-                              BigDecimal numero) { }
+    private record Elegida(Ficha ficha, Parte serie, double similitud) { }
 
-    private List<Encontrada> buscar(String titulo) {
-        String t = literal(titulo);
-        String consulta = """
-                SELECT ?item ?serie ?ord ?ord2
-                  (GROUP_CONCAT(DISTINCT ?t; separator="|") AS ?titulos)
-                  (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?autores) WHERE {
-                  { SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org";
-                      wikibase:api "EntitySearch"; mwapi:search "%1$s"; mwapi:language "es".
-                      ?item wikibase:apiOutputItem mwapi:item. } }
-                  UNION
-                  { SERVICE wikibase:mwapi { bd:serviceParam wikibase:endpoint "www.wikidata.org";
-                      wikibase:api "EntitySearch"; mwapi:search "%1$s"; mwapi:language "en".
-                      ?item wikibase:apiOutputItem mwapi:item. } }
-                  ?item p:P179 ?st . ?st ps:P179 ?serie .
-                  OPTIONAL { ?st pq:P1545 ?ord }
-                  OPTIONAL { ?item wdt:P1545 ?ord2 }
-                  ?item wdt:P50 ?autor .
-                  OPTIONAL { ?autor rdfs:label ?a . FILTER(LANG(?a) IN ("es", "en", "mul")) }
-                  OPTIONAL { ?item rdfs:label|skos:altLabel ?t . FILTER(LANG(?t) IN ("es", "en", "mul")) }
-                } GROUP BY ?item ?serie ?ord ?ord2 LIMIT 60""".formatted(t);
-        JsonNode filas = pedir(consulta);
-        List<Encontrada> r = new ArrayList<>();
-        for (JsonNode f : filas) {
-            String item = qidDe(valor(f, "item"));
-            String serie = qidDe(valor(f, "serie"));
-            if (item == null || serie == null) continue;
-            r.add(new Encontrada(item, partir(valor(f, "titulos")), partir(valor(f, "autores")), serie,
-                    numero(valor(f, "ord"), valor(f, "ord2"))));
+    /** De esos candidatos, la obra escrita con serie, mismo autor y titulo casi igual (la mas parecida). */
+    private Elegida elegir(String titulo, List<String> autores, Collection<String> ids) {
+        if (ids.isEmpty()) return null;
+        List<Elegida> buenas = new ArrayList<>();
+        Map<String, Ficha> f = fichas(ids);
+        Set<String> autoresIds = new LinkedHashSet<>();
+        for (Ficha x : f.values()) {
+            if (esObra(x) && !x.series().isEmpty() && similitud(titulo, x.titulos()) >= TITULO_MINIMO) {
+                autoresIds.addAll(x.autores());
+            }
+        }
+        if (autoresIds.isEmpty()) return null;
+        Map<String, List<String>> nombres = nombres(autoresIds);
+        for (Ficha x : f.values()) {
+            if (!esObra(x) || x.series().isEmpty()) continue;
+            double sim = similitud(titulo, x.titulos());
+            if (sim < TITULO_MINIMO) continue;
+            List<String> suyos = new ArrayList<>();
+            x.autores().forEach(a -> suyos.addAll(nombres.getOrDefault(a, List.of())));
+            if (!Boolean.TRUE.equals(CoincidenciaDeLibro.mismoAutor(autores, suyos))) continue;
+            Parte serie = x.series().stream().filter(p -> p.numero() != null).findFirst().orElse(x.series().get(0));
+            buenas.add(new Elegida(x, serie, sim));
+        }
+        return buenas.stream().max(Comparator.comparingDouble(Elegida::similitud)).orElse(null);
+    }
+
+    private static boolean esObra(Ficha f) {
+        return f.tipos().stream().anyMatch(OBRAS::contains);
+    }
+
+    /**
+     * Cuando el titulo no sale tal cual (p. ej. el libro en español y Wikidata solo con la etiqueta inglesa): el autor
+     * por su nombre y, de sus obras, las que encajan con el titulo (busqueda de texto de Wikidata).
+     */
+    private List<String> porAutor(String titulo, String autor) {
+        List<String> r = new ArrayList<>();
+        if (autor == null || autor.isBlank()) return r;
+        List<String> candidatos = enCache("autor:" + clave(autor), () -> {
+            List<String> ids = new ArrayList<>();
+            JsonNode res = get(u -> u.path("/w/api.php").queryParam("action", "wbsearchentities")
+                    .queryParam("search", "{s}").queryParam("language", "es").queryParam("type", "item")
+                    .queryParam("limit", "5").queryParam("format", "json").build(nfc(autor.trim())));
+            for (JsonNode x : res.path("search")) {
+                String etiqueta = x.path("label").asText("");
+                if (Boolean.TRUE.equals(CoincidenciaDeLibro.mismoAutor(List.of(autor), List.of(etiqueta)))
+                        && QID.matcher(x.path("id").asText("")).matches() && ids.size() < 2) {
+                    ids.add(x.path("id").asText());
+                }
+            }
+            return ids;
+        });
+        String palabras = sinArticulo(titulo);
+        for (String a : candidatos) {
+            r.addAll(enCache("obras:" + a + ":" + clave(palabras), () -> {
+                List<String> ids = new ArrayList<>();
+                JsonNode res = get(u -> u.path("/w/api.php").queryParam("action", "query").queryParam("list", "search")
+                        .queryParam("srsearch", "{s}").queryParam("srlimit", "10").queryParam("srprop", "")
+                        .queryParam("format", "json").build(palabras + " haswbstatement:P50=" + a));
+                for (JsonNode x : res.path("query").path("search")) {
+                    String q = x.path("title").asText("");
+                    if (QID.matcher(q).matches()) ids.add(q);
+                }
+                return ids;
+            }));
         }
         return r;
     }
 
-    private Serie pedirSerie(String qid) {
-        String consulta = """
-                SELECT ?item ?ord ?ord2 ?nombreEs ?nombreEn
-                  (GROUP_CONCAT(DISTINCT ?t; separator="|") AS ?titulos)
-                  (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?autores) WHERE {
-                  ?item p:P179 ?st . ?st ps:P179 wd:%1$s .
-                  OPTIONAL { ?st pq:P1545 ?ord }
-                  OPTIONAL { ?item wdt:P1545 ?ord2 }
-                  ?item wdt:P50 ?autor .
-                  OPTIONAL { ?autor rdfs:label ?a . FILTER(LANG(?a) IN ("es", "en", "mul")) }
-                  OPTIONAL { ?item rdfs:label|skos:altLabel ?t . FILTER(LANG(?t) IN ("es", "en", "mul")) }
-                  OPTIONAL { wd:%1$s rdfs:label ?nombreEs . FILTER(LANG(?nombreEs) = "es") }
-                  OPTIONAL { wd:%1$s rdfs:label ?nombreEn . FILTER(LANG(?nombreEn) IN ("en", "mul")) }
-                } GROUP BY ?item ?ord ?ord2 ?nombreEs ?nombreEn LIMIT 300""".formatted(qid);
-        JsonNode filas = pedir(consulta);
-        if (filas.isEmpty()) return null;
-        String nombreEs = null;
-        String nombreEn = null;
-        Map<String, Miembro> miembros = new LinkedHashMap<>();
-        for (JsonNode f : filas) {
-            if (nombreEs == null) nombreEs = valor(f, "nombreEs");
-            if (nombreEn == null) nombreEn = valor(f, "nombreEn");
-            String item = qidDe(valor(f, "item"));
-            if (item == null) continue;
-            Miembro nuevo = new Miembro(item, partir(valor(f, "titulos")), partir(valor(f, "autores")),
-                    numero(valor(f, "ord"), valor(f, "ord2")));
-            /* La misma obra puede salir con varias filas (dos numeros, dos nombres): la primera con numero. */
-            miembros.merge(item, nuevo, (viejo, otro) -> viejo.numero() != null ? viejo : otro);
+    // ------------------------------------------------------------------ la serie
+
+    private Serie armarSerie(String qid) {
+        Ficha s = fichas(List.of(qid)).get(qid);
+        if (s == null) return null;
+        String nombre = s.nombreEs() != null ? s.nombreEs() : s.nombreEn() != null ? sinSeries(s.nombreEn()) : s.nombreMul();
+        Map<String, BigDecimal> partes = new LinkedHashMap<>();
+        for (Parte p : s.partes()) partes.putIfAbsent(p.qid(), p.numero());
+        if (partes.isEmpty()) {
+            for (String q : obrasDeLaSerie(qid)) partes.putIfAbsent(q, null);
         }
-        return evaluar(qid, nombreEs != null ? nombreEs : nombreEn, new ArrayList<>(miembros.values()));
+        if (partes.isEmpty()) return null;
+        List<String> ids = partes.keySet().stream().limit(MAXIMO_PARTES).toList();
+        Map<String, Ficha> obras = fichas(ids);
+        Set<String> autoresIds = new LinkedHashSet<>();
+        obras.values().forEach(o -> autoresIds.addAll(o.autores()));
+        Map<String, List<String>> nombres = nombres(autoresIds);
+        List<Miembro> miembros = new ArrayList<>();
+        for (String q : ids) {
+            Ficha o = obras.get(q);
+            if (o == null) continue;
+            BigDecimal numero = o.series().stream().filter(p -> p.qid().equals(qid) && p.numero() != null)
+                    .map(Parte::numero).findFirst().orElse(partes.get(q));
+            List<String> autores = new ArrayList<>();
+            o.autores().forEach(a -> autores.addAll(nombres.getOrDefault(a, List.of())));
+            miembros.add(new Miembro(q, o.titulos(), autores, numero));
+        }
+        return evaluar(qid, nombre, miembros);
+    }
+
+    /** «Robert Langdon series» → «Robert Langdon». */
+    static String sinSeries(String s) {
+        return s.replaceAll("(?i)\\s+(book |novel |novels |)series$", "").replaceAll("(?i)\\s*\\((book |)series\\)$", "")
+                .trim();
+    }
+
+    private static List<String> nombresDeSerie(Ficha f) {
+        List<String> r = new ArrayList<>(f.titulos());
+        if (f.nombreEn() != null) r.add(sinSeries(f.nombreEn()));
+        return r;
+    }
+
+    /** SPARQL rapido por objeto (las obras que dicen ser de esta serie), solo si la serie no lista sus partes. */
+    private List<String> obrasDeLaSerie(String qid) {
+        String consulta = "SELECT ?w WHERE { ?w wdt:P179 wd:" + qid + " } LIMIT " + MAXIMO_PARTES;
+        turno();
+        try {
+            JsonNode r = sparql.get().uri(u -> u.path("/sparql").queryParam("query", "{q}").queryParam("format", "json")
+                            .build(consulta))
+                    .header("Accept", "application/sparql-results+json").retrieve().body(JsonNode.class);
+            List<String> ids = new ArrayList<>();
+            if (r == null) throw new SinRespuesta("SPARQL sin cuerpo");
+            for (JsonNode f : r.path("results").path("bindings")) {
+                String uri = f.path("w").path("value").asText("");
+                String q = uri.substring(uri.lastIndexOf('/') + 1);
+                if (QID.matcher(q).matches()) ids.add(q);
+            }
+            return ids;
+        } catch (RestClientException ex) {
+            log.warn("Wikidata (SPARQL) no respondio: {}", ex.getMessage());
+            throw new SinRespuesta(ex.getMessage());
+        }
     }
 
     /**
@@ -259,6 +347,122 @@ public class WikidataClient {
         return false;
     }
 
+    // ------------------------------------------------------------------ la API de entidades
+
+    private List<String> buscarEntidades(String texto, String idioma) {
+        return enCache("buscar:" + idioma + ":" + clave(texto), () -> {
+            JsonNode res = get(u -> u.path("/w/api.php").queryParam("action", "wbsearchentities")
+                    .queryParam("search", "{s}").queryParam("language", idioma).queryParam("uselang", idioma)
+                    .queryParam("type", "item").queryParam("limit", "10").queryParam("format", "json").build(texto));
+            /* Solo las que casi coinciden (etiqueta, o el alias por el que salio): asi no se piden las fichas de
+               peliculas, albumes y demas con otro nombre, que pesan. */
+            List<String> ids = new ArrayList<>();
+            for (JsonNode x : res.path("search")) {
+                String q = x.path("id").asText("");
+                List<String> nombres = new ArrayList<>();
+                nombres.add(x.path("label").asText(""));
+                nombres.add(x.path("match").path("text").asText(""));
+                x.path("aliases").forEach(a -> nombres.add(a.asText("")));
+                if (QID.matcher(q).matches() && similitud(texto, nombres) >= TITULO_MINIMO) ids.add(q);
+            }
+            return ids;
+        });
+    }
+
+    /** Las fichas de esas entidades (de la cache o en tandas de 50 con wbgetentities). */
+    private Map<String, Ficha> fichas(Collection<String> ids) {
+        return porTandas(ids, "ficha:", "labels|aliases|claims", WikidataClient::ficha);
+    }
+
+    /** Las etiquetas (es/en/mul) de esas entidades: para comparar autores por su nombre. */
+    private Map<String, List<String>> nombres(Collection<String> ids) {
+        return porTandas(ids, "nombre:", "labels|aliases", e -> textos(e));
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> Map<String, T> porTandas(Collection<String> ids, String prefijo, String props, Function<JsonNode, T> leer) {
+        Map<String, T> r = new LinkedHashMap<>();
+        List<String> faltan = new ArrayList<>();
+        synchronized (cache) {
+            for (String q : ids) {
+                Guardado g = cache.get(prefijo + q);
+                if (g != null && g.hasta() > System.currentTimeMillis()) {
+                    if (g.valor() != null) r.put(q, (T) g.valor());
+                } else if (QID.matcher(q).matches() && !faltan.contains(q)) {
+                    faltan.add(q);
+                }
+            }
+        }
+        for (int i = 0; i < faltan.size(); i += 50) {
+            List<String> tanda = faltan.subList(i, Math.min(faltan.size(), i + 50));
+            JsonNode res = get(u -> u.path("/w/api.php").queryParam("action", "wbgetentities")
+                    .queryParam("ids", String.join("|", tanda)).queryParam("props", "{p}")
+                    .queryParam("languages", "{l}").queryParam("format", "json").build(props, IDIOMAS));
+            JsonNode entidades = res.path("entities");
+            for (String q : tanda) {
+                JsonNode e = entidades.get(q);
+                T valor = e == null || e.has("missing") ? null : leer.apply(e);
+                synchronized (cache) {
+                    cache.put(prefijo + q, new Guardado(valor, System.currentTimeMillis() + VIGENCIA_MS));
+                }
+                if (valor != null) r.put(q, valor);
+            }
+        }
+        return r;
+    }
+
+    static Ficha ficha(JsonNode e) {
+        JsonNode c = e.path("claims");
+        Set<String> tipos = new HashSet<>();
+        for (Parte p : partes(c.path("P31"))) tipos.add(p.qid());
+        List<String> autores = partes(c.path("P50")).stream().map(Parte::qid).toList();
+        BigDecimal numero = null;
+        for (JsonNode x : c.path("P1545")) {
+            numero = numero(x.path("mainsnak").path("datavalue").path("value").asText(null));
+            if (numero != null) break;
+        }
+        return new Ficha(e.path("id").asText(), textos(e), etiqueta(e, "es"), etiqueta(e, "en"), etiqueta(e, "mul"),
+                tipos, autores, partes(c.path("P179")), partes(c.path("P527")), numero);
+    }
+
+    /** Los valores Q de una propiedad, con su calificador P1545 (numero en la serie) si lo hay. */
+    private static List<Parte> partes(JsonNode declaraciones) {
+        List<Parte> r = new ArrayList<>();
+        for (JsonNode x : declaraciones) {
+            if ("deprecated".equals(x.path("rank").asText())) continue;
+            String q = x.path("mainsnak").path("datavalue").path("value").path("id").asText("");
+            if (!QID.matcher(q).matches()) continue;
+            BigDecimal n = null;
+            for (JsonNode cal : x.path("qualifiers").path("P1545")) {
+                n = numero(cal.path("datavalue").path("value").asText(null));
+                if (n != null) break;
+            }
+            r.add(new Parte(q, n));
+        }
+        return r;
+    }
+
+    private static String etiqueta(JsonNode e, String idioma) {
+        String s = e.path("labels").path(idioma).path("value").asText(null);
+        return s == null || s.isBlank() ? null : s;
+    }
+
+    /** Etiquetas y alias en es/en/mul. */
+    private static List<String> textos(JsonNode e) {
+        Set<String> r = new LinkedHashSet<>();
+        for (String idioma : IDIOMAS.split("\\|")) {
+            String l = etiqueta(e, idioma);
+            if (l != null) r.add(l);
+            for (JsonNode a : e.path("aliases").path(idioma)) {
+                String s = a.path("value").asText("");
+                if (!s.isBlank()) r.add(s);
+            }
+        }
+        return List.copyOf(r);
+    }
+
+    // ------------------------------------------------------------------ piezas
+
     /** Wikidata no respondio: no se guarda en la cache (se vuelve a intentar la proxima vez). */
     private static final class SinRespuesta extends RuntimeException {
         SinRespuesta(String m) {
@@ -266,51 +470,43 @@ public class WikidataClient {
         }
     }
 
-    /** POST de la consulta (form) y las filas; {@link SinRespuesta} si no responde o responde raro. */
-    private JsonNode pedir(String consulta) {
+    private JsonNode get(Function<UriBuilder, URI> uri) {
         turno();
         try {
-            JsonNode r = api.post().uri("/sparql")
-                    .header("Accept", "application/sparql-results+json")
-                    .contentType(org.springframework.http.MediaType.APPLICATION_FORM_URLENCODED)
-                    .body("query=" + java.net.URLEncoder.encode(consulta, java.nio.charset.StandardCharsets.UTF_8))
-                    .retrieve().body(JsonNode.class);
-            JsonNode filas = r == null ? null : r.path("results").path("bindings");
-            if (filas == null || !filas.isArray()) throw new SinRespuesta("respuesta sin resultados");
-            return filas;
+            JsonNode r = api.get().uri(uri).header("Accept", "application/json").retrieve().body(JsonNode.class);
+            if (r == null || r.has("error")) {
+                throw new SinRespuesta(r == null ? "sin cuerpo" : r.path("error").path("info").asText("error"));
+            }
+            return r;
         } catch (RestClientException ex) {
             log.warn("Wikidata no respondio: {}", ex.getMessage());
             throw new SinRespuesta(ex.getMessage());
         }
     }
 
-    // ------------------------------------------------------------------ piezas
-
-    /** El titulo dentro de una cadena SPARQL: sin comillas ni barras ni saltos (nada que cierre la cadena). */
-    static String literal(String s) {
-        String limpio = s.replaceAll("[\\p{Cntrl}\"\\\\]", " ").replaceAll("\\s+", " ").trim();
+    /** El texto en NFC (Wikidata rechaza lo que no lo esta) y sin caracteres de control; como mucho 200. */
+    static String nfc(String s) {
+        String limpio = Normalizer.normalize(s, Normalizer.Form.NFC).replaceAll("\\p{Cntrl}", " ")
+                .replaceAll("\\s+", " ").trim();
         return limpio.length() <= 200 ? limpio : limpio.substring(0, 200);
     }
 
-    private static String valor(JsonNode fila, String var) {
-        JsonNode v = fila.get(var);
-        if (v == null) return null;
-        String s = v.path("value").asText(null);
-        return s == null || s.isBlank() ? null : s;
+    /** Para la busqueda de texto: sin el articulo inicial ni comillas u operadores. */
+    static String sinArticulo(String titulo) {
+        String t = nfc(titulo).replaceAll("[\"~*?:\\\\()\\[\\]{}]", " ").replaceAll("\\s+", " ").trim();
+        String[] p = t.split(" ", 2);
+        if (p.length == 2 && Set.of("el", "la", "los", "las", "un", "una", "the", "a", "an", "lo")
+                .contains(p[0].toLowerCase(Locale.ROOT))) {
+            return p[1];
+        }
+        return t;
     }
 
-    private static String qidDe(String uri) {
-        if (uri == null) return null;
-        String q = uri.substring(uri.lastIndexOf('/') + 1);
-        return QID.matcher(q).matches() ? q : null;
+    private static String clave(String s) {
+        return nfc(s).toLowerCase(Locale.ROOT);
     }
 
-    private static List<String> partir(String s) {
-        if (s == null) return List.of();
-        return Arrays.stream(s.split("\\|")).map(String::trim).filter(x -> !x.isEmpty()).distinct().toList();
-    }
-
-    /** El numero del calificador (o de la obra); solo «2», «2.5», «2,5». */
+    /** El numero en la serie; solo «2», «2.5», «2,5». */
     static BigDecimal numero(String... candidatos) {
         for (String c : candidatos) {
             if (c != null && NUMERO.matcher(c.trim()).matches()) return new BigDecimal(c.trim().replace(',', '.'));
@@ -318,19 +514,14 @@ public class WikidataClient {
         return null;
     }
 
-    /** Lo guardado (24 h) o lo pide; si Wikidata no responde, null y no se guarda nada. */
+    /** Lo guardado (24 h) o lo pide; un fallo ({@link SinRespuesta}) sube y no se guarda. */
     @SuppressWarnings("unchecked")
     private <T> T enCache(String clave, Supplier<T> pedir) {
         synchronized (cache) {
             Guardado g = cache.get(clave);
             if (g != null && g.hasta() > System.currentTimeMillis()) return (T) g.valor();
         }
-        T valor;
-        try {
-            valor = pedir.get();
-        } catch (SinRespuesta ex) {
-            return null;
-        }
+        T valor = pedir.get();
         synchronized (cache) {
             cache.put(clave, new Guardado(valor, System.currentTimeMillis() + VIGENCIA_MS));
         }

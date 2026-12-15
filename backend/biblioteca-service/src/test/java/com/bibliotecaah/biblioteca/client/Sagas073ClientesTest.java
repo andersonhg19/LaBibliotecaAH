@@ -44,10 +44,21 @@ class Sagas073ClientesTest {
     }
 
     @Test
-    @DisplayName("el titulo va a la consulta SPARQL sin comillas, barras ni saltos (no puede cerrar la cadena)")
-    void literal() {
-        assertThat(WikidataClient.literal("El \"libro\"\\ raro\n} UNION {")).isEqualTo("El libro raro } UNION {");
-        assertThat(WikidataClient.literal("x".repeat(300))).hasSize(200);
+    @DisplayName("el texto que va a Wikidata: NFC, sin controles, como mucho 200; sin articulo ni operadores")
+    void texto() {
+        assertThat(WikidataClient.nfc("E\u0301lite\n  roja")).isEqualTo("\u00C9lite roja");
+        assertThat(WikidataClient.nfc("x".repeat(300))).hasSize(200);
+        assertThat(WikidataClient.sinArticulo("La Élite")).isEqualTo("Élite");
+        assertThat(WikidataClient.sinArticulo("The \"Elite\" (2)")).isEqualTo("Elite 2");
+        assertThat(WikidataClient.sinArticulo("Alas de sangre")).isEqualTo("Alas de sangre");
+    }
+
+    @Test
+    @DisplayName("el nombre ingles de una serie sin «series»: «Robert Langdon series» → «Robert Langdon»")
+    void sinSeries() {
+        assertThat(WikidataClient.sinSeries("Robert Langdon series")).isEqualTo("Robert Langdon");
+        assertThat(WikidataClient.sinSeries("The Selection (series)")).isEqualTo("The Selection");
+        assertThat(WikidataClient.sinSeries("Harry Potter")).isEqualTo("Harry Potter");
     }
 
     @Test

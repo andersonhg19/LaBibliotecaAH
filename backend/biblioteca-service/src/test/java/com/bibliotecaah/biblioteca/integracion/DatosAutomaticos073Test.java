@@ -116,6 +116,19 @@ class DatosAutomaticos073Test extends PostgresDeVerdad {
         }
 
         @Test
+        @DisplayName("titulo en español que Wikidata solo tiene en ingles: se encuentra por el autor (y una pelicula homonima no cuenta)")
+        void porElAutor() throws Exception {
+            OPEN_LIBRARY.modo(com.bibliotecaah.biblioteca.OpenLibraryFalso.Modo.VACIO);
+            String id = libro(ANDERSON, "noche.epub", meta("El Nightfall", "Lucía Marín", "es"));
+            completar.revisar();
+            JsonNode f = ficha(ANDERSON, id);
+            assertThat(f.get("saga").asText()).isEqualTo("Las torres de ceniza");
+            assertThat(f.get("numeroSaga").decimalValue()).isEqualByComparingTo("3");
+            assertThat(f.get("totalSaga").asInt()).isEqualTo(3);
+            assertThat(WIKIDATA.consultas()).anyMatch(c -> c.contains("haswbstatement:P50=Q800001"));
+        }
+
+        @Test
         @DisplayName("una coleccion editorial o una «serie» de autores distintos sin numero no es saga")
         void noSonSaga() throws Exception {
             OPEN_LIBRARY.modo(com.bibliotecaah.biblioteca.OpenLibraryFalso.Modo.VACIO);

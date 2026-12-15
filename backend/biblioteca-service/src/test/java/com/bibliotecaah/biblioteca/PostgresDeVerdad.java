@@ -94,6 +94,7 @@ public abstract class PostgresDeVerdad {
         r.add("biblioteca.open-library.url", OPEN_LIBRARY::url);
         r.add("biblioteca.open-library.portadas-url", OPEN_LIBRARY::url);
         r.add("biblioteca.wikidata.url", WIKIDATA::url);
+        r.add("biblioteca.wikidata.sparql-url", WIKIDATA::url);
     }
 
     @Autowired protected MockMvc mvc;

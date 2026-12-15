@@ -10,9 +10,12 @@ Flyway **V13** (aditiva, sin relleno): `bah_lib_obra.total_saga` (integer, null 
 - **`EjemplarDTO.totalSaga`** (number | null): cuántos libros numerados tiene la saga según Wikidata (las precuelas
   «0,5» no cuentan). La ficha dice «Libro 2 de 5 · Saga». Guardar la ficha con OTRO nombre de saga (o sin saga) lo
   vacía; no se edita a mano.
-- **Sagas desde Wikidata** (SPARQL en `query.wikidata.org`, sin clave; `WIKIDATA_URL`, `WIKIDATA_HABILITADO`): la
-  obra se busca por título (etiqueta o alias en español o inglés) y tiene que tener el MISMO autor (P50) y un título
-  casi igual (≥ 0,9). De ahí salen la saga («parte de la serie», P179; nombre en español si existe, si no en
+- **Sagas desde Wikidata** (API de entidades de `www.wikidata.org`, sin clave; `WIKIDATA_URL`,
+  `WIKIDATA_SPARQL_URL`, `WIKIDATA_HABILITADO`): `wbsearchentities` del título (es y en; si no sale, el autor y sus
+  obras con `haswbstatement:P50`) y `wbgetentities` de los candidatos. Tiene que ser una obra escrita (P31: obra
+  literaria, novela, libro…; nunca película, álbum ni edición), del MISMO autor (P50) y con título casi igual
+  (≥ 0,9, etiquetas y alias es/en). Las partes de la serie salen de P527 o, si no las dice, de un SPARQL rápido por
+  objeto (6 s). De ahí salen la saga («parte de la serie», P179; nombre en español si existe, si no en
   inglés), el número («número en la serie», P1545) y el total. Wikidata manda sobre el título y Open Library. Si ya
   tenía saga y Wikidata dice la misma, solo se añade el total. ~1 petición/s, caché de 24 h (los fallos no se
   guardan), User-Agent genérico; solo viaja el título del libro o el nombre de la saga. Caído: no hay saga, nada falla.

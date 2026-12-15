@@ -9,34 +9,92 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * (0.7.3) Un Wikidata de mentira (POST /sparql): nunca sale a internet. Contesta segun la forma de la consulta, con
- * sagas ficticias:
+ * (0.7.3) Un Wikidata de mentira: nunca sale a internet. Sirve lo que usa {@code WikidataClient}: la API de entidades
+ * ({@code /w/api.php}: wbsearchentities, wbgetentities, query&list=search con haswbstatement:P50) y el SPARQL por
+ * objeto ({@code GET /sparql}). Entidades ficticias:
  * <ul>
- *   <li>«Las torres de ceniza» (Q900001, de Lucía Marín): 1 «La torre del alba», 2 «La torre del ocaso» (alias en
- *       «The Dusk Tower»), 3 «La torre de la noche» y una precuela 0,5. Total 3. La busqueda por titulo solo
- *       encuentra «La torre del ocaso» (las otras no tienen la etiqueta buscable, como pasa con muchos titulos en
- *       español).</li>
+ *   <li>«Las torres de ceniza» (Q900001, con P527) de Lucía Marín: 1 «La torre del alba», 2 «La torre del ocaso»
+ *       (alias en «The Dusk Tower»), 3 «The Nightfall» (solo en ingles: se encuentra por el autor) y la precuela
+ *       0,5. Total 3. Y una PELICULA «La torre del ocaso» (P31 pelicula) de otra serie, que no cuenta.</li>
  *   <li>«Colección Austral» (Q900002): una coleccion editorial con «Un libro de colección» de Rosa Gil.</li>
- *   <li>«Lecturas de verano» (Q900003): obras de autores distintos SIN numero (no es una saga): «Relato de agosto».</li>
- *   <li>«Saga del mar» (Q900004, de Tomás Ruiz): 1 «El mar quieto», 2 «El mar bravo», 3 «El mar lejano»; solo se
- *       encuentra buscando la serie por su nombre.</li>
+ *   <li>«Lecturas de verano» (Q900003): obras de autores distintos SIN numero (no es una saga).</li>
+ *   <li>«Saga del mar» (Q900004, SIN P527: sus obras salen del SPARQL) de Tomás Ruiz: 1 «El mar quieto», 2 «El mar
+ *       bravo» (que la busqueda no encuentra, como pasa cuando hay muchas homonimas), 3 «El mar lejano».</li>
  * </ul>
  */
 public final class WikidataFalso {
 
     public enum Modo { BIEN, ERROR_500 }
 
-    private static final String E = "http://www.wikidata.org/entity/";
-    private static final Pattern BUSCA = Pattern.compile("mwapi:search \"([^\"]*)\"");
-    private static final Pattern SERIE = Pattern.compile("ps:P179 wd:(Q\\d+)");
+    private static final String OBRA = "Q7725634";
+    private static final String PELICULA = "Q11424";
+    private static final String HUMANO = "Q5";
+    private static final String SERIE = "Q277759";
+
+    /** Una entidad de mentira. series/partes: «Q…» o «Q…#n». */
+    private record E(String id, Map<String, String> etiquetas, List<String> alias, String tipo, List<String> autores,
+                     List<String> series, List<String> partes) { }
+
+    private static final Map<String, E> ENTIDADES = new LinkedHashMap<>();
+    /** No salen en la busqueda (en el Wikidata de verdad, por estar mas alla del limite de resultados). */
+    private static final Set<String> NO_BUSCABLES = Set.of("Q940002");
+
+    static {
+        persona("Q800001", "Lucía Marín");
+        persona("Q800002", "Rosa Gil");
+        persona("Q800003", "Pablo Sanz");
+        persona("Q800004", "Marta Vidal");
+        persona("Q800005", "Tomás Ruiz");
+        obra("Q910001", Map.of("es", "La torre del alba"), "Q800001", "Q900001#1");
+        add(new E("Q910002", Map.of("es", "La torre del ocaso", "en", "The Dusk Tower"), List.of(), OBRA,
+                List.of("Q800001"), List.of("Q900001#2"), List.of()));
+        obra("Q910003", Map.of("en", "The Nightfall"), "Q800001", "Q900001#3");
+        obra("Q910004", Map.of("es", "Antes de las torres"), "Q800001", "Q900001#0.5");
+        add(new E("Q910005", Map.of("es", "La torre del ocaso"), List.of(), PELICULA, List.of("Q800001"),
+                List.of("Q900099#1"), List.of()));
+        add(new E("Q900001", Map.of("es", "Las torres de ceniza", "en", "Towers of Ash series"), List.of(), SERIE,
+                List.of(), List.of(), List.of("Q910001", "Q910002", "Q910003", "Q910004")));
+        add(new E("Q900099", Map.of("es", "Películas del ocaso"), List.of(), SERIE, List.of(), List.of(),
+                List.of("Q910005")));
+        obra("Q920001", Map.of("es", "Un libro de colección"), "Q800002", "Q900002");
+        add(new E("Q900002", Map.of("es", "Colección Austral"), List.of(), SERIE, List.of(), List.of(),
+                List.of("Q920001#12")));
+        obra("Q930001", Map.of("es", "Relato de agosto"), "Q800003", "Q900003");
+        obra("Q930002", Map.of("es", "Relato de julio"), "Q800004", "Q900003");
+        add(new E("Q900003", Map.of("es", "Lecturas de verano"), List.of(), SERIE, List.of(), List.of(),
+                List.of("Q930001", "Q930002")));
+        obra("Q940001", Map.of("es", "El mar quieto"), "Q800005", "Q900004#1");
+        obra("Q940002", Map.of("es", "El mar bravo"), "Q800005", "Q900004#2");
+        obra("Q940003", Map.of("es", "El mar lejano"), "Q800005", "Q900004#3");
+        add(new E("Q900004", Map.of("es", "Saga del mar", "en", "Sea saga"), List.of(), SERIE, List.of(), List.of(),
+                List.of()));
+    }
+
+    private static void add(E e) {
+        ENTIDADES.put(e.id(), e);
+    }
+
+    private static void persona(String id, String nombre) {
+        add(new E(id, Map.of("es", nombre, "mul", nombre), List.of(), HUMANO, List.of(), List.of(), List.of()));
+    }
+
+    private static void obra(String id, Map<String, String> etiquetas, String autor, String serie) {
+        add(new E(id, etiquetas, List.of(), OBRA, List.of(autor), List.of(serie), List.of()));
+    }
 
     private final HttpServer servidor;
     private final List<String> consultas = new CopyOnWriteArrayList<>();
@@ -70,17 +128,23 @@ public final class WikidataFalso {
         modo = nuevo;
     }
 
-    /** Las consultas SPARQL recibidas (ya decodificadas). */
+    /** Las peticiones recibidas (ruta y consulta ya decodificadas). */
     public List<String> consultas() {
         return consultas;
     }
 
     private void atender(HttpExchange x) throws IOException {
-        String cuerpo = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-        String consulta = cuerpo.startsWith("query=") ? URLDecoder.decode(cuerpo.substring(6), StandardCharsets.UTF_8) : "";
-        consultas.add(consulta);
-        String ua = x.getRequestHeaders().getFirst("User-Agent");
-        if (!x.getRequestMethod().equals("POST") || !x.getRequestURI().getPath().equals("/sparql") || ua == null) {
+        String crudo = x.getRequestURI().getRawQuery();
+        Map<String, String> p = new HashMap<>();
+        if (crudo != null) {
+            for (String par : crudo.split("&")) {
+                int i = par.indexOf('=');
+                if (i > 0) p.put(par.substring(0, i), URLDecoder.decode(par.substring(i + 1), StandardCharsets.UTF_8));
+            }
+        }
+        String ruta = x.getRequestURI().getPath();
+        consultas.add(ruta + " " + p);
+        if (!x.getRequestMethod().equals("GET") || x.getRequestHeaders().getFirst("User-Agent") == null) {
             responder(x, 404, "no");
             return;
         }
@@ -88,81 +152,112 @@ public final class WikidataFalso {
             responder(x, 500, "roto");
             return;
         }
-        Matcher serie = SERIE.matcher(consulta);
-        Matcher busca = BUSCA.matcher(consulta);
-        List<String> filas = new ArrayList<>();
-        if (serie.find()) {
-            filas = miembros(serie.group(1));
-        } else if (busca.find() && consulta.contains("FILTER EXISTS")) {
-            if (busca.group(1).equalsIgnoreCase("Saga del mar")) {
-                filas.add(fila("serie", E + "Q900004", "nombres", "Saga del mar|Sea saga"));
-            }
-        } else if (busca.find(0)) {
-            String t = busca.group(1).toLowerCase();
-            if (t.equals("la torre del ocaso") || t.equals("the dusk tower")) {
-                filas.add(fila("item", E + "Q910002", "serie", E + "Q900001", "ord", "2",
-                        "titulos", "La torre del ocaso|The Dusk Tower", "autores", "Lucía Marín"));
-            } else if (t.equals("un libro de colección")) {
-                filas.add(fila("item", E + "Q920001", "serie", E + "Q900002", "titulos", "Un libro de colección",
-                        "autores", "Rosa Gil"));
-            } else if (t.equals("relato de agosto")) {
-                filas.add(fila("item", E + "Q930001", "serie", E + "Q900003", "titulos", "Relato de agosto",
-                        "autores", "Pablo Sanz"));
-            }
+        if (ruta.equals("/sparql")) {
+            responder(x, 200, sparql(p.getOrDefault("query", "")));
+        } else if (ruta.equals("/w/api.php") && "wbsearchentities".equals(p.get("action"))) {
+            responder(x, 200, buscar(p.getOrDefault("search", "")));
+        } else if (ruta.equals("/w/api.php") && "wbgetentities".equals(p.get("action"))) {
+            responder(x, 200, entidades(p.getOrDefault("ids", "")));
+        } else if (ruta.equals("/w/api.php") && "search".equals(p.get("list"))) {
+            responder(x, 200, textoConAutor(p.getOrDefault("srsearch", "")));
+        } else {
+            responder(x, 404, "no");
         }
-        responder(x, 200, "{\"head\":{\"vars\":[]},\"results\":{\"bindings\":[" + String.join(",", filas) + "]}}");
     }
 
-    private static List<String> miembros(String qid) {
+    private static String normal(String s) {
+        return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).trim();
+    }
+
+    /** wbsearchentities: etiqueta o alias que empieza por lo buscado. */
+    private static String buscar(String texto) {
         List<String> r = new ArrayList<>();
-        switch (qid) {
-            case "Q900001" -> {
-                r.add(miembro("Q910001", "1", "La torre del alba", "Lucía Marín", "Las torres de ceniza", "Towers of Ash"));
-                r.add(miembro("Q910002", "2", "La torre del ocaso|The Dusk Tower", "Lucía Marín", "Las torres de ceniza",
-                        "Towers of Ash"));
-                r.add(miembro("Q910003", "3", "La torre de la noche", "Lucía Marín", "Las torres de ceniza", "Towers of Ash"));
-                r.add(miembro("Q910004", "0.5", "Antes de las torres", "Lucía Marín", "Las torres de ceniza",
-                        "Towers of Ash"));
+        String t = normal(texto);
+        for (E e : ENTIDADES.values()) {
+            if (NO_BUSCABLES.contains(e.id()) || t.isEmpty()) continue;
+            for (String n : nombres(e)) {
+                if (normal(n).startsWith(t)) {
+                    r.add("{\"id\":\"" + e.id() + "\",\"label\":" + q(n) + ",\"match\":{\"text\":" + q(n) + "}}");
+                    break;
+                }
             }
-            case "Q900002" -> r.add(miembro("Q920001", null, "Un libro de colección", "Rosa Gil", "Colección Austral", null));
-            case "Q900003" -> {
-                r.add(miembro("Q930001", null, "Relato de agosto", "Pablo Sanz", "Lecturas de verano", null));
-                r.add(miembro("Q930002", null, "Relato de julio", "Marta Vidal", "Lecturas de verano", null));
-            }
-            case "Q900004" -> {
-                r.add(miembro("Q940001", "1", "El mar quieto", "Tomás Ruiz", null, "Sea saga"));
-                r.add(miembro("Q940002", "2", "El mar bravo", "Tomás Ruiz", null, "Sea saga"));
-                r.add(miembro("Q940003", "3", "El mar lejano", "Tomás Ruiz", null, "Sea saga"));
-                /* El nombre en español de la serie llega en otra fila (asi lo devuelve a veces Wikidata). */
-                r.add(miembro("Q940001", "1", "El mar quieto", "Tomás Ruiz", "Saga del mar", "Sea saga"));
-            }
-            default -> { }
         }
+        return "{\"search\":[" + String.join(",", r) + "]}";
+    }
+
+    /** list=search con «palabras haswbstatement:P50=Q…»: obras de ese autor con todas las palabras. */
+    private static String textoConAutor(String consulta) {
+        Matcher m = Pattern.compile("haswbstatement:P50=(Q\\d+)").matcher(consulta);
+        List<String> r = new ArrayList<>();
+        if (m.find()) {
+            String autor = m.group(1);
+            String[] palabras = normal(consulta.replace(m.group(), "")).split("\\s+");
+            for (E e : ENTIDADES.values()) {
+                if (NO_BUSCABLES.contains(e.id()) || !e.autores().contains(autor)) continue;
+                String todo = normal(String.join(" ", nombres(e)));
+                boolean todas = true;
+                for (String w : palabras) todas &= w.isEmpty() || todo.contains(w);
+                if (todas) r.add("{\"ns\":0,\"title\":\"" + e.id() + "\"}");
+            }
+        }
+        return "{\"query\":{\"search\":[" + String.join(",", r) + "]}}";
+    }
+
+    private static String entidades(String ids) {
+        List<String> r = new ArrayList<>();
+        for (String id : ids.split("\\|")) {
+            E e = ENTIDADES.get(id);
+            if (e == null) {
+                r.add(q(id) + ":{\"id\":" + q(id) + ",\"missing\":\"\"}");
+                continue;
+            }
+            List<String> etiquetas = new ArrayList<>();
+            e.etiquetas().forEach((k, v) -> etiquetas.add(q(k) + ":{\"language\":" + q(k) + ",\"value\":" + q(v) + "}"));
+            String claims = "\"P31\":[" + declaracion(e.tipo()) + "]"
+                    + ",\"P50\":[" + String.join(",", e.autores().stream().map(WikidataFalso::declaracion).toList()) + "]"
+                    + ",\"P179\":[" + String.join(",", e.series().stream().map(WikidataFalso::declaracion).toList()) + "]"
+                    + ",\"P527\":[" + String.join(",", e.partes().stream().map(WikidataFalso::declaracion).toList()) + "]";
+            r.add(q(id) + ":{\"id\":" + q(id) + ",\"labels\":{" + String.join(",", etiquetas) + "},\"aliases\":{},"
+                    + "\"claims\":{" + claims + "}}");
+        }
+        return "{\"entities\":{" + String.join(",", r) + "}}";
+    }
+
+    /** «Q…» o «Q…#n» → una declaracion con su calificador P1545. */
+    private static String declaracion(String v) {
+        String[] p = v.split("#");
+        String cal = p.length > 1 ? ",\"qualifiers\":{\"P1545\":[{\"datavalue\":{\"value\":" + q(p[1])
+                + ",\"type\":\"string\"}}]}" : "";
+        return "{\"rank\":\"normal\",\"mainsnak\":{\"datavalue\":{\"value\":{\"entity-type\":\"item\",\"id\":" + q(p[0])
+                + "},\"type\":\"wikibase-entityid\"}}" + cal + "}";
+    }
+
+    private static String sparql(String consulta) {
+        Matcher m = Pattern.compile("wdt:P179 wd:(Q\\d+)").matcher(consulta);
+        List<String> r = new ArrayList<>();
+        if (m.find()) {
+            for (E e : ENTIDADES.values()) {
+                if (e.series().stream().anyMatch(s -> s.split("#")[0].equals(m.group(1)))) {
+                    r.add("{\"w\":{\"type\":\"uri\",\"value\":\"http://www.wikidata.org/entity/" + e.id() + "\"}}");
+                }
+            }
+        }
+        return "{\"head\":{\"vars\":[\"w\"]},\"results\":{\"bindings\":[" + String.join(",", r) + "]}}";
+    }
+
+    private static List<String> nombres(E e) {
+        List<String> r = new ArrayList<>(e.etiquetas().values());
+        r.addAll(e.alias());
         return r;
     }
 
-    private static String miembro(String qid, String ord, String titulos, String autores, String nombreEs,
-                                  String nombreEn) {
-        List<String> kv = new ArrayList<>(List.of("item", E + qid, "titulos", titulos, "autores", autores));
-        if (ord != null) kv.addAll(List.of("ord", ord));
-        if (nombreEs != null) kv.addAll(List.of("nombreEs", nombreEs));
-        if (nombreEn != null) kv.addAll(List.of("nombreEn", nombreEn));
-        return fila(kv.toArray(String[]::new));
-    }
-
-    private static String fila(String... kv) {
-        StringBuilder b = new StringBuilder("{");
-        for (int i = 0; i < kv.length; i += 2) {
-            if (i > 0) b.append(',');
-            b.append('"').append(kv[i]).append("\":{\"type\":\"literal\",\"value\":\"")
-                    .append(kv[i + 1].replace("\"", "\\\"")).append("\"}");
-        }
-        return b.append('}').toString();
+    private static String q(String s) {
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private static void responder(HttpExchange x, int codigo, String cuerpo) throws IOException {
         byte[] b = cuerpo.getBytes(StandardCharsets.UTF_8);
-        x.getResponseHeaders().add("Content-Type", "application/sparql-results+json");
+        x.getResponseHeaders().add("Content-Type", "application/json");
         x.sendResponseHeaders(codigo, b.length);
         try (OutputStream o = x.getResponseBody()) {
             o.write(b);
