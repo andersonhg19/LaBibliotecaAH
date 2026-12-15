@@ -37,12 +37,23 @@ $dirLog = Split-Path $Log -Parent
 if (-not (Test-Path $dirLog)) { New-Item -ItemType Directory -Force $dirLog | Out-Null }
 $archivoEstado = Join-Path $dirLog 'vigia-estado.json'
 
+# (0.7.2, QA-10) Rotacion: al pasar de 5 MB el log pasa a .1 (y .1 a .2, .2 a .3); se conservan 3 generaciones.
+# Misma funcion en respaldo.ps1: los scripts se copian sueltos a C:\srv\biblioteca-ah, asi que no comparten fichero.
+function RotarLog([string]$ruta, [long]$max = 5MB, [int]$copias = 3) {
+    try {
+        if (-not (Test-Path -LiteralPath $ruta) -or (Get-Item -LiteralPath $ruta).Length -le $max) { return }
+        for ($i = $copias - 1; $i -ge 1; $i--) {
+            if (Test-Path -LiteralPath "$ruta.$i") { Move-Item -LiteralPath "$ruta.$i" "$ruta.$($i + 1)" -Force }
+        }
+        Move-Item -LiteralPath $ruta "$ruta.1" -Force
+    } catch { Write-Output "(no se pudo rotar $ruta`: $($_.Exception.Message))" }
+}
+
 function Escribir([string]$texto) {
     $linea = '{0} {1}' -f ($ahora.ToString('yyyy-MM-dd HH:mm:ss')), $texto
     Write-Output $linea
     try {
-        # Rotacion simple: al pasar de 2 MB se guarda una generacion (.1).
-        if ((Test-Path $Log) -and (Get-Item $Log).Length -gt 2MB) { Move-Item $Log "$Log.1" -Force }
+        RotarLog $Log
         Add-Content -Path $Log -Value $linea -Encoding utf8
     } catch { Write-Output "(no se pudo escribir $Log`: $($_.Exception.Message))" }
 }

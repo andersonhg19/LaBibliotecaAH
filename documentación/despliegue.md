@@ -191,6 +191,23 @@ Library cuando alguien lo pide en la ficha.
 7. **Vuelta atrás** (camino A): `.env.antes-0.7.0` y `up -d --no-build`. Las columnas nuevas quedan sin usar (la 0.6.4
    no las lee) y las portadas propias quedan en `/datos/portadas` sin verse; al volver a la 0.7.0 reaparecen.
 
+#### Despliegue de la 0.7.2: mantenimiento del taller y logs de operación
+
+- **Variables nuevas del taller** (opcionales, en `.env`; los valores por defecto sirven):
+  `TALLER_DIAS_CACHE_VOZ` (60: días sin usar tras los que se borra una frase de `cache-voz`),
+  `TALLER_DIAS_TRABAJOS_HECHOS` (90: trabajos HECHO de la cola más viejos que esto se purgan; nunca PENDIENTE,
+  EN_CURSO ni ERROR) y `TALLER_HORAS_MANTENIMIENTO` (24: cada cuánto pasa; la primera vez, 10 min después de arrancar).
+- **Qué hace y qué no:** poda la caché de frases (`/datos/cache-voz`, regenerable) y sus `.tmp` de más de un día;
+  NUNCA toca `volumen.json`, el audio generado (`/datos/audio`), los libros ni las portadas. El audio solo se mide.
+- **Primera pasada en producción:** la caché tiene 226.000 frases y 3,0 GB (medido el 2026-12-15); la primera pasada
+  borra las de más de 60 días sin uso, con un tope de 2 minutos por pasada (si no acaba, sigue en la siguiente).
+  Comprobar a los ~10 min de levantar:
+  `docker logs biblioteca-ah-taller-1 2>&1 | Select-String Mantenimiento` → tres líneas: caché de voz (borradas,
+  MB liberados, quedan), trabajos HECHO purgados y audio generado (archivos y MB).
+- **Logs de operación:** `vigia.ps1` y `respaldo.ps1` rotan su log al pasar de 5 MB (`.1`, `.2`, `.3`; se conservan
+  3). Hay que **copiar los dos scripts** a `C:\srv\biblioteca-ah\` como en la sección «Respaldos» (las tareas
+  programadas no cambian).
+
 ## Construir por SSH (cuando la tarea de sesión no corre)
 
 Por SSH `docker build` falla por las credenciales de Docker Desktop (`credsStore`) y porque BuildKit no arranca. Se

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import array
 import asyncio
+import contextlib
 import hashlib
 import itertools
 import json
@@ -137,6 +138,15 @@ class FraseSintetizada:
     palabras: list[tuple[str, float, float]]
     # (0.4.0) texto que se mandó al motor y su mapa al texto de voz (para llevar el resaltado al visual)
     lectura: Lectura | None = None
+
+
+def _marcar_uso(*rutas_cache: Path) -> None:
+    """(0.7.2, QA-01) Al reutilizar una frase de la caché se le pone la hora de ahora: la poda borra lo que lleva
+    `dias_cache_voz` sin usarse, y así una frase que se sigue usando no se va (en el volumen montado de Docker
+    Desktop la hora de acceso no es fiable; la de modificación sí)."""
+    for r in rutas_cache:
+        with contextlib.suppress(OSError):
+            os.utime(r)
 
 
 def clave_cache(texto_voz: str, voz_id: str, version_motor: str) -> str:
@@ -330,6 +340,7 @@ async def _sintetizar_con_cache(
         try:
             palabras = [tuple(p) for p in json.loads(meta.read_text(encoding="utf-8"))["palabras"]]
             if not audio_truncado(mp3.stat().st_size, palabras):
+                _marcar_uso(mp3, meta)
                 return FraseSintetizada(mp3, palabras)
             # (V-01) un MP3 cortado que se guardó antes de 0.4.0: se descarta y se pide otra vez
             log.warning("Caché de voz truncada, se regenera: %s", clave)
@@ -808,6 +819,10 @@ def limpiar_partes_viejas(rutas: Rutas, minutos: float = 30, ahora: float | None
                 p.unlink(missing_ok=True)
             m.unlink(missing_ok=True)
             n += 1
+        except FileNotFoundError:
+            # (0.7.2, QA-03) otro hilo de voz (voz y voz-urgente) limpió este capítulo entre el glob y el stat: es
+            # justo el estado que se buscaba, no un fallo.
+            continue
         except OSError:
             log.warning("No se pudieron limpiar las partes de %s", m, exc_info=True)
     if n:
