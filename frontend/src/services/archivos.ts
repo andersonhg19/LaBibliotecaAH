@@ -59,20 +59,30 @@ export const urlPortada = (archivoId: string): string =>
   MODO_DEMO ? `/demo/libros/${archivoId}/portada.svg` : conToken(`${base(archivoId)}/portada.jpg`)
 
 /** 0.7.0: la portada propia de un libro (la elegida en «Buscar datos»), por ejemplar: va con la obra, no con el archivo. */
-export const urlPortadaPropia = (ejemplarId: string): string =>
+export const urlPortadaPropia = (ejemplarId: string, version?: number | null): string =>
   MODO_DEMO
     ? (portadaDemo(ejemplarId) ?? '')
-    : conToken(`${API_URL}${BIBLIOTECA_PREFIJO}/portadas/${encodeURIComponent(ejemplarId)}.jpg`)
+    : conToken(
+        `${API_URL}${BIBLIOTECA_PREFIJO}/portadas/${encodeURIComponent(ejemplarId)}.jpg` +
+          /* Revisión 0.7.1: al aplicar otra portada la URL cambia (y la caché del SW, que guarda sin el token). */
+          (version ? `?v=${version}` : ''),
+      )
 
 /**
  * 0.7.0: la portada que se ve de un libro: la propia si la tiene (manda), si no la del archivo, o null (se pinta la
  * tapa generada). Un solo sitio para la estantería, el color de la lámpara y la pantalla bloqueada.
  */
 export const fuentePortada = (
-  libro: { id: string; archivoId?: string | null; tienePortada?: boolean; portadaPropia?: boolean } | null,
+  libro: {
+    id: string
+    archivoId?: string | null
+    tienePortada?: boolean
+    portadaPropia?: boolean
+    portadaVersion?: number | null
+  } | null,
 ): string | null => {
   if (!libro) return null
-  if (libro.portadaPropia) return urlPortadaPropia(libro.id) || null
+  if (libro.portadaPropia) return urlPortadaPropia(libro.id, libro.portadaVersion) || null
   return libro.tienePortada && libro.archivoId ? urlPortada(libro.archivoId) : null
 }
 

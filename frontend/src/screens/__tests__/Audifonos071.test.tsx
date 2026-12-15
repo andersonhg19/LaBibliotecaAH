@@ -106,4 +106,18 @@ describe('Guardar desde los audífonos', () => {
     expect(await guardarDesdeAudifonos()).toBeNull()
     expect(anotacionesService.guardar).not.toHaveBeenCalled()
   })
+
+  it('revisión 0.7.1: la misma frase de OTRO libro sí se guarda (los ids de frase se repiten entre libros)', async () => {
+    mockMotor.fraseOida.mockReturnValue({ fraseId: 'c001-s00002', actualId: 'c001-s00002', capitulo: 1 })
+    await guardarDesdeAudifonos()
+    expect((await guardarDesdeAudifonos())?.tipo).toBe('yaEsta')
+    mockMotor.obtener.mockReturnValue({ libro: { ejemplarId: 'ej-2', archivoId: 'ar-2' } })
+    const r = await guardarDesdeAudifonos()
+    expect(r?.tipo).toBe('guardada')
+    expect(anotacionesService.guardar).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ejemplarId: 'ej-2', fraseInicio: 'c001-s00002' }),
+    )
+    mockMotor.obtener.mockReturnValue({ libro: { ejemplarId: 'ej-1', archivoId: 'ar-1' } })
+    mockMotor.fraseOida.mockReturnValue({ fraseId: 'c001-s00001', actualId: 'c001-s00001', capitulo: 1 })
+  })
 })

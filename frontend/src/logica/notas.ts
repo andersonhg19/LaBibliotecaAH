@@ -3,6 +3,9 @@ import { fechaCasa } from '@logica/estadisticas'
 import { fechaCorta } from '@logica/formato'
 import type { AnotacionDTO, EjemplarDTO, TipoAnotacion } from '@tipos'
 
+/** 0.7.1: la cita del día guardada en el dispositivo, una clave por cuenta (lleva texto de sus notas). */
+export const PREFIJO_CITA_DEL_DIA = '@biblioteca_ah_cita_del_dia_'
+
 /*
  * MIS NOTAS: filtrar, buscar y ordenar las anotaciones de todos los libros.
  * Lógica pura (la pantalla solo pinta): se prueba sin montar nada.
@@ -87,7 +90,11 @@ const conTexto = (lista: readonly AnotacionDTO[]) => lista.filter((a) => a.texto
 /** Escapa lo que Markdown leería como formato (un «#» al empezar, asteriscos, corchetes…), y nada más. */
 export const escaparMd = (t: string) =>
   t
+    /* Revisión 0.7.1: una sangría de 4 espacios (o un tabulador) sería un bloque de código: fuera. */
+    .replace(/^(?: {4,}|\t)[ \t]*/gm, '')
     .replace(/([\\`*_[\]{}<>#|~])/g, '\\$1')
+    /* Revisión 0.7.1: una línea de solo «===» o «---» convertiría la anterior en título (setext). */
+    .replace(/^([ \t]*)(=+|-+)([ \t]*)$/gm, '$1\\$2$3')
     .replace(/^(\s*)([-+])(\s)/gm, '$1\\$2$3')
     .replace(/^(\s*\d+)\.(\s)/gm, '$1\\.$2')
 

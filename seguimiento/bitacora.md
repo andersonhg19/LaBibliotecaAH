@@ -948,3 +948,26 @@ el .md correcto; Ajustes → «Guardar la frase» y `nexttrack` simulado guarda 
 Media Session). Por confirmar en el iPhone real: que «siguiente» de los AirPods/pantalla bloqueada llegue como
 `nexttrack` (iOS puede mostrar ±15 s en su lugar: hoy ya se registran ambos y no cambia), el título temporal en la
 pantalla bloqueada y la hoja de compartir con el `.md`.
+
+### Revisión de la 0.7.1
+
+Revisión independiente del diff `main..release/0.7.1` (sin fallos graves de seguridad: aislamiento, SSRF y rutas bien).
+Arreglado:
+
+| Qué | Cómo |
+| --- | --- |
+| Con un ISBN antiguo «raro» (de un deseo de texto libre) no se podía guardar nada en «Datos» | La ficha solo envía (y valida) el ISBN si cambió (`validarDatosLibro`); el servidor no lo valida si es el mismo que ya tenía (`mismoIsbn`). El deseo valida y normaliza el ISBN como `/save` (web y servidor); los deseos que ya existen no se tocan |
+| Los audífonos decían «Esa frase ya estaba guardada» en otro libro | La última frase guardada desde los audífonos se recuerda con su libro (`ejemplarId` + `fraseId`) |
+| Una portada nueva no se veía hasta recargar | `EjemplarDTO.portadaVersion` (ms de escritura del fichero) y la web pide `/portadas/{id}.jpg?v=…`; la regla del token mira la ruta (sin la consulta) y la caché del SW guarda la URL nueva |
+| `/datos/aplicar` con portada no tenía freno | Gasta del mismo freno que las búsquedas (429) |
+| La portada se leía entera en memoria y se seguían redirecciones a cualquier sitio | Se lee con tope de 5 MB (y se mira `Content-Length`); las redirecciones se siguen a mano, como mucho 3 y solo hacia Open Library y archive.org |
+| Una búsqueda podía rozar el tiempo del gateway (~110 s) | Plazo total de 20 s: pasado, sin datos extra de obra o edición, sin búsqueda por título y sin miniaturas |
+| Rollback con la portada ya escrita o ya movida | Aplicar escribe un temporal y lo pone en su sitio tras confirmar la base (si el disco falla ahí, se deshace `portadaPropia`); cumplir un deseo mueve el fichero con `despuesDelCommit` |
+| La cita de otra cuenta podía quedarse a la vista y su texto quedaba en el dispositivo | La cita se quita al cambiar de cuenta o de día antes de cargar la nueva, y cerrar sesión borra las claves `@biblioteca_ah_cita_del_dia_*` |
+| Markdown: `===`/`---` volvían título la línea anterior y 4 espacios eran código | Se escapan y se quita esa sangría |
+
+Pruebas: backend `DatosLibro070UnitariaTest` (freno al aplicar, plazo, mismo ISBN) y `DatosYSagas070Test` → «Revisión
+0.7.1» (redirecciones y tope de la portada contra el Open Library falso, `portadaVersion`, portada del deseo al libro,
+ISBN del deseo); web `logica/__tests__/revision071.test.ts` (ISBN de la ficha y del deseo, `?v=`, borrar la cita al
+cerrar sesión, Markdown) y un caso nuevo en `Audifonos071.test.tsx` (la misma frase en otro libro). Contratos v1.13
+anotados.

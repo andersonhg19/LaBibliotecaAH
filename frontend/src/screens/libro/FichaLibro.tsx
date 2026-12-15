@@ -83,7 +83,7 @@ import { MENSAJES, mensajeDelServidor } from '@utils/mensajes'
 import { esteDispositivo, guardarProgresoLocal } from '@utils/progresoLocal'
 import { alMarcarLeido } from '@utils/terminarLibro'
 import { hayVueloPara, volarPortada } from '@utils/vuelo'
-import { esquemaComentario, esquemaDatosLibro, validar } from '@validaciones/index'
+import { esquemaComentario, validar, validarDatosLibro } from '@validaciones/index'
 
 type Pestana = 'capitulos' | 'notas' | 'diario' | 'datos'
 
@@ -1049,7 +1049,8 @@ const DatosLibro: React.FC<{
   }, [libro.id])
 
   const enviar = () => {
-    const v = validar(esquemaDatosLibro, f)
+    /* Revisión 0.7.1: el ISBN solo viaja (y se valida) si se cambió. */
+    const v = validarDatosLibro(f, libro.isbn)
     setErrores(v.errores)
     if (v.ok) onGuardar(v.datos)
   }

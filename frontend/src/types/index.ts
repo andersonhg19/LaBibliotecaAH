@@ -197,6 +197,8 @@ export interface EjemplarDTO {
   sinArchivo?: boolean
   /** v1.13 (0.7.0): portada propia (elegida en «Buscar datos»); manda sobre la del archivo. */
   portadaPropia?: boolean
+  /** Revisión 0.7.1: versión de la portada propia (cambia al aplicar otra) para la URL `?v=`. */
+  portadaVersion?: number | null
   /** v1.13 (0.7.0): saga o serie (null = suelto) y su lugar en ella (admite 1.5; null = sin número). */
   saga?: string | null
   numeroSaga?: number | null

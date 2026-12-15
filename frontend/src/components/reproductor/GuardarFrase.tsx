@@ -242,7 +242,8 @@ export const TEXTOS_BLOQUEO = {
   error: 'No se pudo guardar la frase',
 }
 
-let ultimaDesdeAudifonos: string | null = null
+/** La última frase guardada desde los audífonos, con su libro: los ids de frase se repiten entre libros (revisión 0.7.1). */
+let ultimaDesdeAudifonos: { ejemplarId: string; fraseId: string } | null = null
 let audifonosOcupados = false
 
 /** Lo que hace «siguiente» con el ajuste «Guardar la frase»: guarda la frase oída del libro que suena. */
@@ -254,10 +255,10 @@ export async function guardarDesdeAudifonos(): Promise<ResultadoFrase | null> {
     const r = await guardarFraseOida({
       ejemplarId: l.ejemplarId,
       archivoId: l.archivoId ?? null,
-      ultima: ultimaDesdeAudifonos,
+      ultima: ultimaDesdeAudifonos?.ejemplarId === l.ejemplarId ? ultimaDesdeAudifonos.fraseId : null,
     })
     if (r.tipo === 'guardada') {
-      ultimaDesdeAudifonos = r.fraseId
+      ultimaDesdeAudifonos = { ejemplarId: l.ejemplarId, fraseId: r.fraseId }
       try {
         if (typeof navigator !== 'undefined') navigator.vibrate?.(40)
       } catch {

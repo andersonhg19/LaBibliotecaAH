@@ -12,6 +12,7 @@ import { fechaCasa } from '@logica/estadisticas'
 import {
   CITAS_RECIENTES,
   type CitaDelDia as Cita,
+  PREFIJO_CITA_DEL_DIA,
   citasCandidatas,
   elegirCitaDelDia,
   librosDelDia,
@@ -37,7 +38,7 @@ interface Guardado {
   recientes: string[]
 }
 
-export const claveCitaDelDia = (userId: string | undefined) => `@biblioteca_ah_cita_del_dia_${userId ?? 'anon'}`
+export const claveCitaDelDia = (userId: string | undefined) => `${PREFIJO_CITA_DEL_DIA}${userId ?? 'anon'}`
 
 const leerGuardado = (json: string | null): Guardado => {
   try {
@@ -92,6 +93,8 @@ const CitaDelDia: React.FC<Props> = ({ onIr, version }) => {
   const activa = cargadas && prefs.citaDelDia
 
   useEffect(() => {
+    /* Revisión 0.7.1: la de la cuenta anterior (u otro día) se quita ya; si la nueva no carga, no se ve otra. */
+    setCita(null)
     if (!activa) return
     let vivo = true
     cargarCitaDelDia(user?.userId)

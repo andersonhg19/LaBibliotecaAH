@@ -74,10 +74,27 @@ export const esquemaCuentaNueva = z.object({
   password: claveNueva,
 })
 
+/**
+ * 0.7.0: un ISBN-10 o ISBN-13 como cifras (y X final), sin guiones ni espacios; vacío = null. Revisión 0.7.1: también
+ * en los deseos, porque su ISBN pasa al libro cuando llega y antes era texto libre.
+ */
+function isbnLimpio(v: string | undefined, ctx: z.RefinementCtx): string | null {
+  if (!(v ?? '').trim()) return null
+  const t = (v ?? '').replace(/[^0-9Xx]/g, '').toUpperCase()
+  if (!/^(\d{9}[\dX]|\d{13})$/.test(t)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: MENSAJES.isbnInvalido })
+    return z.NEVER
+  }
+  return t
+}
+
 export const esquemaDeseo = z.object({
   titulo: texto('El título', 500),
   autor: opcional(300),
-  isbn: opcional(20),
+  isbn: z
+    .string()
+    .optional()
+    .transform((v, ctx) => isbnLimpio(v, ctx) ?? undefined),
   nota: opcional(2000),
 })
 
@@ -141,18 +158,7 @@ export const esquemaDatosLibro = z
         }
         return Number(t)
       }),
-    isbn: z
-      .string()
-      .optional()
-      .transform((v, ctx) => {
-        const t = (v ?? '').replace(/[^0-9Xx]/g, '').toUpperCase()
-        if (!t) return null
-        if (!/^(\d{9}[\dX]|\d{13})$/.test(t)) {
-          ctx.addIssue({ code: z.ZodIssueCode.custom, message: MENSAJES.isbnInvalido })
-          return z.NEVER
-        }
-        return t
-      }),
+    isbn: z.string().optional().transform(isbnLimpio),
   })
   .superRefine((d, ctx) => {
     if (d.numeroSaga != null && !d.saga)
@@ -181,4 +187,23 @@ export function validar<S extends z.ZodTypeAny>(esquema: S, datos: unknown): Val
     if (!errores[campo]) errores[campo] = i.message
   }
   return { ok: false, datos: null, errores: errores as Errores<z.input<S>> }
+}
+
+type DatosLibroLimpios = z.output<typeof esquemaDatosLibro>
+
+/**
+ * Revisión 0.7.1: valida los datos de la ficha. El ISBN solo viaja (y se valida) si cambió respecto a `isbnAntes`:
+ * uno antiguo que no es ISBN-10/13 (de un deseo de antes, texto libre) no impide guardar el resto.
+ */
+export function validarDatosLibro(
+  f: z.input<typeof esquemaDatosLibro>,
+  isbnAntes: string | null | undefined,
+):
+  | { ok: true; datos: Omit<DatosLibroLimpios, 'isbn'> & { isbn?: string | null }; errores: Record<string, never> }
+  | { ok: false; datos: null; errores: Errores<z.input<typeof esquemaDatosLibro>> } {
+  const igual = (f.isbn ?? '') === (isbnAntes ?? '')
+  const v = validar(esquemaDatosLibro, igual ? { ...f, isbn: '' } : f)
+  if (!v.ok || !igual) return v
+  const { isbn: _sinCambio, ...resto } = v.datos
+  return { ...v, datos: resto }
 }

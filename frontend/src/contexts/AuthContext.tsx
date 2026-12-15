@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import { motor } from '@contextos/VozContext'
 import { olvidarSincronizacionDeSesion } from '@logica/leyendo'
+import { PREFIJO_CITA_DEL_DIA } from '@logica/notas'
 import { TOKEN_KEY, fijarTokenEnMemoria, olvidarColaSinRed, registrarCierreDeSesion } from '@servicios/api'
 import { authService } from '@servicios/authService'
 import { olvidarTerminadosDeLaCuenta } from '@utils/terminarLibro'
@@ -61,6 +62,16 @@ const AuthContext = createContext<AuthContextType>({
 
 export const useAuth = () => useContext(AuthContext)
 
+/** Revisión 0.7.1: borra del dispositivo la cita del día de todas las cuentas. Nunca lanza. */
+export async function olvidarCitasDelDia(): Promise<void> {
+  try {
+    const claves = await AsyncStorage.getAllKeys()
+    const suyas = claves.filter((k) => k.startsWith(PREFIJO_CITA_DEL_DIA))
+    if (suyas.length) await AsyncStorage.removeMany(suyas)
+  } catch {
+    /* sin almacenamiento: nada que borrar */
+  }
+}
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserInfo | null>(null)
   const [token, setToken] = useState<string | null>(null)
@@ -228,6 +239,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     olvidarSincronizacionDeSesion()
     // 0.5.4: los libros terminados por marcar también son de esta cuenta.
     olvidarTerminadosDeLaCuenta()
+    // Revisión 0.7.1: la cita del día guardada lleva el texto de las notas de esta cuenta.
+    await olvidarCitasDelDia()
     await Promise.all([AsyncStorage.removeItem(TOKEN_KEY), AsyncStorage.removeItem(USER_KEY)])
     fijarToken(null)
     setUser(null)
