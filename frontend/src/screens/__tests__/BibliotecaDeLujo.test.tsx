@@ -353,6 +353,29 @@ describe('La ficha', () => {
     expect(mockLibros.guardar).toHaveBeenCalledWith(expect.objectContaining({ id: 'ej-guardian', anio: null }))
   })
 
+  it('0.7.2 (QA W-02): guardar «Datos» de un libro sin géneros ni etiquetas no revienta la ficha', async () => {
+    mockLibros.detalle.mockResolvedValue(
+      ok({ ...porId('ej-guardian'), generos: [], etiquetas: [], capitulos: [], progreso: null }),
+    )
+    // El servidor tarda: lo que se ve es el optimista, con las listas a null («vaciar»).
+    let soltar: () => void = () => undefined
+    mockLibros.guardar.mockImplementation(
+      (d) =>
+        new Promise((res) => {
+          soltar = () => res(ok({ ...porId(d.id), generos: [], etiquetas: [] } as EjemplarDTO))
+        }),
+    )
+    const r = render(<FichaLibro ejemplarId="ej-guardian" />, { wrapper: Envoltura })
+    await waitFor(() => expect(r.getByTestId('ficha-pestana-datos')).toBeTruthy())
+    fireEvent.press(r.getByTestId('ficha-pestana-datos'))
+    await act(async () => fireEvent.press(r.getByTestId('guardar-datos')))
+    expect(mockLibros.guardar).toHaveBeenCalledWith(expect.objectContaining({ id: 'ej-guardian', generos: null }))
+    expect(r.queryByTestId('limite-de-errores')).toBeNull()
+    expect(r.getByTestId('ficha-pestana-datos')).toBeTruthy()
+    await act(async () => soltar())
+    expect(r.getByTestId('ficha-pestana-datos')).toBeTruthy()
+  })
+
   it('BI-10/BI-11: el diario no duplica con doble toque y pone lo nuevo arriba', async () => {
     const viejo: ComentarioDTO = { id: 'c1', ejemplarId: 'ej-guardian', texto: 'uno', creado: '2026-11-01T10:00:00Z' }
     mockComentarios.todos.mockResolvedValue(ok([viejo]))
