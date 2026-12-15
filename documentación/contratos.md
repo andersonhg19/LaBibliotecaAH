@@ -1,9 +1,33 @@
 # Contratos entre componentes — La Biblioteca AH
 
 > Fuente de verdad técnica compartida por `backend/`, `taller/` y `frontend/`.
-> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.14 — 2026-12-15 (La Biblioteca AH 0.7.2).**
+> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.15 — 2026-12-15 (La Biblioteca AH 0.7.3).**
 
 ## Cambios
+
+### v1.15 — 2026-12-15 (0.7.3: sagas con Wikidata; aditivo)
+Flyway **V13** (aditiva, sin relleno): `bah_lib_obra.total_saga` (integer, null = no se sabe).
+- **`EjemplarDTO.totalSaga`** (number | null): cuántos libros numerados tiene la saga según Wikidata (las precuelas
+  «0,5» no cuentan). La ficha dice «Libro 2 de 5 · Saga». Guardar la ficha con OTRO nombre de saga (o sin saga) lo
+  vacía; no se edita a mano.
+- **Sagas desde Wikidata** (SPARQL en `query.wikidata.org`, sin clave; `WIKIDATA_URL`, `WIKIDATA_HABILITADO`): la
+  obra se busca por título (etiqueta o alias en español o inglés) y tiene que tener el MISMO autor (P50) y un título
+  casi igual (≥ 0,9). De ahí salen la saga («parte de la serie», P179; nombre en español si existe, si no en
+  inglés), el número («número en la serie», P1545) y el total. Wikidata manda sobre el título y Open Library. Si ya
+  tenía saga y Wikidata dice la misma, solo se añade el total. ~1 petición/s, caché de 24 h (los fallos no se
+  guardan), User-Agent genérico; solo viaja el título del libro o el nombre de la saga. Caído: no hay saga, nada falla.
+- **No son saga**: una colección editorial («Histórica», «Booket», «Bestseller», «Debolsillo», «Planeta»,
+  «Colección…», «Biblioteca…», «Serie negra», «Novela…»…), ni en Wikidata ni en la «serie» de una edición de Open
+  Library (tampoco en «Buscar datos»); ni una serie de Wikidata con obras de autores distintos sin numerar.
+- **ISBN solo de la edición en el idioma del libro**: en el completado automático el ISBN de Open Library se pone solo
+  si la edición elegida dice su idioma y es el del libro (en español si el libro no lo dice). Si no, aviso en el
+  informe. El ISBN de un candidato es ahora el de SU edición (antes, el de cualquier edición de la búsqueda).
+- **Coherencia (lote)**: tras el ensayo, las series de Wikidata que salen de los planes (por su id, o buscando por
+  nombre la saga del título, de Open Library o del archivo) se llevan a los libros del MISMO usuario que sean obras
+  de esa serie (título casi igual y mismo autor) y aún no tengan saga; los que ya son de esa saga reciben el total.
+- **Informe del ensayo**: cada plan trae `sagaFuente` (WIKIDATA · OPEN_LIBRARY · TITULO, u OPF · MANUAL si ya la
+  tenía), `sagaNombre`, `totalSaga` y `sagaId` (Q de Wikidata); `rellenar` puede llevar `totalSaga`; el resumen trae
+  `sagas: {FUENTE: n}`. Al aplicar, el total solo se pone si el libro sigue en esa saga; deshacer también lo devuelve.
 
 ### v1.14 — 2026-12-15 (0.7.2: datos automáticos; aditivo)
 Flyway **V12** (aditiva, sin relleno: al desplegar ningún libro cambia). `bah_lib_obra.datos_pendientes` (boolean,

@@ -1113,3 +1113,30 @@ desbordes nuevos; sin red → «mostrando lo último» → se recupera solo en l
 Pendiente o anotado: `/libros/all` sigue siendo 3 peticiones distintas (Leyendo, Por leer, Recientes) que no se pueden
 juntar en el cliente sin cambiar lo que se ve; lo honesto es una ruta `/libros/entrada` en el backend (0.7.3). mp4box
 no se difiere: lo usa el reproductor al primer toque y hacerlo asíncrono toca el motor de audio en una rama de release.
+
+## 2026-12-15 — 0.7.3: sagas con Wikidata (rama `feat/073-sagas`)
+
+El ensayo de la 0.7.2 en producción salió pobre: menos de la mitad de los libros con datos, casi todo ISBN de
+ediciones cualquiera (algunas en otro idioma), muy pocas sagas, una de ellas falsa (la colección «Histórica» de una
+editorial), y sagas a medias (un tomo con saga y sus hermanos del mismo autor sin nada). Contratos v1.15, Flyway V13
+(aditiva). Nada se aplicó en producción.
+
+| Qué | Cómo |
+| --- | --- |
+| Wikidata | `WikidataClient`: SPARQL sin clave. Busca la obra por título (es/en, etiquetas y alias), exige mismo autor y título ≥ 0,9; lee P179 (serie) y P1545 (número) y lista la serie entera para el total. ~1 petición/s, caché de 24 h (sin guardar fallos), User-Agent genérico, 3 s de conexión y 10 s de lectura. Caído: sin saga, el resto sigue |
+| Orden | Saga: Wikidata → título/archivo/grupo (0.7.2) → Open Library. Si ya tenía saga y Wikidata dice la misma, solo el total |
+| Total | `total_saga` (V13) y `EjemplarDTO.totalSaga`: «Libro 2 de 5 · Saga» en la ficha (`textoSaga`). Renombrar la saga a mano lo vacía |
+| Colecciones | `ColeccionesEditoriales`: lista de nombres y prefijos («Colección…», «Biblioteca…», «Novela…»…) que nunca son saga, en Wikidata y en Open Library (también en «Buscar datos»). Una serie de Wikidata de autores distintos sin numerar tampoco |
+| ISBN por idioma | `Idiomas.isbnSirve`: el idioma de la edición de Open Library (`languages`) tiene que ser el del libro, o español si el libro no lo dice; sin idioma en la edición, no hay ISBN (aviso en el informe). El ISBN del candidato es el de su edición |
+| Coherencia | `CompletadorDeDatos.coherencia` (en el ensayo y al subir): las series encontradas se llevan a los libros del mismo usuario que son obras de ellas; los que ya son de esa saga reciben el total |
+| Informe | Columnas «Saga (fuente)» y «Total» en `ops/informe-lote.py`; resumen con sagas por fuente |
+
+Pruebas: backend `client/Sagas073ClientesTest` (6), `util/Sagas073Test` (37) e `integracion/DatosAutomaticos073Test`
+(8, contra `WikidataFalso` y `OpenLibraryFalso`, sin internet: saga con número y total al subir, colección y serie de
+autores distintos rechazadas, Wikidata caído, renombrar quita el total, ISBN por idioma, «Histórica» de Open Library,
+coherencia entre hermanos con aplicar y deshacer, total que no se pone si la saga cambió entre ensayo y aplicar).
+Web: `textoSaga` con total.
+
+Pendiente o anotado: Wikidata solo conoce las obras con etiqueta o alias en español o inglés (muchos títulos en
+español no están: entonces no hay saga, nunca una inventada). Hay que repetir el ensayo en producción y revisarlo
+antes de aplicar.
