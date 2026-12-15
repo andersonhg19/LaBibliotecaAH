@@ -5,15 +5,20 @@ import type { EjemplarDTO } from '@tipos'
  * la saga en orden y, cuando terminas uno, te ofrece el siguiente que tengas sin leer.
  */
 
-type ConSaga = Pick<EjemplarDTO, 'saga' | 'numeroSaga'>
+type ConSaga = Pick<EjemplarDTO, 'saga' | 'numeroSaga' | 'totalSaga'>
 
 /** 1.5 → «1,5»; 2 → «2». */
 export const numeroDeSaga = (n: number): string => String(Math.round(n * 100) / 100).replace('.', ',')
 
-/** «Libro 2 · Episodios nacionales», o solo el nombre si no se sabe el número; null si no es de una saga. */
+/**
+ * «Libro 2 · Episodios nacionales» (0.7.3: «Libro 2 de 5 · …» si se sabe el total), o solo el nombre si no se sabe
+ * el número; null si no es de una saga.
+ */
 export function textoSaga(l: ConSaga): string | null {
   if (!l.saga) return null
-  return l.numeroSaga != null ? `Libro ${numeroDeSaga(l.numeroSaga)} · ${l.saga}` : l.saga
+  if (l.numeroSaga == null) return l.saga
+  const total = l.totalSaga != null && l.totalSaga >= l.numeroSaga ? ` de ${l.totalSaga}` : ''
+  return `Libro ${numeroDeSaga(l.numeroSaga)}${total} · ${l.saga}`
 }
 
 /** La saga en su orden: por número (los que no lo tienen, al final) y luego por título. */

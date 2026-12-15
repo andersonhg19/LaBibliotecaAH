@@ -98,6 +98,11 @@ describe('0.7.0 · Sagas', () => {
     expect(textoSaga({ saga: 'Faro', numeroSaga: 1.5 })).toBe('Libro 1,5 · Faro')
     expect(textoSaga({ saga: 'Faro', numeroSaga: null })).toBe('Faro')
     expect(textoSaga({ saga: null, numeroSaga: 2 })).toBeNull()
+    // 0.7.3: con el total de Wikidata, «Libro 2 de 5»; un total menor que el número (dato raro) no se enseña.
+    expect(textoSaga({ saga: 'Faro', numeroSaga: 2, totalSaga: 5 })).toBe('Libro 2 de 5 · Faro')
+    expect(textoSaga({ saga: 'Faro', numeroSaga: 0.5, totalSaga: 3 })).toBe('Libro 0,5 de 3 · Faro')
+    expect(textoSaga({ saga: 'Faro', numeroSaga: 6, totalSaga: 5 })).toBe('Libro 6 · Faro')
+    expect(textoSaga({ saga: 'Faro', numeroSaga: null, totalSaga: 5 })).toBe('Faro')
     expect(numeroDeSaga(2)).toBe('2')
   })
   it('la saga en orden: por número (1, 1,5, 2, 3) y los que no tienen número al final', () => {

@@ -202,6 +202,8 @@ export interface EjemplarDTO {
   /** v1.13 (0.7.0): saga o serie (null = suelto) y su lugar en ella (admite 1.5; null = sin número). */
   saga?: string | null
   numeroSaga?: number | null
+  /** v1.15 (0.7.3): cuántos libros tiene la saga (Wikidata) para «Libro 2 de 5»; null o ausente = no se sabe. */
+  totalSaga?: number | null
 }
 
 /** v1.13 (0.7.0): un candidato de «Buscar datos» (Open Library). Nada se guarda al buscar. */
