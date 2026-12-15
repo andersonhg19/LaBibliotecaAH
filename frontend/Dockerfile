@@ -20,7 +20,7 @@ RUN npx expo export --platform web \
  && test -f dist/fuentes/Literata-Regular.woff2 \
  && test -f dist/serve.json \
  && node scripts/csp.mjs dist/serve.json \
- && node scripts/precarga.mjs dist
+ && node scripts/precarga.mjs
 
 FROM node:${NODE_VERSION} AS servidor
 ENV NODE_ENV=production TZ=America/Bogota

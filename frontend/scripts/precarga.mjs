@@ -4,7 +4,7 @@
 // al abrirlas. Para que también se abran SIN CONEXIÓN, el service worker los guarda al instalarse: esta lista se
 // escribe DESPUÉS de `expo export` (Dockerfile) en dist/precarga-app.json y sw.js la lee al instalar.
 //
-//   node scripts/precarga.mjs dist
+//   node scripts/precarga.mjs   (desde frontend/, tras `expo export`; escribe en dist/)
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -23,12 +23,8 @@ export function trozosDe(dist) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  // Solo carpetas dentro del proyecto (la del export): nada de rutas que salgan de él.
-  const dist = path.resolve(process.argv[2] || 'dist')
-  if (path.relative(process.cwd(), dist).startsWith('..')) {
-    console.error(`precarga: ${dist} está fuera del proyecto`)
-    process.exit(1)
-  }
+  // Siempre la carpeta del export del proyecto (`dist`): el script no acepta rutas de fuera.
+  const dist = path.resolve('dist')
   const trozos = trozosDe(dist)
   if (!trozos.length) {
     console.error(`precarga: no hay JS en ${path.join(dist, CARPETA_JS)}`)

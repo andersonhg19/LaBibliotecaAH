@@ -127,5 +127,5 @@ jobs:
           test -f dist/sw.js
           test -f dist/serve.json
           node scripts/csp.mjs dist/serve.json
-          node scripts/precarga.mjs dist
+          node scripts/precarga.mjs
           test -s dist/precarga-app.json
