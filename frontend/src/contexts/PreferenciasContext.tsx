@@ -28,6 +28,11 @@ export type ModoLector = 'paginado' | 'continuo' | 'libro'
  * un cuaderno), 'deslizar' (la tira se desliza, lo de siempre) o 'nada' (cambio directo).
  */
 export type PasoDePagina = 'hoja' | 'deslizar' | 'nada'
+/**
+ * 0.7.1: qué hace el botón «siguiente» de los audífonos y de la pantalla bloqueada: 'capitulo' (lo de siempre) o
+ * 'frase' (guarda la frase que se acaba de oír, como el triple toque de Snipd).
+ */
+export type BotonSiguiente = 'capitulo' | 'frase'
 
 export interface Preferencias {
   vozId: string
@@ -42,6 +47,9 @@ export interface Preferencias {
   interlineado: number
   modo: ModoLector
   pasarPagina: PasoDePagina
+  /** 0.7.1: una de tus citas en la entrada cada día (se puede ocultar en Ajustes). */
+  citaDelDia: boolean
+  botonSiguiente: BotonSiguiente
   /** Si la persona eligió el modo en este dispositivo; si no, se elige según la ventana (logica de modoLectura). */
   modoElegido?: boolean
   /** Si eligió el papel; si no, el papel sigue al ambiente (Marfil de día, Noche de noche: UX5-14). */
@@ -59,6 +67,8 @@ export const PREFERENCIAS_INICIALES: Preferencias = {
   interlineado: 1.55,
   modo: 'paginado',
   pasarPagina: 'hoja',
+  citaDelDia: true,
+  botonSiguiente: 'capitulo',
 }
 
 const CLAVE = '@biblioteca_ah_preferencias'
@@ -85,6 +95,8 @@ export const leerPreferencias = (json: string | null): Preferencias => {
     if (!['paginado', 'continuo', 'libro'].includes(r.modo)) r.modo = 'paginado'
     r.modoElegido = r.modoElegido === true
     if (!['hoja', 'deslizar', 'nada'].includes(r.pasarPagina)) r.pasarPagina = 'hoja'
+    r.citaDelDia = r.citaDelDia !== false
+    if (r.botonSiguiente !== 'frase') r.botonSiguiente = 'capitulo'
     if (!FUENTES_LECTOR.some((f) => f.clave === r.fuente)) r.fuente = 'literata'
     /* UX5-14: un papel que no sea Noche se eligió a mano; Noche era el de fábrica y se guardaba sin elegirlo. */
     r.papelElegido = r.papelElegido === true || (!!g?.temaPapel && r.temaPapel !== 'noche')

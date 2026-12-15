@@ -24,7 +24,10 @@ import {
   FiltroNotas,
   GrupoNotas,
   citaParaCompartir,
+  cuadernoMarkdown,
   filtrarGrupos,
+  lugarDeLaCita,
+  nombreArchivoNotas,
   porFecha,
   totalNotas,
 } from '@logica/notas'
@@ -37,7 +40,7 @@ import { SOMBRA, placaActiva } from '@tema/materiales'
 import { web } from '@tema/web'
 import type { AnotacionDTO, EjemplarDTO, TipoAnotacion } from '@tipos'
 import { estadoElegible } from '@utils/aria'
-import { compartirCita } from '@utils/compartirCita'
+import { compartirCita, descargarTexto } from '@utils/compartirCita'
 import { confirmarAccion } from '@utils/confirmar'
 import { MENSAJES, mensajeDelServidor } from '@utils/mensajes'
 
@@ -113,12 +116,7 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
   const n = totalNotas(visibles)
   const hayFiltro = !!(filtro.texto.trim() || filtro.color || filtro.tipo)
 
-  const irAlLugar = (libro: EjemplarDTO, a: AnotacionDTO) =>
-    navigation.navigate('Leer', {
-      id: libro.id,
-      ...(a.fraseInicio ? { frase: a.fraseInicio } : {}),
-      ...(a.cfi ? { cfi: a.cfi } : {}),
-    })
+  const irAlLugar = (libro: EjemplarDTO, a: AnotacionDTO) => navigation.navigate('Leer', lugarDeLaCita(libro.id, a))
 
   const reemplazar = (a: AnotacionDTO) =>
     setGrupos((gs) => gs.map((g) => ({ ...g, notas: g.notas.map((x) => (x.id === a.id ? a : x)) })))
@@ -160,6 +158,16 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
     if (r === 'copiada') showToast('success', MENSAJES.copiado)
   }
 
+  /** 0.7.1: el cuaderno (lo que se ve, con los filtros puestos; o un solo libro) como archivo .md. */
+  const descargar = async (gs: GrupoNotas[]) => {
+    const r = await descargarTexto(
+      nombreArchivoNotas(gs.length === 1 ? gs[0].libro.titulo : null),
+      cuadernoMarkdown(gs),
+    )
+    if (r === 'descargada') showToast('success', 'Notas descargadas')
+    else if (!r) showToast('error', 'No se pudieron descargar las notas')
+  }
+
   const cita = (libro: EjemplarDTO, a: AnotacionDTO, i: number, conLibro: boolean) => (
     <Cita
       key={a.id}
@@ -182,6 +190,18 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
         subtitulo="El cuaderno de tus lecturas"
         atras
         acciones={[
+          ...(visibles.length
+            ? [
+                {
+                  icono: 'descargar',
+                  etiqueta: hayFiltro
+                    ? 'Descargar en un archivo las notas filtradas'
+                    : 'Descargar todas tus notas en un archivo',
+                  onPress: () => void descargar(visibles),
+                  testID: 'descargar-mis-notas',
+                },
+              ]
+            : []),
           {
             icono: vista === 'libros' ? 'lista' : 'lomos',
             etiqueta: vista === 'libros' ? 'Ver todas por fecha' : 'Ver por libro',
@@ -295,26 +315,35 @@ const NotasScreen: React.FC<Props> = ({ navigation }) => {
                   }),
                 ]}
               >
-                <Pressable
-                  onPress={() => navigation.navigate('Libro', { id: libro.id })}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${libro.titulo}: ${plural(notas.length, 'nota')}. Abrir la ficha`}
-                  style={({ pressed }) => [
-                    styles.tapaCuaderno,
-                    pressed && { opacity: 0.8 },
-                    web({ cursor: 'pointer' }),
-                  ]}
-                >
-                  <Portada libro={libro} ancho={52} />
-                  <View style={styles.flex}>
-                    <Text style={styles.tituloCuaderno} numberOfLines={2}>
-                      {libro.titulo}
-                    </Text>
-                    <Text style={styles.autorCuaderno} numberOfLines={1}>
-                      {autoresTexto(libro.autores)} · {plural(notas.length, 'nota')}
-                    </Text>
-                  </View>
-                </Pressable>
+                <View style={styles.tapaFila}>
+                  <Pressable
+                    onPress={() => navigation.navigate('Libro', { id: libro.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${libro.titulo}: ${plural(notas.length, 'nota')}. Abrir la ficha`}
+                    style={({ pressed }) => [
+                      styles.tapaCuaderno,
+                      pressed && { opacity: 0.8 },
+                      web({ cursor: 'pointer' }),
+                    ]}
+                  >
+                    <Portada libro={libro} ancho={52} />
+                    <View style={styles.flex}>
+                      <Text style={styles.tituloCuaderno} numberOfLines={2}>
+                        {libro.titulo}
+                      </Text>
+                      <Text style={styles.autorCuaderno} numberOfLines={1}>
+                        {autoresTexto(libro.autores)} · {plural(notas.length, 'nota')}
+                      </Text>
+                    </View>
+                  </Pressable>
+                  <BotonIcono
+                    icono="descargar"
+                    etiqueta={`Descargar las notas de «${libro.titulo}» en un archivo`}
+                    onPress={() => void descargar([{ libro, notas }])}
+                    color={paleta.pergamino}
+                    testID={`descargar-notas-${libro.id}`}
+                  />
+                </View>
                 <View style={styles.hojas}>{notas.map((a, i) => cita(libro, a, i, false))}</View>
               </View>
             ))
@@ -546,7 +575,8 @@ const styles = StyleSheet.create({
   fila: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   cuenta: { fontFamily: fuentes.ui, fontSize: fontSize.xs, fontVariant: ['lining-nums'] },
   cuaderno: { borderRadius: 10, padding: 12, gap: 10 },
-  tapaCuaderno: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  tapaFila: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tapaCuaderno: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   tituloCuaderno: { fontFamily: fuentes.tituloNegrita, fontSize: fontSize.lg, color: '#F0D9A0' },
   autorCuaderno: { fontFamily: fuentes.tituloCursiva, fontSize: fontSize.sm, color: paleta.pergamino },
   hojas: { gap: 10 },

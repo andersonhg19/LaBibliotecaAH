@@ -20,3 +20,46 @@ export async function compartirCita(texto: string): Promise<'compartida' | 'copi
   }
   return false
 }
+
+/**
+ * 0.7.1: guardar el cuaderno como archivo (.md). En el teléfono, la hoja de compartir del sistema con el ARCHIVO
+ * (Guardar en Archivos, Notas, correo…) si el navegador sabe compartir archivos; si no (o en el PC), se descarga.
+ * Cancelar la hoja de compartir no es un error: devuelve 'cancelada'.
+ */
+export async function descargarTexto(
+  nombre: string,
+  texto: string,
+  tipo = 'text/markdown',
+): Promise<'compartida' | 'descargada' | 'cancelada' | false> {
+  const nav = typeof navigator !== 'undefined' ? navigator : null
+  const blob = new Blob([texto], { type: `${tipo};charset=utf-8` })
+  try {
+    if (nav?.share && nav.canShare && typeof File !== 'undefined' && /Mobi|Android|iPhone|iPad/i.test(nav.userAgent)) {
+      const archivo = new File([blob], nombre, { type: tipo })
+      if (nav.canShare({ files: [archivo] })) {
+        await nav.share({ files: [archivo], title: nombre })
+        return 'compartida'
+      }
+    }
+  } catch (e) {
+    if ((e as { name?: string })?.name === 'AbortError') return 'cancelada'
+    console.warn('[notas] no se pudo compartir el archivo; se descarga', e)
+  }
+  try {
+    if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return false
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = nombre
+    a.rel = 'noopener'
+    a.style.display = 'none'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 30_000)
+    return 'descargada'
+  } catch (e) {
+    console.warn('[notas] no se pudo descargar', e)
+    return false
+  }
+}

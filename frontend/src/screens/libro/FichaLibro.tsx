@@ -43,7 +43,7 @@ import {
   sinEmpezar,
 } from '@logica/formato'
 import { alEntrarEnLeyendo, capituloDeProgreso, esSoloRegistro, sincronizarLeyendo, tieneVoz } from '@logica/leyendo'
-import { cuadernoDelLibro } from '@logica/notas'
+import { cuadernoDelLibro, cuadernoMarkdown, nombreArchivoNotas } from '@logica/notas'
 import { progresoAlPrincipio } from '@logica/progreso'
 import { capituloParaReleer, fraseParaReleer, textoFechasFicha } from '@logica/rangoLecturas'
 import { selloDeLeido } from '@logica/sello'
@@ -72,7 +72,7 @@ import type {
   GuardarEjemplarDTO,
 } from '@tipos'
 import { estadoElegible } from '@utils/aria'
-import { compartirCita } from '@utils/compartirCita'
+import { compartirCita, descargarTexto } from '@utils/compartirCita'
 import { celebrarFin } from '@utils/confeti'
 import { confirmarAccion } from '@utils/confirmar'
 import { escucharLibro } from '@utils/escuchar'
@@ -803,18 +803,34 @@ const NotasDelLibro: React.FC<{
     if (r === 'copiada') showToast('success', 'Notas copiadas')
     else if (!r) showToast('error', 'No se pudieron copiar las notas')
   }
+  /* 0.7.1: el cuaderno como archivo .md (título, capítulos, citas, notas y fechas). */
+  const descargar = async () => {
+    const r = await descargarTexto(nombreArchivoNotas(libro.titulo), cuadernoMarkdown([{ libro, notas: lista }]))
+    if (r === 'descargada') showToast('success', 'Notas descargadas')
+    else if (!r) showToast('error', 'No se pudieron descargar las notas')
+  }
   return (
     <View style={styles.lista}>
-      <Button
-        title="Copiar todas"
-        icono="copiar"
-        size="small"
-        variant="ghost"
-        onPress={copiarTodas}
-        accessibilityLabel={`Copiar todas las notas de «${libro.titulo}»`}
-        style={styles.copiarTodas}
-        testID="copiar-todas-notas"
-      />
+      <View style={styles.accionesNotas}>
+        <Button
+          title="Copiar todas"
+          icono="copiar"
+          size="small"
+          variant="ghost"
+          onPress={copiarTodas}
+          accessibilityLabel={`Copiar todas las notas de «${libro.titulo}»`}
+          testID="copiar-todas-notas"
+        />
+        <Button
+          title="Descargar"
+          icono="descargar"
+          size="small"
+          variant="ghost"
+          onPress={descargar}
+          accessibilityLabel={`Descargar las notas de «${libro.titulo}» en un archivo`}
+          testID="descargar-notas"
+        />
+      </View>
       {lista.map((a) => (
         <View
           key={a.id}
@@ -1174,7 +1190,7 @@ const styles = StyleSheet.create({
   capTitulo: { flex: 1, fontFamily: fuentes.titulo, fontSize: fontSize.md, fontVariant: ['lining-nums'] },
   capMin: { fontFamily: fuentes.ui, fontSize: fontSize.xs },
   lista: { gap: 10 },
-  copiarTodas: { alignSelf: 'flex-end' },
+  accionesNotas: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 },
   nota: { flexDirection: 'row', alignItems: 'center', borderLeftWidth: 4, borderRadius: 6, padding: 10, gap: 6 },
   notaTipo: { fontFamily: fuentes.ui, fontSize: fontSize.xs },
   cita: { fontFamily: fuentes.lectura, fontSize: fontSize.sm, lineHeight: 22, marginTop: 4 },

@@ -54,6 +54,7 @@ const DIBUJOS: Record<string, Dibujo> = {
   filtro: P('M4 5h16l-6 8v5l-4 2v-7z'),
   orden: P('M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3'),
   upload: P('M12 16V4M7 9l5-5 5 5M4 20h16'),
+  descargar: P('M12 4v12M7 11l5 5 5-5M4 20h16'),
   // libros y estantes
   book: P('M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5'),
   libroAbierto: P('M3 6c3-1.5 6-1.5 9 0v13c-3-1.5-6-1.5-9 0zM21 6c-3-1.5-6-1.5-9 0v13c3-1.5 6-1.5 9 0z'),

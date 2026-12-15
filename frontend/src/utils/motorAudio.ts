@@ -2640,6 +2640,41 @@ export class MotorAudio {
   }
 
   // ------------------------------------------------------------ Media Session (pantalla de bloqueo)
+  /** 0.7.1: qué hace «siguiente» de los audífonos/pantalla bloqueada; null = pasar de capítulo (lo de siempre). */
+  private accionSiguiente: (() => void) | null = null
+  private avisoBloqueo: ReturnType<typeof setTimeout> | null = null
+
+  /** 0.7.1: cambia lo que hace «siguiente» de la Media Session sin tocar qué botones se ven. */
+  ponerAccionSiguiente(fn: (() => void) | null) {
+    this.accionSiguiente = fn
+  }
+
+  /**
+   * 0.7.1: un aviso mudo en la pantalla bloqueada: el título de la pista dice `texto` unos segundos y vuelve a ser el
+   * capítulo. Sin sonido a propósito: otro audio cortaría la sesión de la voz en el iPhone.
+   */
+  avisoEnPantallaBloqueada(texto: string, ms = 4000) {
+    const sesionActual = sesion()
+    const l = this.estado.libro
+    const MM = (globalThis as { MediaMetadata?: typeof MediaMetadata }).MediaMetadata
+    if (!sesionActual || !l || !MM) return
+    try {
+      sesionActual.metadata = new MM({
+        title: texto,
+        artist: l.autores.join(', '),
+        album: l.titulo,
+        artwork: this.artwork(),
+      })
+    } catch {
+      return
+    }
+    if (this.avisoBloqueo) clearTimeout(this.avisoBloqueo)
+    this.avisoBloqueo = setTimeout(() => {
+      this.avisoBloqueo = null
+      if (this.estado.libro === l) this.sesionMedios()
+    }, ms)
+  }
+
   private sesionMedios() {
     const ms = sesion()
     const l = this.estado.libro
@@ -2667,7 +2702,9 @@ export class MotorAudio {
       h('seekbackward', (d) => this.saltar(-(d?.seekOffset || SALTO_SEG)))
       h('seekforward', (d) => this.saltar(d?.seekOffset || SALTO_SEG))
       h('previoustrack', () => this.capituloAnterior('media-session'))
-      h('nexttrack', () => this.capituloSiguiente('media-session'))
+      // 0.7.1: el mismo botón (se registra siempre, así la pantalla bloqueada se ve igual); con el ajuste «Guardar la
+      // frase», en vez de pasar de capítulo guarda la frase que se acaba de oír.
+      h('nexttrack', () => (this.accionSiguiente ? this.accionSiguiente() : this.capituloSiguiente('media-session')))
       // La pantalla de bloqueo ve la línea de tiempo 1x del capítulo (ver posicionSesion).
       h('seekto', (d) => {
         if (d?.seekTime == null || !Number.isFinite(d.seekTime)) return
