@@ -23,7 +23,7 @@ import { librosService } from '@servicios/bibliotecaService'
 import { fontSize, fuentes, spacing } from '@tema'
 import { placaActiva } from '@tema/materiales'
 import { web } from '@tema/web'
-import type { CandidatoDatosDTO, EjemplarDTO } from '@tipos'
+import type { CandidatoDatosDTO, EjemplarDTO, SugerenciaDatosDTO } from '@tipos'
 import { estadoElegible } from '@utils/aria'
 import { MENSAJES, mensajeDelServidor } from '@utils/mensajes'
 
@@ -32,6 +32,9 @@ interface Props {
   libro: EjemplarDTO
   onCerrar: () => void
   onAplicado: (l: EjemplarDTO) => void
+  /** 0.7.2: lo que se encontró solo (sin buscar otra vez); con «Descartar» en lugar de «Cancelar». */
+  sugerencia?: SugerenciaDatosDTO
+  onDescartar?: () => void
 }
 
 type Estado =
@@ -41,7 +44,7 @@ type Estado =
  * 0.7.0 · «BUSCAR DATOS» en Open Library. Se buscan al abrir (solo viaja el ISBN, o el título y el autor), se elige
  * el candidato y, dato a dato, qué se aplica viendo el antes y el después. Nada se guarda hasta «Aplicar».
  */
-const BuscarDatos: React.FC<Props> = ({ visible, libro, onCerrar, onAplicado }) => {
+const BuscarDatos: React.FC<Props> = ({ visible, libro, onCerrar, onAplicado, sugerencia, onDescartar }) => {
   const { colors } = useTheme()
   const { showToast } = useToast()
   const [estado, setEstado] = useState<Estado>({ fase: 'buscando' })
@@ -51,6 +54,11 @@ const BuscarDatos: React.FC<Props> = ({ visible, libro, onCerrar, onAplicado }) 
 
   useEffect(() => {
     if (!visible) return
+    if (sugerencia) {
+      setEstado({ fase: 'listo', candidatos: [sugerencia.candidato] })
+      setElegido(0)
+      return
+    }
     let vivo = true
     setEstado({ fase: 'buscando' })
     librosService
@@ -101,7 +109,17 @@ const BuscarDatos: React.FC<Props> = ({ visible, libro, onCerrar, onAplicado }) 
   const pie =
     estado.fase === 'listo' && datos.length ? (
       <>
-        <Button title="Cancelar" variant="secondary" onPress={onCerrar} style={styles.flex} />
+        {sugerencia && onDescartar ? (
+          <Button
+            title="Descartar"
+            variant="secondary"
+            onPress={onDescartar}
+            style={styles.flex}
+            testID="datos-descartar"
+          />
+        ) : (
+          <Button title="Cancelar" variant="secondary" onPress={onCerrar} style={styles.flex} />
+        )}
         <Button
           title={n ? `Aplicar ${n} ${n === 1 ? 'dato' : 'datos'}` : 'Elige qué aplicar'}
           onPress={aplicar}
@@ -114,7 +132,18 @@ const BuscarDatos: React.FC<Props> = ({ visible, libro, onCerrar, onAplicado }) 
     ) : undefined
 
   return (
-    <Hoja visible={visible} titulo="Buscar datos" onCerrar={onCerrar} testID="hoja-buscar-datos" pie={pie}>
+    <Hoja
+      visible={visible}
+      titulo={sugerencia ? 'Datos encontrados' : 'Buscar datos'}
+      onCerrar={onCerrar}
+      testID="hoja-buscar-datos"
+      pie={pie}
+    >
+      {sugerencia ? (
+        <AppText variant="caption" color={colors.textSecondary} testID="datos-motivo">
+          {sugerencia.motivo}. Revisa antes de aplicar: nada cambia hasta que lo digas.
+        </AppText>
+      ) : null}
       {estado.fase === 'buscando' ? (
         <View style={styles.centro} accessibilityLiveRegion="polite">
           <ActivityIndicator color={colors.primary} />

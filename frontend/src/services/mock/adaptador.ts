@@ -13,7 +13,7 @@ import {
   librosIniciales,
   progresoInicial,
 } from '@servicios/mock/datos'
-import { candidatosDemo, miniaturasDemo } from '@servicios/mock/datosDemo'
+import { candidatosDemo, miniaturasDemo, sugerenciaDemo } from '@servicios/mock/datosDemo'
 import { guardarPortadaDemo } from '@servicios/mock/portadasDemo'
 import type { AnotacionDTO, ComentarioDTO, EjemplarDTO, EstanteDTO, ProgresoDTO } from '@tipos'
 
@@ -94,6 +94,9 @@ const sincronizarFavoritos = () => {
 }
 
 const libro = (eid: string) => db.libros.find((l) => l.id === eid)
+/* 0.7.2: en memoria (al recargar, la demostración vuelve a sugerir). */
+const sugerenciasQuitadas = new Set<string>()
+let completarDatos = true
 
 /** El taller "convierte" en unos pocos sondeos: PENDIENTE → PROCESANDO → LISTO. */
 const avanzarPreparacion = () => {
@@ -504,7 +507,35 @@ const RUTAS: [RegExp, Manejador][] = [
         l.portadaPropia = true
       }
       l.fuenteMetadatos = 'OPEN_LIBRARY'
+      sugerenciasQuitadas.add(l.id)
       return ok(l)
+    },
+  ],
+  // 0.7.2: lo encontrado solo al subir (una sugerencia de ejemplo) y el ajuste de completar datos.
+  [
+    /\/libros\/datos\/sugerencia\/(.+)$/,
+    (m) => {
+      const l = libro(decodeURIComponent(m[1]))
+      if (!l) return fallo('No se encontró el libro.', 102)
+      return ok(sugerenciaDemo(l, sugerenciasQuitadas))
+    },
+  ],
+  [
+    /\/libros\/datos\/descartar\/(.+)$/,
+    (m) => {
+      const eid = decodeURIComponent(m[1])
+      if (!libro(eid) || sugerenciasQuitadas.has(eid))
+        return fallo('Este libro no tiene datos sugeridos pendientes.', 102)
+      sugerenciasQuitadas.add(eid)
+      return ok(eid)
+    },
+  ],
+  [/\/libros\/datos\/ajuste$/, () => ok({ completarDatos })],
+  [
+    /\/libros\/datos\/ajuste\/save$/,
+    (_m, c) => {
+      completarDatos = c?.completarDatos !== false
+      return ok({ completarDatos })
     },
   ],
   [

@@ -222,6 +222,21 @@ export interface CandidatoDatosDTO {
   portadaMiniatura: string | null
 }
 
+/**
+ * v1.14 (0.7.2): datos encontrados solos para un libro (al subirlo o en «completar biblioteca») sin la seguridad de
+ * aplicarlos (`POST /libros/datos/sugerencia/{id}`; null si no hay). La ficha los ofrece para revisar.
+ */
+export interface SugerenciaDatosDTO {
+  motivo: string
+  confianza: 'MEDIA'
+  candidato: CandidatoDatosDTO
+}
+
+/** v1.14 (0.7.2): ¿completar solos los datos de los libros nuevos? (`/libros/datos/ajuste`, por defecto sí). */
+export interface AjusteDatosDTO {
+  completarDatos: boolean
+}
+
 /** v1.13 (0.7.0): lo elegido de un candidato (`POST /libros/datos/aplicar`). */
 export interface AplicarDatosDTO {
   datos: GuardarEjemplarDTO

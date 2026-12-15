@@ -1,6 +1,7 @@
 import { BIBLIOTECA_PREFIJO, MODO_DEMO } from '@config'
 import api from '@servicios/api'
 import type {
+  AjusteDatosDTO,
   AnotacionDTO,
   AplicarDatosDTO,
   CandidatoDatosDTO,
@@ -27,6 +28,7 @@ import type {
   PronunciacionDTO,
   RegistroLibroDTO,
   ResultDTO,
+  SugerenciaDatosDTO,
   TipoEjemplar,
   TraduccionCapituloDTO,
   TraduccionDTO,
@@ -92,6 +94,14 @@ export const librosService = {
   buscarDatos: (id: string) => post<CandidatoDatosDTO[]>(`/libros/datos/buscar/${encodeURIComponent(id)}`),
   /** 0.7.0: aplica lo elegido de un candidato (y su portada). */
   aplicarDatos: (d: AplicarDatosDTO) => post<EjemplarDTO>('/libros/datos/aplicar', d),
+  /** 0.7.2: lo encontrado solo y sin aplicar (null si no hay nada). */
+  sugerenciaDatos: (id: string) =>
+    post<SugerenciaDatosDTO | null>(`/libros/datos/sugerencia/${encodeURIComponent(id)}`),
+  /** 0.7.2: «No, gracias»: quita la sugerencia. */
+  descartarDatos: (id: string) => post<string>(`/libros/datos/descartar/${encodeURIComponent(id)}`),
+  /** 0.7.2: ¿completar solos los datos de los libros nuevos? */
+  ajusteDatos: () => post<AjusteDatosDTO>('/libros/datos/ajuste'),
+  guardarAjusteDatos: (d: AjusteDatosDTO) => post<AjusteDatosDTO>('/libros/datos/ajuste/save', d),
 }
 
 export const progresoService = {
