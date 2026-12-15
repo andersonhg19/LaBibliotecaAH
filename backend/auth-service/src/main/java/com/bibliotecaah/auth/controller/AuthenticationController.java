@@ -123,8 +123,9 @@ public class AuthenticationController {
                     + "contada desde ahora). La web lo llama al abrir y cada pocas horas: asi los tokens pueden ser "
                     + "cortos (EXP_TIME) sin pedir la clave a diario. Con la sesion revocada responde 401.")
     @PostMapping(value = "/renovar", produces = "application/json")
-    public ResponseEntity<ResultDTO> renovar() {
-        return authenticationService.renovar(SecurityUtils.getAuthenticatedUserId())
+    public ResponseEntity<ResultDTO> renovar(HttpServletRequest http) {
+        Object sid = http.getAttribute(com.bibliotecaah.auth.security.JWTAuthorizationFilter.ATRIBUTO_SID);
+        return authenticationService.renovar(SecurityUtils.getAuthenticatedUserId(), sid == null ? null : sid.toString())
                 .map(r -> ResponseEntity.ok(new ResultDTO(r)))
                 .orElseGet(() -> ResponseEntity.ok(new ResultDTO(false, mensajes.texto(Message.Msj.sesionNoVigente), 401)));
     }

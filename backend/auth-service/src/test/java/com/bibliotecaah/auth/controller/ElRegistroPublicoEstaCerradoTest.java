@@ -88,7 +88,7 @@ class ElRegistroPublicoEstaCerradoTest {
             comoUsuario(5L);
             AuthenticationResponse r = new AuthenticationResponse();
             r.setToken("nuevo");
-            when(autenticacion.renovar(5L)).thenReturn(Optional.of(r));
+            when(autenticacion.renovar(5L, null)).thenReturn(Optional.of(r));
             mvc.perform(post("/v1/auth/renovar"))
                     .andExpect(jsonPath("$.correct").value(true))
                     .andExpect(jsonPath("$.object.token").value("nuevo"));
@@ -98,7 +98,7 @@ class ElRegistroPublicoEstaCerradoTest {
         @DisplayName("si la cuenta ya no esta activa responde 401")
         void inactiva() throws Exception {
             comoUsuario(5L);
-            when(autenticacion.renovar(5L)).thenReturn(Optional.empty());
+            when(autenticacion.renovar(5L, null)).thenReturn(Optional.empty());
             mvc.perform(post("/v1/auth/renovar"))
                     .andExpect(jsonPath("$.errorCode").value(401))
                     .andExpect(jsonPath("$.message").value("Tu sesión ya no es válida. Vuelve a iniciar sesión."));

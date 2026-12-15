@@ -4,6 +4,7 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.bibliotecaah.auth.repository.EstadoDeSesion;
+import com.bibliotecaah.auth.repository.SesionCerradaRepository;
 import com.bibliotecaah.auth.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,6 +38,7 @@ class JWTAuthorizationFilterTest {
 
     @Mock private SecParams secParams;
     @Mock private UserRepository usuarios;
+    @Mock private SesionCerradaRepository sesionesCerradas;
     @Mock private HttpServletRequest request;
     @Mock private HttpServletResponse response;
     @Mock private FilterChain filterChain;
@@ -46,7 +48,7 @@ class JWTAuthorizationFilterTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        filter = new JWTAuthorizationFilter(secParams, usuarios);
+        filter = new JWTAuthorizationFilter(secParams, usuarios, sesionesCerradas);
         SecurityContextHolder.clearContext();
         when(secParams.getSecret()).thenReturn(SECRETO);
         cuerpo = new StringWriter();
@@ -202,12 +204,15 @@ class JWTAuthorizationFilterTest {
         private static final long DIA = 24L * 60 * 60 * 1000;
 
         private String caducadoHace(long ms, long userId, int version) {
+            long exp = System.currentTimeMillis() - ms;
             return JWT.create().withSubject("ana@biblioteca.ah").withClaim("userId", userId).withClaim("ver", version)
-                    .withExpiresAt(new Date(System.currentTimeMillis() - ms)).sign(Algorithm.HMAC256(SECRETO));
+                    .withIssuedAt(new Date(exp - DIA))
+                    .withExpiresAt(new Date(exp)).sign(Algorithm.HMAC256(SECRETO));
         }
 
         private void pide(String metodo, String ruta) {
             when(secParams.getRenovarGraciaDias()).thenReturn(30L);
+            when(secParams.getExpiredTime()).thenReturn(DIA);
             when(request.getMethod()).thenReturn(metodo);
             when(request.getRequestURI()).thenReturn(ruta);
         }
@@ -270,6 +275,65 @@ class JWTAuthorizationFilterTest {
             conToken(JWT.create().withSubject("x").withClaim("userId", 3L).withClaim("ver", 2)
                     .withExpiresAt(new Date(System.currentTimeMillis() - DIA)).sign(Algorithm.HMAC256("otra")));
             esperaRechazo("Sesión inválida o vencida");
+        }
+
+        @Test
+        @DisplayName("revision 0.7.2: un token emitido hace mas de vigencia + gracia no se renueva aunque su exp lo permita")
+        void iatDemasiadoViejo() throws Exception {
+            pide("POST", "/v1/auth/renovar");
+            cuenta(3L, true, 2);
+            long exp = System.currentTimeMillis() - 2 * DIA;
+            conToken(JWT.create().withSubject("x").withClaim("userId", 3L).withClaim("ver", 2)
+                    .withIssuedAt(new Date(exp - 40 * DIA)).withExpiresAt(new Date(exp))
+                    .sign(Algorithm.HMAC256(SECRETO)));
+            esperaRechazo("Sesión inválida o vencida");
+        }
+
+        @Test
+        @DisplayName("revision 0.7.2: sin iat no hay gracia")
+        void sinIat() throws Exception {
+            pide("POST", "/v1/auth/renovar");
+            cuenta(3L, true, 2);
+            conToken(JWT.create().withSubject("x").withClaim("userId", 3L).withClaim("ver", 2)
+                    .withExpiresAt(new Date(System.currentTimeMillis() - DIA)).sign(Algorithm.HMAC256(SECRETO)));
+            esperaRechazo("Sesión inválida o vencida");
+        }
+
+        @Test
+        @DisplayName("revision 0.7.2: un token caducado de una sesion cerrada no se renueva")
+        void sesionCerradaSinGracia() throws Exception {
+            pide("POST", "/v1/auth/renovar");
+            cuenta(3L, true, 2);
+            when(sesionesCerradas.existsById("s-1")).thenReturn(true);
+            long exp = System.currentTimeMillis() - 2 * DIA;
+            conToken(JWT.create().withSubject("x").withClaim("userId", 3L).withClaim("ver", 2).withClaim("sid", "s-1")
+                    .withIssuedAt(new Date(exp - DIA)).withExpiresAt(new Date(exp)).sign(Algorithm.HMAC256(SECRETO)));
+            esperaRechazo("Cerraste esta sesión");
+        }
+    }
+
+    @Nested
+    @DisplayName("revision 0.7.2: cerrar sesion por dispositivo (sid)")
+    class SesionPorDispositivo {
+
+        @Test
+        @DisplayName("un token vigente de una sesion cerrada: 401 en cualquier ruta")
+        void cerrada() throws Exception {
+            cuenta(3L, true, 0);
+            when(sesionesCerradas.existsById("s-9")).thenReturn(true);
+            conToken(base(3L).withClaim("sid", "s-9").sign(Algorithm.HMAC256(SECRETO)));
+            esperaRechazo("Cerraste esta sesión");
+        }
+
+        @Test
+        @DisplayName("otra sesion de la misma cuenta sigue dentro y su sid queda en la peticion")
+        void otraSigue() throws Exception {
+            cuenta(3L, true, 0);
+            when(sesionesCerradas.existsById("s-9")).thenReturn(true);
+            conToken(base(3L).withClaim("sid", "s-10").sign(Algorithm.HMAC256(SECRETO)));
+            filter.doFilterInternal(request, response, filterChain);
+            verify(filterChain).doFilter(request, response);
+            verify(request).setAttribute(JWTAuthorizationFilter.ATRIBUTO_SID, "s-10");
         }
     }
 }

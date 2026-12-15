@@ -7,6 +7,7 @@ import com.auth0.jwt.exceptions.JWTDecodeException;
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.exceptions.TokenExpiredException;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import com.bibliotecaah.auth.repository.SesionCerradaRepository;
 import com.bibliotecaah.auth.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -23,6 +24,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.List;
 
 @Slf4j
@@ -34,19 +36,26 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
     private static final String CLAIM_USER_ID = "userId";
     private static final String CLAIM_ROLES = "roles";
     static final String RUTA_RENOVAR = "/v1/auth/renovar";
+    /** Atributo de la peticion con el sid del token (0.7.2): lo leen /renovar (lo conserva) y /cerrar-sesion. */
+    public static final String ATRIBUTO_SID = "bah.sid";
 
     static final String TOKEN_INVALIDO =
             "{\"correct\":false,\"message\":\"Sesión inválida o vencida. Vuelve a iniciar sesión.\",\"errorCode\":401}";
     static final String SESION_REVOCADA =
             "{\"correct\":false,\"message\":\"Tu sesión ya no es válida (la cuenta cambió o se desactivó). "
                     + "Vuelve a iniciar sesión.\",\"errorCode\":401}";
+    static final String SESION_CERRADA =
+            "{\"correct\":false,\"message\":\"Cerraste esta sesión. Vuelve a iniciar sesión.\",\"errorCode\":401}";
 
     private final SecParams secParams;
     private final UserRepository usuarios;
+    private final SesionCerradaRepository sesionesCerradas;
 
-    public JWTAuthorizationFilter(SecParams secParams, UserRepository usuarios) {
+    public JWTAuthorizationFilter(SecParams secParams, UserRepository usuarios,
+                                  SesionCerradaRepository sesionesCerradas) {
         this.secParams = secParams;
         this.usuarios = usuarios;
+        this.sesionesCerradas = sesionesCerradas;
     }
 
     @Override
@@ -105,6 +114,17 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
             return;
         }
 
+        /* 0.7.2 (revision): «Cerrar sesión» apunta el sid del dispositivo. Un token de esa sesion (una copia,
+           o uno caducado dentro de la gracia) ya no vale. Los tokens anteriores a la 0.7.2 no traen sid. */
+        String sid = decodedJWT.getClaim(EmisorDeTokens.CLAIM_SESION).asString();
+        if (sid != null && sesionesCerradas.existsById(sid)) {
+            log.warn("Token rechazado en {} {}: sesion cerrada por su dueno (usuario {})",
+                    request.getMethod(), request.getRequestURI(), userId);
+            rechazar(response, SESION_CERRADA);
+            return;
+        }
+        if (sid != null) request.setAttribute(ATRIBUTO_SID, sid);
+
         /* Las autoridades salen del claim "roles", que firma auth-service al
            dar el token. Un token sin el claim entra sin permisos de
            administracion. */
@@ -140,8 +160,9 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
                 || uri == null || !uri.endsWith(RUTA_RENOVAR)) {
             return null;
         }
+        DecodedJWT jwt;
         try {
-            return JWT.require(Algorithm.HMAC256(secParams.getSecret()))
+            jwt = JWT.require(Algorithm.HMAC256(secParams.getSecret()))
                     .withClaimPresence("exp")
                     .withClaimPresence(CLAIM_USER_ID)
                     .ignoreIssuedAt()
@@ -151,6 +172,16 @@ public class JWTAuthorizationFilter extends OncePerRequestFilter {
         } catch (JWTVerificationException e) {
             return null;
         }
+        /* Revision 0.7.2: la gracia se mide tambien por iat. Un token emitido hace mas de vigencia + gracia no se
+           renueva aunque su exp diga otra cosa (p. ej. emitido con un EXP_TIME mayor que el de ahora): la gracia
+           es para quien dejo la app unos dias, no una puerta sin fondo. Sin iat (tokens muy viejos), no hay gracia. */
+        Date emitido = jwt.getIssuedAt();
+        Long vigencia = secParams.getExpiredTime();
+        long tope = (vigencia == null ? 0 : vigencia) + dias * 24 * 60 * 60 * 1000;
+        if (emitido == null || System.currentTimeMillis() - emitido.getTime() > tope) {
+            return null;
+        }
+        return jwt;
     }
 
     /**
