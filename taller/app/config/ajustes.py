@@ -47,6 +47,11 @@ class Ajustes(AjustesBasicos):
     tiempo_conversion_seg: int = Field(default=1200, ge=30)
     trabajadores: bool = True
     muestras: bool = True
+    # (0.7.2) mantenimiento diario (cola/mantenimiento.py): caché de voz sin usar, trabajos HECHO viejos, medida del
+    # audio (que no se borra)
+    dias_cache_voz: float = Field(default=60.0, ge=1)
+    dias_trabajos_hechos: int = Field(default=90, ge=7)
+    horas_mantenimiento: float = Field(default=24.0, gt=0, le=24 * 7)
 
 
 class ErrorDeConfiguracion(RuntimeError):

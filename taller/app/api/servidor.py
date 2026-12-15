@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 from .. import __version__
+from ..cola.mantenimiento import Mantenimiento
 from ..cola.repositorio import Repositorio, RepositorioPg
 from ..cola.restos import barrer_restos
 from ..cola.trabajador import (
@@ -48,6 +49,7 @@ class Taller:
         self.parar = threading.Event()
         self.trabajadores: list[Trabajador] = []
         self.barrendero: Barrendero | None = None
+        self.mantenimiento: Mantenimiento | None = None
 
     def fabrica_repo(self) -> Repositorio:
         return RepositorioPg(self.ajustes.db_url)
@@ -108,6 +110,15 @@ class Taller:
         for t in self.trabajadores:
             t.start()
         self.barrendero.start()
+        self.mantenimiento = Mantenimiento(
+            self.rutas,
+            self.fabrica_repo,
+            a.dias_cache_voz,
+            a.dias_trabajos_hechos,
+            a.horas_mantenimiento * 3600,
+            self.parar,
+        )
+        self.mantenimiento.start()
 
     def detener(self) -> None:
         self.parar.set()
@@ -115,6 +126,8 @@ class Taller:
             t.join(timeout=5)
         if self.barrendero is not None and self.barrendero.is_alive():
             self.barrendero.join(timeout=5)
+        if self.mantenimiento is not None and self.mantenimiento.is_alive():
+            self.mantenimiento.join(timeout=5)
 
 
 def crear_app(ajustes: Ajustes) -> FastAPI:

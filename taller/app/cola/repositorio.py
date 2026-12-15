@@ -45,6 +45,11 @@ SQL_REINICIAR_ATASCADOS = (
 )
 # Solo si el trabajo sigue EN_CURSO: un hilo que se quedó colgado y cuyo trabajo ya reabrió el barrendero (y quizá
 # tomó otro hilo) no pisa al terminar el estado de quien lo lleva ahora.
+# (0.7.2, QA-08) La cola guarda cada trabajo terminado para siempre: se purgan los HECHO de más de N días. Nunca
+# PENDIENTE, EN_CURSO ni ERROR (un ERROR explica por qué un capítulo o un archivo no está).
+SQL_PURGAR_HECHOS = (
+    "DELETE FROM bah_lib_trabajo WHERE estado='HECHO' AND actualizado < now() - make_interval(days => %(dias)s)"
+)
 SQL_HECHO = (
     "UPDATE bah_lib_trabajo SET estado='HECHO', error=NULL, actualizado=now() WHERE id=%(id)s AND estado='EN_CURSO'"
 )
@@ -88,6 +93,7 @@ class Repositorio(Protocol):
     def tomar(self, tipos: list[str], prioridad_max: int | None = None) -> dict[str, Any] | None: ...
     def reiniciar_atascados(self, segundos: int, tipos: list[str]) -> int: ...
     def marcar_hecho(self, trabajo_id: Any) -> None: ...
+    def purgar_hechos(self, dias: int) -> int: ...
     def marcar_fallo(self, trabajo_id: Any, mensaje: str, definitivo: bool) -> None: ...
     def latido(self, trabajo_id: Any) -> None: ...
     def archivo_procesando(self, archivo_id: str) -> bool: ...
@@ -160,6 +166,9 @@ class RepositorioPg:
 
     def marcar_hecho(self, trabajo_id: Any) -> None:
         self._ejecutar(SQL_HECHO, {"id": trabajo_id})
+
+    def purgar_hechos(self, dias: int) -> int:
+        return int(self._ejecutar(SQL_PURGAR_HECHOS, {"dias": int(dias)}))
 
     def marcar_fallo(self, trabajo_id: Any, mensaje: str, definitivo: bool) -> None:
         self._ejecutar(

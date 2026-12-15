@@ -32,6 +32,18 @@ $dirPrincipal = $Destino      # donde queda el dump bueno (pasa a ser el espejo 
 $faltaPrincipal = $null       # motivo, si el destino no se pudo usar
 $bases = 'auth_db', 'biblioteca_db'
 
+# (0.7.2, QA-10) Rotacion: al pasar de 5 MB el log pasa a .1 (y .1 a .2, .2 a .3); se conservan 3 generaciones.
+# Misma funcion en respaldo.ps1: los scripts se copian sueltos a C:\srv\biblioteca-ah, asi que no comparten fichero.
+function RotarLog([string]$ruta, [long]$max = 5MB, [int]$copias = 3) {
+    try {
+        if (-not (Test-Path -LiteralPath $ruta) -or (Get-Item -LiteralPath $ruta).Length -le $max) { return }
+        for ($i = $copias - 1; $i -ge 1; $i--) {
+            if (Test-Path -LiteralPath "$ruta.$i") { Move-Item -LiteralPath "$ruta.$i" "$ruta.$($i + 1)" -Force }
+        }
+        Move-Item -LiteralPath $ruta "$ruta.1" -Force
+    } catch { Write-Output "(no se pudo rotar $ruta`: $($_.Exception.Message))" }
+}
+
 function Escribir([string]$texto) {
     $linea = '{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $texto
     Write-Output $linea
@@ -40,6 +52,7 @@ function Escribir([string]$texto) {
     foreach ($dir in $dirs) {
         try {
             if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force $dir -ErrorAction Stop | Out-Null }
+            RotarLog "$dir\respaldo.log"
             Add-Content -LiteralPath "$dir\respaldo.log" -Value $linea -Encoding utf8 -ErrorAction Stop
         } catch { Write-Output "(no se pudo escribir el log en $dir`: $($_.Exception.Message))" }
     }

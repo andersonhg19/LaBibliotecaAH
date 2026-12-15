@@ -971,3 +971,23 @@ Pruebas: backend `DatosLibro070UnitariaTest` (freno al aplicar, plazo, mismo ISB
 ISBN del deseo); web `logica/__tests__/revision071.test.ts` (ISBN de la ficha y del deseo, `?v=`, borrar la cita al
 cerrar sesión, Markdown) y un caso nuevo en `Audifonos071.test.tsx` (la misma frase en otro libro). Contratos v1.13
 anotados.
+
+## 2026-12-15 — 0.7.2: taller y operación (rama `fix/072-taller-ops`)
+
+Hallazgos de la QA de backend de la 0.7.2 (QA-01, 02, 03, 08 y 10). Lo que crecía sin control era el disco, no los
+datos.
+
+| Qué | Cómo |
+| --- | --- |
+| QA-01 Caché de frases de voz sin poda (3,0 GB y 226.000 archivos en producción) | Hilo `mantenimiento` del taller (`cola/mantenimiento.py`), 10 min después de arrancar y cada 24 h: borra de `cache-voz` las frases (`<sha1>.mp3/json`) sin usar en `TALLER_DIAS_CACHE_VOZ` (60) días y los `.tmp` de más de un día. Reutilizar una frase le pone la hora de ahora (`_marcar_uso`), así que lo que se sigue usando no se va. La caché va por texto, no por capítulo: no se puede saber de qué capítulo es una frase, y la edad sin uso es la regla segura (un capítulo ensamblado no vuelve a pedir sus frases; si se regenera, se sintetizan otra vez). Tope de 2 min por pasada; el log dice frases y MB borrados y lo que queda. Nunca `volumen.json`, audio, libros ni portadas |
+| QA-02 Audio generado que nunca se borra (4,45 GB, 603 capítulos) | **Decisión: no se borra.** El dueño vuelve a escuchar y E: tiene más de 500 GB libres; borrar obligaría a regenerar con edge-tts. La misma pasada lo mide y lo deja en el log («audio generado N archivos, X MB») para vigilar el crecimiento |
+| QA-03 Traceback al limpiar partes con dos hilos de voz a la vez | `limpiar_partes_viejas` ignora `FileNotFoundError` (otro hilo ya lo borró: es el estado buscado); los demás `OSError` siguen avisando |
+| QA-08 Trabajos HECHO para siempre en la cola (755 filas) | La pasada purga los HECHO de más de `TALLER_DIAS_TRABAJOS_HECHOS` (90) días (`SQL_PURGAR_HECHOS`). Nunca PENDIENTE, EN_CURSO ni ERROR |
+| QA-10 `vigia.log` y `respaldo.log` sin rotar | `RotarLog` en los dos scripts (copiados sueltos a `C:\srv\biblioteca-ah`, por eso no comparten fichero): a los 5 MB pasa a `.1`/`.2`/`.3`, se conservan 3. El vigía ya rotaba a 2 MB con una sola generación |
+
+Pruebas: `tests/test_mantenimiento.py` (12): poda por edad, intocables (calibración, otros nombres, audio y libros),
+temporales, tope de tiempo, marcar uso al reutilizar, medir sin borrar, pasada completa y sin base de datos, hilo con
+retraso y repetición, SQL de la purga solo con HECHO, y limpieza concurrente sin aviso. `RotarLog` probado a mano en
+PowerShell (3 generaciones). Taller en Windows: 520 pasan, los 4 fallos de plataforma de siempre; ruff y formato
+limpios; mypy solo con los errores de `resource` conocidos.
+

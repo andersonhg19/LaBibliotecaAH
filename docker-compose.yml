@@ -158,6 +158,10 @@ services:
     environment:
       TALLER_DB_URL: postgresql://${POSTGRES_USER:-biblioteca}:${POSTGRES_PASSWORD}@postgres:5432/biblioteca_db
       TALLER_DATOS: /datos
+      # (0.7.2) mantenimiento diario: caché de voz sin usar, trabajos HECHO viejos; el audio solo se mide
+      TALLER_DIAS_CACHE_VOZ: ${TALLER_DIAS_CACHE_VOZ:-60}
+      TALLER_DIAS_TRABAJOS_HECHOS: ${TALLER_DIAS_TRABAJOS_HECHOS:-90}
+      TALLER_HORAS_MANTENIMIENTO: ${TALLER_HORAS_MANTENIMIENTO:-24}
       TZ: America/Bogota
     volumes:
       - ${DATOS_HOST:-./datos-dev}:/datos
