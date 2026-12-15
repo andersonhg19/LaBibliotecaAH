@@ -1069,3 +1069,40 @@ retraso y repetición, SQL de la purga solo con HECHO, y limpieza concurrente si
 PowerShell (3 generaciones). Taller en Windows: 520 pasan, los 4 fallos de plataforma de siempre; ruff y formato
 limpios; mypy solo con los errores de `resource` conocidos.
 
+
+## 2026-12-15 — 0.7.2: diseño, velocidad y limpieza (rama `release/0.7.2`)
+
+Mejoras de la QA web de la 0.7.2 (secciones Diseño y Limpieza, W-01 resto, W-04 a W-07). Estilo de siempre: biblioteca
+clásica, sin colores nuevos; la barra de baldas 0.5.6 no se toca.
+
+| Qué | Cómo |
+| --- | --- |
+| W-01 (resto) La entrada vacía sin red | `logica/copiaEstanteria.ts`: la última estantería (colecciones, sin filtros) se guarda por usuario; sin red se enseña con la píldora «Sin conexión · mostrando lo último» (`AvisoSinRed`, tocar = reintentar) mientras `useCarga` reintenta. Se borra al cerrar sesión (`olvidarCopiasDeLaCuenta`) |
+| W-04 Ficha larga en el teléfono | Por debajo de 600 px la portada baja a 120 px y título, autor, saga y progreso van a su lado; tablet y PC como antes. Sello, cinta y vuelo FLIP intactos |
+| Píldoras del atril partidas | El pie va en dos renglones fijos («34 %» / «quedan 3 min»); desde 2 h, en horas redondas («quedan 33 h») |
+| Catálogo en el teléfono | `columnasCatalogo`: 3 columnas a 390 px (antes 2), hasta 8 en el PC |
+| W-05 y una sola voz en los errores | `mensajeConPista`: si el mensaje repite el título, se dice qué hacer; pista propia del lector. Mensaje genérico de `useCarga` reescrito |
+| W-06 La demo no conocía las carpetas | Rutas `/carpetas/all`, `/carpetas/contenido` y las de escritura en el adaptador de la demo (carpeta «Casa») |
+| W-07 Ruido de WebKit | `colorPortada` ya no deja una promesa rechazada al cortar la petición; `sonidos` rehace un `AudioContext` cerrado; `fallos.ts` trata como ruido «due to access control checks» y «Context is stopped». Los fallos de verdad siguen llegando al diario |
+| Fuentes | Todo en WOFF2 desde `public/fuentes` (sin `@expo-google-fonts`): las de la interfaz recortadas a alfabetos latinos (`fuentes/ui`), Literata un solo archivo para interfaz y lector. El SW precarga solo interfaz + Literata; EB Garamond, Lora, Atkinson y OpenDyslexic se guardan al elegirlas (`FUENTES_A_DEMANDA`) |
+| Carga diferida | Admin (4 pantallas), hoja de cálculo y estadísticas con `React.lazy`, en su propio trozo. `scripts/precarga.mjs` (Dockerfile y CI) escribe `precarga-app.json` y el SW guarda esos trozos al instalarse, para que abran sin red. CSP sin cambios (mismo origen) |
+| Limpieza | Borrado lo que solo usaban las pruebas: `olvidarTodoSinConexion` (y `olvidarTodo`), `usarGestorSinConexion`, `confirmarBorrado`, `carpetaVacia`, `COLORES_DE_FAMILIA`, `esIdDeFrase`, `inicioFraseAnterior`, `pasoVecino`, `textoPieAtril` |
+
+Medidas (export web, antes en `d981bdb` → después):
+
+| | Antes | Después |
+| --- | --- | --- |
+| JS de arranque (`index`) | 2.020.354 B | 1.937.608 B (+ 71 KB en 6 trozos diferidos) |
+| Fuentes en `dist` | 5,0 MB (TTF) | 1,29 MB (WOFF2) |
+| Fuentes que el SW baja al instalar | ~2,0 MB (lector) + ~3,0 MB TTF de la interfaz al usar | 637 KB (interfaz + Literata) |
+| `/libros/all` al recargar la entrada | 3 (4 al entrar, con la sincronización) | 3: sin cambio, ver pendiente |
+
+Pruebas: `DisenoYLimpieza072.test.tsx` (copia por usuario y validación de forma, entrada sin red con la última
+estantería y reintento al tocar, columnas, `mensajeConPista`, carpetas de la demo, ruido de WebKit), ficha compacta en
+`FichaIndice040`, pie en horas en `entrada060`, precarga de fuentes en `swAuditoria`. Playwright (demo con la CSP del
+export) en WebKit y Chromium a 390 y 1366, claro y oscuro: sin errores de página ni de CSP (antes 3 en WebKit), sin
+desbordes nuevos; sin red → «mostrando lo último» → se recupera solo en los dos motores.
+
+Pendiente o anotado: `/libros/all` sigue siendo 3 peticiones distintas (Leyendo, Por leer, Recientes) que no se pueden
+juntar en el cliente sin cambiar lo que se ve; lo honesto es una ruta `/libros/entrada` en el backend (0.7.3). mp4box
+no se difiere: lo usa el reproductor al primer toque y hacerlo asíncrono toca el motor de audio en una rama de release.
