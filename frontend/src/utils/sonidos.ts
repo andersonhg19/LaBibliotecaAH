@@ -26,7 +26,8 @@ const contexto = (): AudioContext | null => {
         : undefined
     const AC: typeof AudioContext | undefined = w ? w.AudioContext || w.webkitAudioContext : undefined
     if (!AC) return null
-    if (!ctx) ctx = new AC()
+    /* 0.7.2 (QA W-07): un contexto ya cerrado («Context is stopped» en WebKit al salir) no se reutiliza. */
+    if (!ctx || ctx.state === 'closed') ctx = new AC()
     if (ctx.state === 'suspended') ctx.resume().catch(() => {})
     return ctx
   } catch {

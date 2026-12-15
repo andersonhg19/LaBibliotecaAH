@@ -297,6 +297,10 @@ const MODULOS = [
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- cada ruta lee su cuerpo; la forma la fija el contrato §9
 type Manejador = (m: RegExpMatchArray, cuerpo: any, config: InternalAxiosRequestConfig) => unknown | Promise<unknown>
 
+/** El archivador de la demo (W-06): datos ficticios. */
+const CARPETAS_DEMO = [{ id: 'carpeta-casa', nombre: 'Casa', padreId: null, nDocumentos: 1, nSubcarpetas: 0 }]
+const DOCUMENTO_EN_CARPETA: Record<string, string> = { 'ej-doc-contrato': 'carpeta-casa' }
+
 const RUTAS: [RegExp, Manejador][] = [
   [
     /\/auth\/login$/,
@@ -750,6 +754,32 @@ const RUTAS: [RegExp, Manejador][] = [
     (_m, c, config) =>
       config?.method === 'get' ? ok({ total: CAPITULOS_DEMO.length, listos: 2, enCola: 0, error: 0 }) : ok(true),
   ],
+  /* 0.7.2 (QA W-06): el archivador de la demo. Una carpeta «Casa» con el contrato; el resto, en la raíz. */
+  [/\/carpetas\/all$/, () => ok(CARPETAS_DEMO)],
+  [
+    /\/carpetas\/contenido$/,
+    (_m, c) => {
+      const f = (c ?? {}) as { carpetaId?: string | null; texto?: string }
+      const texto = f.texto?.trim().toLocaleLowerCase('es') ?? ''
+      const docs = db.libros.filter((l) => l.tipo === 'DOCUMENTO')
+      const busqueda = texto.length > 0
+      const carpeta = CARPETAS_DEMO.find((x) => x.id === f.carpetaId) ?? null
+      const documentos = busqueda
+        ? docs.filter((d) => d.titulo.toLocaleLowerCase('es').includes(texto))
+        : docs.filter((d) => (DOCUMENTO_EN_CARPETA[d.id] ?? null) === (carpeta?.id ?? null))
+      return ok({
+        carpeta,
+        ruta: carpeta ? [carpeta] : [],
+        subcarpetas: busqueda || carpeta ? [] : CARPETAS_DEMO,
+        documentos,
+        totalDocumentos: documentos.length,
+        busqueda,
+        recortado: false,
+        ubicaciones: busqueda ? Object.fromEntries(CARPETAS_DEMO.map((x) => [x.id, x.nombre])) : {},
+      })
+    },
+  ],
+  [/\/carpetas\/(save|mover|mover-documentos|delete\/.+)$/, (_m, c) => ok(c ?? true)],
   [/\/estado-casa$/, () => ok({ taller: 'OK', traductor: 'OK', disco: 'OK', colaVoz: 0, mensaje: null })],
   [/\/audio\/estado$/, (_m, c) => audioEstado(c)],
 ]

@@ -126,8 +126,9 @@ export interface DepsColor {
 
 async function pixelesWeb(url: string): Promise<ArrayLike<number> | null> {
   if (!esWeb || typeof document === 'undefined' || typeof fetch !== 'function') return null
-  const r = await fetch(url)
-  if (!r.ok) return null
+  /* 0.7.2 (QA W-07): al navegar, WebKit corta la petición («…due to access control checks»): sin color, sin más. */
+  const r = await fetch(url).catch(() => null)
+  if (!r?.ok) return null
   const enlace = URL.createObjectURL(await r.blob())
   try {
     const img = new Image()

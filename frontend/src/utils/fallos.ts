@@ -26,6 +26,9 @@ const RUIDO = [
   // Sin red: ya lo cuentan la cola sin red y «Sin conexión…».
   /^Network Error$/i,
   /Failed to fetch|Load failed|NetworkError when attempting/i,
+  // 0.7.2 (QA W-07): WebKit llama así a una petición cortada al navegar, y al AudioContext de los sonidos ya parado.
+  /due to access control checks/i,
+  /^Context is stopped\.?$/i,
 ]
 
 let anotados = 0
