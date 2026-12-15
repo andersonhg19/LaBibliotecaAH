@@ -16,6 +16,8 @@ export interface EstadoFiltros {
   generos: string[]
   formatos: string[]
   etiquetas: string[]
+  /** 0.7.0: sagas (sin distinguir mayúsculas, como el servidor). */
+  sagas: string[]
   anioDesde: number | null
   anioHasta: number | null
   calificacionMin: number | null
@@ -30,6 +32,7 @@ export const FILTROS_INICIALES: EstadoFiltros = {
   generos: [],
   formatos: [],
   etiquetas: [],
+  sagas: [],
   anioDesde: null,
   anioHasta: null,
   calificacionMin: null,
@@ -77,6 +80,7 @@ export const ORDENES: { clave: Orden; nombre: string; grupo: GrupoOrden }[] = [
   { clave: 'TITULO', nombre: 'Título', grupo: 'datos' },
   { clave: 'AUTOR', nombre: 'Autor', grupo: 'datos' },
   { clave: 'ANIO', nombre: 'Año', grupo: 'datos' },
+  { clave: 'SAGA', nombre: 'Saga (en su orden)', grupo: 'datos' },
   { clave: 'PROGRESO', nombre: 'Progreso', grupo: 'lectura' },
   { clave: 'CALIFICACION', nombre: 'Calificación', grupo: 'lectura' },
 ]
@@ -146,6 +150,7 @@ export function aFiltroDTO(e: EstadoFiltros, page = 0, size = TAMANO_PAGINA): Fi
   if (e.generos.length) f.generos = [...e.generos]
   if (e.formatos.length) f.formatos = [...e.formatos]
   if (e.etiquetas.length) f.etiquetas = [...e.etiquetas]
+  if (e.sagas.length) f.sagas = [...e.sagas]
   if (e.anioDesde != null) f.anioDesde = e.anioDesde
   if (e.anioHasta != null) f.anioHasta = e.anioHasta
   if (e.calificacionMin != null) f.calificacionMin = e.calificacionMin
@@ -167,7 +172,7 @@ export interface Chip {
 /** Los filtros activos como chips (la pestaña, el orden y el texto no cuentan: tienen su propio control). */
 export function chipsActivos(e: EstadoFiltros): Chip[] {
   const chips: Chip[] = []
-  const lista = (campo: 'autores' | 'generos' | 'formatos' | 'etiquetas', prefijo: string) =>
+  const lista = (campo: 'autores' | 'generos' | 'formatos' | 'etiquetas' | 'sagas', prefijo: string) =>
     e[campo].forEach((v) =>
       chips.push({
         clave: `${campo}:${v}`,
@@ -179,6 +184,7 @@ export function chipsActivos(e: EstadoFiltros): Chip[] {
   lista('generos', '')
   lista('formatos', '')
   lista('etiquetas', '#')
+  lista('sagas', 'Saga: ')
   if (e.anioDesde != null || e.anioHasta != null) {
     const desde = e.anioDesde ?? '…'
     const hasta = e.anioHasta ?? '…'
@@ -231,7 +237,7 @@ export function leerFiltrosGuardados(json: string | null | undefined): EstadoFil
     if (PESTANAS.some((p) => p.clave === g.pestana)) r.pestana = g.pestana
     if (ORDENES.some((o) => o.clave === g.orden)) r.orden = g.orden
     if (typeof g.texto === 'string') r.texto = g.texto
-    ;(['autores', 'generos', 'formatos', 'etiquetas'] as const).forEach((c) => {
+    ;(['autores', 'generos', 'formatos', 'etiquetas', 'sagas'] as const).forEach((c) => {
       if (esListaDeTexto(g[c])) r[c] = g[c]
     })
     ;(['anioDesde', 'anioHasta', 'calificacionMin'] as const).forEach((c) => {

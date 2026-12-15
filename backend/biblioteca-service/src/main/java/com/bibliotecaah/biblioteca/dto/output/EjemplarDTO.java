@@ -39,6 +39,14 @@ public class EjemplarDTO {
     private Formato formatoOriginal;
     private String estadoConversion;
     private boolean tienePortada;
+    /**
+     * (0.7.0, v1.13) La obra tiene portada propia (elegida en «Buscar datos»): se sirve en
+     * GET /v1/portadas/{ejemplarId}.jpg y manda sobre la del archivo.
+     */
+    private boolean portadaPropia;
+    /** (0.7.0, v1.13) Saga o serie (null = suelto) y su lugar en ella (admite 1.5; null = sin numero). */
+    private String saga;
+    private java.math.BigDecimal numeroSaga;
     private Integer minutosEstimados;
     private double porcentaje;
     private Instant fechaLlegada;

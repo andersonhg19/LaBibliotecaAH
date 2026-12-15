@@ -1,9 +1,35 @@
 # Contratos entre componentes — La Biblioteca AH
 
 > Fuente de verdad técnica compartida por `backend/`, `taller/` y `frontend/`.
-> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.12 — 2026-12-12 (La Biblioteca AH 0.6.0).**
+> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.13 — 2026-12-14 (La Biblioteca AH 0.7.0).**
 
 ## Cambios
+
+### v1.13 — 2026-12-14 (0.7.0: completar datos de los libros y sagas; aditivo)
+Flyway **V11** (aditiva, sin relleno de datos): `bah_lib_obra.saga` (varchar 300), `numero_saga` (numeric 6,2) y
+`portada_propia` (boolean, por defecto false). La obra es UNA POR EJEMPLAR: nada de esto toca el libro de otro usuario.
+- **`EjemplarDTO.saga`, `numeroSaga`** (decimal: 1.5 vale) y **`portadaPropia`**. `/libros/save` acepta además
+  `saga`, `numeroSaga` (0–9999.99, dos decimales) e `isbn` (10 o 13 cifras, se guarda sin guiones; otro → 120
+  `isbnInvalido`), con la semántica de siempre (ausente = no tocar, `null` = vaciar). Vaciar la saga vacía el número.
+- **`FiltroLibrosDTO.sagas`** (≤ 50, sin distinguir mayúsculas), **orden `SAGA`** (saga, número, título; lo que no es
+  de una saga al final) y **`FacetasDTO.sagas`** (`[{nombre, n}]`, agrupadas sin mayúsculas, por nombre).
+- **POST `/v1/libros/datos/buscar/{ejemplarId}`** → `[CandidatoDatosDTO]` (0–3). Pregunta a Open Library por el ISBN
+  y, si no da nada, por título + primer autor. SOLO viajan esos datos. No guarda nada. 503
+  `datosExternosNoDisponibles` si Open Library no responde (3 s conexión, 8 s lectura); 429
+  `demasiadasBusquedasDeDatos` pasado el freno por usuario (`OPEN_LIBRARY_BUSQUEDAS_POR_HORA`, 60); 120
+  `busquedaSinDatos` sin título ni ISBN; 102 si el libro no es tuyo.
+- **`CandidatoDatosDTO`** `{clave, titulo, subtitulo, autores, anio, editorial, isbn, sinopsis, generos, saga,
+  numeroSaga, portadaId, portadaMiniatura}`: `generos` ya pasados por el clasificador de materias; `portadaMiniatura`
+  = `data:image/jpeg;base64,…` (la web nunca carga imágenes de fuera, CSP).
+- **POST `/v1/libros/datos/aplicar`** `{datos: {id, …solo lo elegido, como /save}, portadaId?}` → `EjemplarDTO`. Con
+  `portadaId` el servidor descarga la portada ANTES de guardar (si no llega o no es JPEG → 503 `portadaNoDisponible` y
+  no se guarda nada) y la deja en `/datos/portadas/{obraId}.jpg`. `fuenteMetadatos` = `OPEN_LIBRARY`. Nada elegido →
+  120 `aplicarSinCambios`. Retirar un deseo o registro borra su portada; cumplir un deseo se la pasa al libro.
+- **GET `/v1/portadas/{ejemplarId}.jpg`** (`?t=`): la portada propia; 404 si no tiene o no es tuyo. Manda sobre
+  `/archivos/{archivoId}/portada.jpg` cuando `portadaPropia` es true.
+- **Taller**: `estructura.json` lleva `saga` y `numeroSaga` (texto: "2", "1.5") si el OPF los trae
+  (`belongs-to-collection` de EPUB 3 con `group-position`, o `calibre:series` / `calibre:series_index`). Al leer los
+  metadatos, biblioteca-service los copia a la obra solo si la fuente no es `MANUAL` (como el resto de datos).
 
 ### v1.12 — 2026-12-12 (0.6.0: «Tus lecturas» de inicio a fin; aditivo)
 Sin Flyway nuevo: la columna `fecha_inicio` existe desde V1.
@@ -547,6 +573,7 @@ Raíz montada en `/datos` en **biblioteca-service y taller** (en casa: `E:\LaBib
   "versionFormato": 1,
   "versionTexto": 1,
   "titulo": "…", "autores": ["…"], "idioma": "es", "isbn": null, "editorial": null, "anio": null, "sinopsis": null,
+  "saga": null, "numeroSaga": null,
   "tienePortada": true,
   "capitulos": [
     {"indice": 0, "titulo": "Capítulo 1", "href": "cap-000.xhtml", "nivel": 1,
@@ -675,7 +702,9 @@ no pueden mandar cabeceras); aceptan `?t={jwt}` además de `Authorization`, y so
 | POST `/v1/diario` (v1.9, C9) | `{eventos: [{cuando, tipo, ejemplarId?, capitulo?, posicion?, detalle?, contexto?}]}` (1..50) | `{guardados}` (tope 600/usuario/hora; lo de más se descarta en silencio) |
 | POST `/v1/libros/all` | `FiltroLibrosDTO` | `PageDTO<EjemplarDTO>` |
 | POST `/v1/libros/get/{ejemplarId}` | — | `EjemplarDetalleDTO` (incluye estructura resumida y progreso) |
-| POST `/v1/libros/save` | `{id, titulo?, autores?, anio?, editorial?, sinopsis?, generos?, etiquetas?, estado?, calificacion?, favorito?, tipo?}` (v1.2: ausente = no tocar; `null` = vaciar) | `EjemplarDTO` |
+| POST `/v1/libros/save` | `{id, titulo?, autores?, anio?, editorial?, sinopsis?, generos?, etiquetas?, estado?, calificacion?, favorito?, tipo?, saga?, numeroSaga?, isbn?}` (v1.2: ausente = no tocar; `null` = vaciar; v1.13 saga/número/ISBN) | `EjemplarDTO` |
+| POST `/v1/libros/datos/buscar/{ejemplarId}` (v1.13) | — | `[CandidatoDatosDTO]` (0–3; Open Library; no guarda nada) |
+| POST `/v1/libros/datos/aplicar` (v1.13) | `{datos: {id, …lo elegido}, portadaId?}` | `EjemplarDTO` (`fuenteMetadatos` OPEN_LIBRARY) |
 | POST `/v1/libros/delete/{ejemplarId}` | — | `true` (v1.2: RETIRA el libro o documento conservando lo escrito, que reaparece al volver a subir el mismo fichero; borra los deseos. El archivo, solo si nadie más lo usa) |
 | POST `/v1/admin/libros/rellenar-generos` (v1.4, rol ADMIN) | — | `{archivosEncolados, obrasSinGenero}` (encola RELEER_METADATOS; idempotente) |
 | POST `/v1/admin/libros/reclasificar-estructura` (v1.7, rol ADMIN) | — | `{archivosEncolados, yaReclasificados, yaEnCola, sinEstructura}` (encola RECLASIFICAR_ESTRUCTURA para las v1 y las v2 con `clasificador` < `BIBLIOTECA_CLASIFICADOR_MINIMO`; idempotente; 503 sin `/datos`) |
@@ -702,6 +731,7 @@ no pueden mandar cabeceras); aceptan `?t={jwt}` además de `Authorization`, y so
 | POST `/v1/voces/all` | — | `[VozDTO]` |
 | POST `/v1/audio/estado` | `{ejemplarId, vozId, capitulo, reintentar?}` | `{estado, duracionSeg, url1x, url2x, urlTiempos, error, urlPartes}` y encola si falta (v1.2: `vozId` del catálogo; un ERROR trae `error` y solo se reencola con `reintentar: true`). `estado`: PENDIENTE \| GENERANDO \| LISTO \| ERROR, o (v1.1) CONVIRTIENDO \| ERROR_CONVERSION si el libro aun no esta LISTO (no encola). (v1.5) `urlPartes`: con PENDIENTE/GENERANDO, el manifiesto de partes ya reproducibles (§6 bis) o `null`; el capítulo pedido pasa por delante en la cola y la precarga de los siguientes espera a que suene |
 | GET `/v1/archivos/{archivoId}/libro.epub` · `/portada.jpg` · `/original` | `?t=` | binario |
+| GET `/v1/portadas/{ejemplarId}.jpg` (v1.13) | `?t=` | la portada propia (JPEG); 404 si no tiene o no es tuyo |
 | GET `/v1/archivos/{archivoId}/hoja.json` (v1.6) | `?t=` | `application/json` (§11). 404 si no es una hoja o aún no está convertida |
 | POST `/v1/carpetas/all` (v1.6) | — | `[CarpetaDTO]`: todas, en profundidad y hermanas por nombre (para elegir destino) |
 | POST `/v1/carpetas/contenido` (v1.6) | `{carpetaId?: uuid\|null (null = raíz), texto? (≤ 200), orden?: 'NOMBRE'\|'RECIENTES'\|'ANTIGUOS'}` | `CarpetaContenidoDTO`. Sin texto: subcarpetas directas y documentos de esa carpeta (máx. 500, `recortado`). Con texto: carpetas y documentos que coinciden (sin mayúsculas ni tildes; título, autores, sinopsis, etiquetas) en ella y en TODAS sus subcarpetas (máx. 200), con `ubicaciones` |

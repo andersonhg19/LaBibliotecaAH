@@ -909,6 +909,17 @@ const Catalogo: React.FC<Props> = ({ cabecera, onAbrir, version, pedido, onEligi
               onAlternar={(v) => setFiltros((f) => ({ ...f, etiquetas: alternar(f.etiquetas, v) }))}
               plegable={{ testID: 'faceta-etiqueta' }}
             />
+            {/* 0.7.0: solo si tienes libros de alguna saga (plegada, como Etiqueta). */}
+            {facetas.sagas?.length ? (
+              <SeccionFacetas
+                titulo="Saga"
+                valores={facetas.sagas.map((x) => x.nombre)}
+                cuentas={facetas.sagas}
+                activos={filtros.sagas}
+                onAlternar={(v) => setFiltros((f) => ({ ...f, sagas: alternar(f.sagas, v) }))}
+                plegable={{ testID: 'faceta-saga' }}
+              />
+            ) : null}
             <Acordeon
               titulo="Calificación y notas"
               resumen={resumenValoracion(filtros)}

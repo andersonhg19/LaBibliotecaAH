@@ -67,6 +67,13 @@ public class ArchivoController {
         return servir(archivos.portada(archivoId), rango);
     }
 
+    @Operation(summary = "(0.7.0) Portada propia del libro (JPEG), la elegida en «Buscar datos»")
+    @RequestMapping(value = "/portadas/{ejemplarId}.jpg", method = {RequestMethod.GET, RequestMethod.HEAD})
+    public ResponseEntity<Resource> portadaPropia(@PathVariable UUID ejemplarId,
+            @RequestHeader(value = HttpHeaders.RANGE, required = false) String rango) {
+        return servir(archivos.portadaPropia(ejemplarId), rango);
+    }
+
     @Operation(summary = "Archivo original tal como se subio")
     @RequestMapping(value = "/archivos/{archivoId}/original", method = {RequestMethod.GET, RequestMethod.HEAD})
     public ResponseEntity<Resource> original(@PathVariable UUID archivoId,

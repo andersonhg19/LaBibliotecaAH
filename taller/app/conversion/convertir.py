@@ -134,7 +134,7 @@ def capitulos_con_hijos(toc: list[NodoToc]) -> set[int]:
 def _limpiar_textos(libro: Libro) -> None:
     """Metadatos, títulos de capítulo e índice sin caracteres de control (no caben en XML ni en la BD, QA DA-03)."""
     md = libro.metadatos
-    for k in ("titulo", "subtitulo", "editorial", "sinopsis", "isbn", "idioma"):
+    for k in ("titulo", "subtitulo", "editorial", "sinopsis", "isbn", "idioma", "saga"):
         if isinstance(md.get(k), str):
             md[k] = normalizar_visual(md[k]).strip() or None
     md["autores"] = [a for a in (normalizar_visual(str(x)).strip() for x in md.get("autores") or []) if a]
@@ -239,6 +239,9 @@ def convertir(
     metadatos = {k: md.get(k) for k in claves}
     if md.get("subtitulo"):
         metadatos["subtitulo"] = md["subtitulo"]  # (0.4.0, CF-12) opcional
+    if md.get("saga"):
+        metadatos["saga"] = md["saga"]  # (0.7.0) opcional, con su número si lo trae
+        metadatos["numeroSaga"] = md.get("numeroSaga")
     estructura = {
         "versionFormato": VERSION_FORMATO,
         "version": VERSION_ESTRUCTURA,

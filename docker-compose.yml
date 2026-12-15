@@ -131,6 +131,10 @@ services:
       # Traductor autoalojado (contratos v1.3). Sin depends_on a proposito: si el traductor no
       # esta, solo la traduccion responde 503; el resto de la biblioteca sigue igual.
       TRADUCTOR_URL: ${TRADUCTOR_URL:-http://traductor:5000}
+      # 0.7.0: «Buscar datos» sale a internet (solo ISBN, título y autor). Freno por usuario y hora.
+      OPEN_LIBRARY_URL: ${OPEN_LIBRARY_URL:-https://openlibrary.org}
+      OPEN_LIBRARY_PORTADAS_URL: ${OPEN_LIBRARY_PORTADAS_URL:-https://covers.openlibrary.org}
+      OPEN_LIBRARY_BUSQUEDAS_POR_HORA: ${OPEN_LIBRARY_BUSQUEDAS_POR_HORA:-60}
       TRADUCTOR_IDIOMAS: ${TRADUCTOR_IDIOMAS:-en,es}
       TRADUCTOR_CARACTERES_POR_MINUTO: ${TRADUCTOR_CARACTERES_POR_MINUTO:-20000}
       TRADUCTOR_CAPITULOS_POR_HORA: ${TRADUCTOR_CAPITULOS_POR_HORA:-30}

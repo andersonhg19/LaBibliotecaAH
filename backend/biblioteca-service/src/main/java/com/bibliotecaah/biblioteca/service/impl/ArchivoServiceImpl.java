@@ -1,6 +1,8 @@
 package com.bibliotecaah.biblioteca.service.impl;
 
 import com.bibliotecaah.biblioteca.entity.Archivo;
+import com.bibliotecaah.biblioteca.entity.Ejemplar;
+import com.bibliotecaah.biblioteca.entity.Obra;
 import com.bibliotecaah.biblioteca.enums.Formato;
 import com.bibliotecaah.biblioteca.enums.Message;
 import com.bibliotecaah.biblioteca.repository.ArchivoRepository;
@@ -61,6 +63,15 @@ public class ArchivoServiceImpl implements ArchivoService {
     public Binario portada(UUID archivoId) {
         exigirDueno(archivoId);
         return existente(almacen.normalizado(archivoId, "portada.jpg"), MediaType.IMAGE_JPEG, null);
+    }
+
+    @Override
+    public Binario portadaPropia(UUID ejemplarId) {
+        Long yo = SecurityUtils.usuarioActual();
+        Obra obra = ejemplares.delUsuario(ejemplarId, yo).map(Ejemplar::getObra)
+                .filter(Obra::isPortadaPropia).orElse(null);
+        ValidationUtils.exigir(obra != null, Message.Msj.archivoNoEncontrado, CodigoError.NO_ENCONTRADO);
+        return existente(almacen.portadaDeObra(obra.getId()), MediaType.IMAGE_JPEG, null);
     }
 
     @Override

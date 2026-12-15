@@ -64,4 +64,17 @@ public class Obra extends EntidadAuditable {
     @Enumerated(EnumType.STRING)
     @Column(name = "fuente_metadatos", nullable = false, length = 20)
     private FuenteMetadatos fuenteMetadatos;
+
+    /** (0.7.0, V11) Saga o serie a la que pertenece; null = suelto. */
+    @Column(length = 300)
+    private String saga;
+
+    /** (0.7.0) Lugar en la saga (admite 1.5); null = sin numero conocido. */
+    @Column(name = "numero_saga", precision = 6, scale = 2)
+    private java.math.BigDecimal numeroSaga;
+
+    /** (0.7.0) Tiene portada propia en /datos/portadas/{id}.jpg (elegida en «Buscar datos»). */
+    @Column(name = "portada_propia", nullable = false)
+    @Builder.Default
+    private boolean portadaPropia = false;
 }

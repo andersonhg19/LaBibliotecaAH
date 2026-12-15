@@ -682,6 +682,36 @@ def _metadatos(opf: Elemento, libro: Libro) -> None:
     md["isbn"] = _isbn(ids)
     # (v1.4) dc:subject (EPUB 2 y 3), uno o varios y a veces «Novela; Fantástico; Juvenil» en uno solo
     md["materias"] = limpiar_materias(_texto(s) for s in meta.iterfind("dc:subject", NS))
+    # (0.7.0) la saga: EPUB3 belongs-to-collection (con group-position) o calibre:series (con series_index)
+    saga, numero = _saga(meta, refina)
+    if saga:
+        md["saga"] = saga
+        md["numeroSaga"] = numero
+
+
+def _numero_saga(texto: str | None) -> str | None:
+    """«2», «2.0», «1,5» → «2», «2», «1.5»; lo que no sea un número de 0 a 9999.99, None."""
+    m = re.fullmatch(r"\s*(\d{1,4})(?:[.,](\d{1,2})0*)?\s*", texto or "")
+    if not m:
+        return None
+    decimales = (m.group(2) or "").rstrip("0")
+    return f"{int(m.group(1))}.{decimales}" if decimales else str(int(m.group(1)))
+
+
+def _saga(meta: Elemento, refina: dict[str, dict[str, str]]) -> tuple[str | None, str | None]:
+    for m in meta.iterfind("opf:meta", NS):
+        nombre_coleccion = " ".join((m.text or "").split())
+        if (m.get("property") or "") != "belongs-to-collection" or not nombre_coleccion:
+            continue
+        extra = refina.get(m.get("id") or "", {})
+        if extra.get("collection-type", "series") == "series":
+            return nombre_coleccion[:300], _numero_saga(extra.get("group-position"))
+    nombre = meta.find("opf:meta[@name='calibre:series']", NS)
+    if nombre is not None and (nombre.get("content") or "").strip():
+        indice = meta.find("opf:meta[@name='calibre:series_index']", NS)
+        numero = _numero_saga(indice.get("content") if indice is not None else None)
+        return " ".join(nombre.get("content", "").split())[:300], numero
+    return None, None
 
 
 def _ruta_portada(opf: Elemento, manifiesto: dict[str, _Item]) -> str | None:

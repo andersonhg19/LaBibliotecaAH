@@ -1,11 +1,13 @@
 package com.bibliotecaah.biblioteca.controller;
 
 import com.bibliotecaah.biblioteca.dto.filter.FiltroLibrosDTO;
+import com.bibliotecaah.biblioteca.dto.input.AplicarDatosDTO;
 import com.bibliotecaah.biblioteca.dto.input.DeseoDTO;
 import com.bibliotecaah.biblioteca.dto.input.LibroSaveDTO;
 import com.bibliotecaah.biblioteca.dto.input.LoteLibrosDTO;
 import com.bibliotecaah.biblioteca.dto.output.ResultDTO;
 import com.bibliotecaah.biblioteca.enums.TipoEjemplar;
+import com.bibliotecaah.biblioteca.service.DatosLibroService;
 import com.bibliotecaah.biblioteca.service.LecturaService;
 import com.bibliotecaah.biblioteca.service.LibroService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,10 +35,12 @@ public class LibroController {
 
     private final LibroService libros;
     private final LecturaService lectura;
+    private final DatosLibroService datos;
 
-    public LibroController(LibroService libros, LecturaService lectura) {
+    public LibroController(LibroService libros, LecturaService lectura, DatosLibroService datos) {
         this.libros = libros;
         this.lectura = lectura;
+        this.datos = datos;
     }
 
     /** Acepta el campo como "archivos" o "archivos[]" (asi lo mandan algunos navegadores). */
@@ -122,5 +126,24 @@ public class LibroController {
     @PostMapping(value = "/terminados", produces = "application/json")
     public ResponseEntity<ResultDTO> terminados() {
         return ResponseEntity.ok(new ResultDTO(lectura.terminados()));
+    }
+
+    @Operation(summary = "(0.7.0) Buscar datos del libro en Open Library: hasta 3 candidatos, sin guardar nada",
+            description = "Por ISBN si la obra lo tiene (y si no da nada, por titulo y primer autor). Solo sale de la "
+                    + "casa el ISBN o el titulo y el autor. Cada candidato trae titulo, autores, anio, editorial, ISBN, "
+                    + "sinopsis, generos (ya clasificados), saga y su numero, y la portada en miniatura (data:). "
+                    + "Open Library caido o lento: 503 datosExternosNoDisponibles. Freno: busquedas por hora (429).")
+    @PostMapping(value = "/datos/buscar/{ejemplarId}", produces = "application/json")
+    public ResponseEntity<ResultDTO> buscarDatos(@PathVariable UUID ejemplarId) {
+        return ResponseEntity.ok(new ResultDTO(datos.buscar(ejemplarId)));
+    }
+
+    @Operation(summary = "(0.7.0) Aplica los datos elegidos de un candidato (y su portada) a la obra",
+            description = "datos: como /save (ausente = no tocar), solo datos de la obra. portadaId: el del candidato; "
+                    + "el servidor la descarga y la guarda como portada propia. Fuente OPEN_LIBRARY. Sin nada que "
+                    + "aplicar, 120; portada que no llega, 503 y no se guarda nada.")
+    @PostMapping(value = "/datos/aplicar", produces = "application/json")
+    public ResponseEntity<ResultDTO> aplicarDatos(@Valid @RequestBody AplicarDatosDTO dto) {
+        return ResponseEntity.ok(new ResultDTO(datos.aplicar(dto)));
     }
 }

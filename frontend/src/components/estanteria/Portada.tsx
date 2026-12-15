@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 
 import { Image, StyleSheet, Text, View } from 'react-native'
 
@@ -7,7 +7,7 @@ import PortadaGenerada from '@componentes/estanteria/PortadaGenerada'
 import { useTheme } from '@contextos/ThemeContext'
 import { seEstaPreparando } from '@logica/formato'
 import { colorLomo, doradoLomo } from '@logica/lomos'
-import { urlPortada } from '@servicios/archivos'
+import { fuentePortada } from '@servicios/archivos'
 import { fontSize, fuentes } from '@tema'
 import { cuero } from '@tema/madera'
 import { web } from '@tema/web'
@@ -40,12 +40,15 @@ const Portada: React.FC<Props> = ({ libro, ancho, alto, sombra = true }) => {
   const { colors } = useTheme()
   const [fallo, setFallo] = useState(false)
   const h = alto ?? Math.round(ancho * 1.5)
-  const conImagen = libro.tienePortada && !!libro.archivoId && !fallo
-  const vestida = conImagen && portadaEsPagina(libro)
+  /* 0.7.0: la portada propia (de Open Library) manda sobre la del archivo, y es una portada de verdad. */
+  const fuente = fuentePortada(libro)
+  useEffect(() => setFallo(false), [fuente])
+  const conImagen = !!fuente && !fallo
+  const vestida = conImagen && !libro.portadaPropia && portadaEsPagina(libro)
   const preparando = seEstaPreparando(libro)
   const imagen = (w: number, alto2: number) => (
     <Image
-      source={{ uri: urlPortada(libro.archivoId as string) }}
+      source={{ uri: fuente as string }}
       style={{ width: w, height: alto2 }}
       resizeMode="cover"
       onError={() => setFallo(true)}

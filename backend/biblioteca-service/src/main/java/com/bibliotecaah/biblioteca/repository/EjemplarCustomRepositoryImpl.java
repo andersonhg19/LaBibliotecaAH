@@ -58,6 +58,7 @@ public class EjemplarCustomRepositoryImpl implements EjemplarCustomRepository {
            "novela" son el mismo genero en el filtro y en las facetas. */
         enLista(where, p, minusculas(f.getGeneros()), "generos",
                 " AND EXISTS (SELECT 1 FROM unnest(o.generos) x WHERE lower(x) IN (:generos))");
+        enLista(where, p, minusculas(f.getSagas()), "sagas", " AND lower(o.saga) IN (:sagas)");
         enLista(where, p, minusculas(f.getEtiquetas()), "etiquetas",
                 " AND EXISTS (SELECT 1 FROM unnest(e.etiquetas) x WHERE lower(x) IN (:etiquetas))");
         if (f.getFormatos() != null && !f.getFormatos().isEmpty()) {
@@ -120,6 +121,8 @@ public class EjemplarCustomRepositoryImpl implements EjemplarCustomRepository {
             case CALIFICACION -> "e.calificacion DESC NULLS LAST, lower(o.titulo) ASC";
             // 0.5.2: «Leidos» en el orden en que se terminaron (los apuntados sin fecha, al final).
             case TERMINADO -> "e.fecha_fin DESC NULLS LAST, e.fecha_llegada DESC";
+            // 0.7.0: cada saga junta y en su orden (sin numero, al final de la suya); los sueltos al final.
+            case SAGA -> "lower(o.saga) ASC NULLS LAST, o.numero_saga ASC NULLS LAST, lower(o.titulo) ASC";
         };
         /* Desempate estable: sin el, dos libros con la misma clave pueden
            saltar de pagina entre una peticion y la siguiente. */
@@ -145,6 +148,8 @@ public class EjemplarCustomRepositoryImpl implements EjemplarCustomRepository {
                         + donde + " GROUP BY lower(x) ORDER BY n DESC, min(x COLLATE \"C\")", p))
                 .etiquetas(contar("SELECT min(x COLLATE \"C\") AS nombre, COUNT(DISTINCT e.id) AS n" + base + ", unnest(e.etiquetas) x"
                         + donde + " GROUP BY lower(x) ORDER BY n DESC, min(x COLLATE \"C\")", p))
+                .sagas(contar("SELECT min(o.saga COLLATE \"C\") AS nombre, COUNT(*) AS n" + base + donde
+                        + " AND o.saga IS NOT NULL GROUP BY lower(o.saga) ORDER BY min(o.saga COLLATE \"C\")", p))
                 .anios(contar("SELECT CAST(o.anio AS TEXT) AS nombre, COUNT(*) AS n" + base + donde
                         + " AND o.anio IS NOT NULL GROUP BY o.anio ORDER BY o.anio DESC", p))
                 .formatos(contar("SELECT a.formato_original AS nombre, COUNT(*) AS n" + base + donde

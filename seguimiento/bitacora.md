@@ -898,3 +898,27 @@ Observaciones del dueño tras la 0.6.3.
 | «Leer» no enseñaba el texto en el iPhone (Safari) | La CSP llevaba `frame-ancestors 'none'` (desde noviembre). Safari/WebKit hereda la política del documento a los capítulos `blob:` que foliate mete en su iframe y se niega a pintarlos («Refused to load blob:… frame-ancestors»): el lector quedaba en blanco. Chrome no aplica `frame-ancestors` a `blob:`, por eso no se veía en el PC. Ahora `frame-ancestors 'self'` y `X-Frame-Options: SAMEORIGIN` (en `public/serve.json` y en `scripts/csp.mjs`): ningún otro sitio puede enmarcar la biblioteca y el lector sí puede enmarcar sus capítulos. Reproducido y comprobado con WebKit de Playwright contra QA con libros EPUB, PDF, TXT y DOCX convertidos |
 | Tejuelo rojo en los lomos de tela | Fuera (el dueño lo vio feo). Los lomos de tela conservan su textura y llevan el título en dorado, como el cuero |
 | Barra de las baldas | Vuelve la de la 0.5.6, encima del atril: «Colecciones · Géneros · Autores» y el botón de filtro (la pastilla «Colecciones ▾» de la 0.6.0 no gustó) |
+
+## 2026-12-14 — 0.7.0: completar datos de los libros y sagas (rama `feat/070-datos-sagas`)
+
+Contratos v1.13, Flyway V11 (aditiva, sin relleno: ningún libro cambia al desplegar).
+
+| Qué | Cómo |
+| --- | --- |
+| «Buscar datos» en la ficha | Botón en «Datos». biblioteca-service pregunta a Open Library por el ISBN y, si no da nada, por título + primer autor (solo viajan esos datos, User-Agent genérico, 3 s / 8 s). Hasta 3 candidatos, con géneros ya clasificados y la miniatura en `data:` (la web no carga nada de fuera: CSP) |
+| Antes y después | Por cada dato que cambiaría algo, lo de ahora tachado y lo nuevo. Vienen marcados los que rellenan un hueco; los que reemplazarían algo escrito, sin marcar. «Aplicar N datos» envía SOLO lo elegido (`logica/datosLibro.ts`) |
+| Portada | Se descarga en el servidor al aplicar (JPEG validado, ≤ 5 MB) y se guarda por OBRA en `/datos/portadas/{obraId}.jpg`, no en el archivo (que se comparte entre usuarios por sha256). Si no llega, no se guarda nada. Se sirve en `GET /v1/portadas/{ejemplarId}.jpg` y manda sobre la del archivo en estantería, ficha y pantalla bloqueada (`fuentePortada`) |
+| Errores y freno | Open Library caída → 503 claro, nunca 500. 60 búsquedas por usuario y hora (429). Sin título ni ISBN → 120 |
+| Sagas | `saga` + `numeroSaga` (decimal: 1,5) en la obra. Se escriben a mano en «Datos» (con el ISBN), llegan de un candidato de Open Library (su `series`) o del EPUB (taller: `belongs-to-collection`/`group-position` o `calibre:series`/`series_index`) |
+| La saga en la ficha | «Libro 2 · Episodios nacionales» bajo el autor; al tocarlo, la saga en orden con el estado de cada libro. Si el libro está LEÍDO y tienes el siguiente sin leer, una línea discreta «Sigue: «…» · Libro 3» lleva a él. No se toca el reproductor |
+| Catálogo | Orden «Saga (en su orden)» en «Por el libro» y sección «Saga» plegada en la hoja de filtros, solo si tienes alguna saga. Chip «Saga: …» y se recuerda como el resto |
+| Aislamiento | La obra es una por ejemplar: aplicar datos o portada no cambia el libro de otro usuario aunque compartan archivo (probado con dos usuarios) |
+| Demo | Candidatos ficticios de dominio público con tapas SVG; las portadas elegidas se recuerdan en `localStorage`. Galdós con dos sagas de ejemplo |
+
+Pruebas: backend `DatosYSagas070Test` (12, Open Library falso en un `HttpServer`; sin internet) y
+`DatosLibro070UnitariaTest` (5); taller `test_sagas.py` (5) y `test_c10`; web `datosYSagas070.test.ts` (antes/después,
+lo que viaja, orden y siguiente de la saga, validación, filtro y facetas de la demo). Spec OpenAPI regenerada.
+
+Pendiente o anotado: la lámpara del reproductor sigue tomando el color de la portada del archivo (no se tocó el
+reproductor); la caché sin conexión guarda la portada del archivo; no hay botón para quitar una portada propia (se
+reemplaza aplicando otra). Sin relleno masivo: «Buscar datos» es libro a libro y lo decide el usuario.

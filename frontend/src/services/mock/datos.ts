@@ -133,6 +133,8 @@ export function librosIniciales(): EjemplarDTO[] {
     base({
       id: 'ej-marianela',
       titulo: 'Marianela',
+      saga: 'Novelas de la primera época',
+      numeroSaga: 2,
       autores: ['Benito Pérez Galdós'],
       anio: 1878,
       generos: ['Novela'],
@@ -144,6 +146,8 @@ export function librosIniciales(): EjemplarDTO[] {
     base({
       id: 'ej-perfecta',
       titulo: 'Doña Perfecta',
+      saga: 'Novelas de la primera época',
+      numeroSaga: 1,
       autores: ['Benito Pérez Galdós'],
       anio: 1876,
       generos: ['Novela', 'Realismo'],
@@ -221,6 +225,8 @@ export function librosIniciales(): EjemplarDTO[] {
       autores: ['Benito Pérez Galdós'],
       anio: 1873,
       subtitulo: 'Episodios nacionales',
+      saga: 'Episodios nacionales',
+      numeroSaga: 1,
       generos: ['Novela histórica'],
       estado: 'PARA_DESPUES',
       minutosEstimados: 540,

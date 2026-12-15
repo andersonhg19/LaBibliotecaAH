@@ -56,4 +56,36 @@ public class RestClientConfig {
         fabrica.setReadTimeout(timeout);
         return RestClient.builder().baseUrl(url).requestFactory(fabrica).build();
     }
+
+    /**
+     * (0.7.0) Open Library para «Buscar datos»: 3 s de conexion y 8 s de lectura, sigue redirecciones (la API y
+     * las portadas redirigen a archive.org) y un User-Agent generico, sin datos de nadie.
+     */
+    @Bean
+    public RestClient clienteDeOpenLibrary(@Value("${biblioteca.open-library.url:https://openlibrary.org}") String url,
+                                           @Value("${biblioteca.open-library.timeout-conexion-ms:3000}") int conexion,
+                                           @Value("${biblioteca.open-library.timeout-lectura-ms:8000}") int lectura) {
+        return haciaFuera(url, conexion, lectura);
+    }
+
+    /** (0.7.0) Portadas de Open Library (covers.openlibrary.org), con los mismos tiempos. */
+    @Bean
+    public RestClient clienteDePortadas(
+            @Value("${biblioteca.open-library.portadas-url:https://covers.openlibrary.org}") String url,
+            @Value("${biblioteca.open-library.timeout-conexion-ms:3000}") int conexion,
+            @Value("${biblioteca.open-library.timeout-lectura-ms:8000}") int lectura) {
+        return haciaFuera(url, conexion, lectura);
+    }
+
+    private static RestClient haciaFuera(String url, int conexion, int lectura) {
+        HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofMillis(conexion)).build();
+        JdkClientHttpRequestFactory fabrica = new JdkClientHttpRequestFactory(http);
+        fabrica.setReadTimeout(lectura);
+        return RestClient.builder().baseUrl(url).requestFactory(fabrica)
+                .defaultHeader("User-Agent", "BibliotecaAH/0.7 (biblioteca personal autoalojada)")
+                .defaultHeader("Accept", "application/json, image/jpeg")
+                .build();
+    }
 }

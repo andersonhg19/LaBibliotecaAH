@@ -335,7 +335,9 @@ def test_c10_metadatos_opf(convertidos):
     _d, a = convertidos("E12a-opf-raro.epub")
     assert a["titulo"] == "La casa del faro" and a["subtitulo"] == "una historia de mareas"
     assert a["autores"] == ["Ana Pérez"] and a["idioma"] == "es"
+    assert a["saga"] == "Saga del faro" and a["numeroSaga"] == "2"  # (0.7.0) calibre:series
     _d, c = convertidos("E12c-calibre-unknown.epub")
+    assert "saga" not in c
     assert c["autores"] == [] and c["titulo"] != "Unknown" and c["idioma"] == "es"
     _d, d = convertidos("E12d-idioma-mal.epub")
     assert d["idioma"] == "es"
