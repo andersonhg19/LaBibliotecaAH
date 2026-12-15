@@ -79,6 +79,21 @@ public final class OpenLibraryFalso {
         peticiones.add(ruta + (consulta == null ? "" : "?" + URLDecoder.decode(consulta, StandardCharsets.UTF_8)));
         if (modo == Modo.ERROR_500 && !ruta.startsWith("/b/")) {
             responder(x, 500, "text/plain", "roto".getBytes(StandardCharsets.UTF_8));
+        } else if (ruta.startsWith("/b/id/44-")) {
+            redirigir(x, "/b/id/42-L.jpg?default=false");
+        } else if (ruta.startsWith("/b/id/43-")) {
+            redirigir(x, "http://portadas.invalid/robada.jpg");
+        } else if (ruta.startsWith("/b/id/45-") || ruta.startsWith("/b/id/46-")) {
+            /* Revision 0.7.1: una portada de mas de 5 MB, con su tamano (45) o sin decirlo, por trozos (46). */
+            byte[] grande = new byte[5 * 1024 * 1024 + 10];
+            System.arraycopy(JPEG, 0, grande, 0, 4);
+            x.getResponseHeaders().add("Content-Type", "image/jpeg");
+            x.sendResponseHeaders(200, ruta.startsWith("/b/id/45-") ? grande.length : 0);
+            try (OutputStream o = x.getResponseBody()) {
+                o.write(grande);
+            } catch (IOException cortada) {
+                /* el cliente deja de leer al pasar el tope: esperado */
+            }
         } else if (ruta.startsWith("/b/id/")) {
             if (modo == Modo.PORTADA_ROTA || !ruta.startsWith("/b/id/42-")) {
                 responder(x, 404, "text/plain", "no".getBytes(StandardCharsets.UTF_8));
@@ -96,6 +111,12 @@ public final class OpenLibraryFalso {
         } else {
             responder(x, 404, "text/plain", "no".getBytes(StandardCharsets.UTF_8));
         }
+    }
+
+    private static void redirigir(HttpExchange x, String destino) throws IOException {
+        x.getResponseHeaders().add("Location", destino);
+        x.sendResponseHeaders(302, -1);
+        x.close();
     }
 
     private static void json(HttpExchange x, String cuerpo) throws IOException {

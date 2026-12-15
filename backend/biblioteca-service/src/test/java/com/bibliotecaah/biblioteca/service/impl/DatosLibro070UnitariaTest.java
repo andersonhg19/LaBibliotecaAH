@@ -1,6 +1,8 @@
 package com.bibliotecaah.biblioteca.service.impl;
 
 import com.bibliotecaah.biblioteca.client.OpenLibraryClient;
+import com.bibliotecaah.biblioteca.dto.input.AplicarDatosDTO;
+import com.bibliotecaah.biblioteca.dto.input.LibroSaveDTO;
 import com.bibliotecaah.biblioteca.entity.Ejemplar;
 import com.bibliotecaah.biblioteca.entity.Obra;
 import com.bibliotecaah.biblioteca.exception.ValidationException;
@@ -27,6 +29,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyChar;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -86,10 +93,10 @@ class DatosLibro070UnitariaTest {
         Obra obra = Obra.builder().id(UUID.randomUUID()).titulo("La casa del faro").build();
         UUID id = UUID.randomUUID();
         when(ejemplares.delUsuario(any(), any())).thenReturn(Optional.of(Ejemplar.builder().id(id).obra(obra).build()));
-        when(ol.buscar(any(), any(), any(), anyInt())).thenReturn(List.of());
+        when(ol.buscar(any(), any(), any(), anyInt(), anyLong())).thenReturn(List.of());
         Clock reloj = Clock.fixed(Instant.parse("2026-12-14T12:00:00Z"), ZoneOffset.UTC);
         DatosLibroServiceImpl s = new DatosLibroServiceImpl(ol, ejemplares, null, null, null, null, null,
-                new LimitadorPorUsuario(2, Duration.ofHours(1), reloj));
+                new LimitadorPorUsuario(2, Duration.ofHours(1), reloj), DatosLibroServiceImpl.PLAZO_BUSQUEDA_MS);
 
         assertThat(s.buscar(id)).isEmpty();
         assertThat(s.buscar(id)).isEmpty();
@@ -104,8 +111,62 @@ class DatosLibro070UnitariaTest {
         Obra obra = Obra.builder().id(UUID.randomUUID()).titulo(" ").isbn("12").build();
         when(ejemplares.delUsuario(any(), any())).thenReturn(Optional.of(Ejemplar.builder().obra(obra).build()));
         DatosLibroServiceImpl s = new DatosLibroServiceImpl(mock(OpenLibraryClient.class), ejemplares, null, null,
-                null, null, null, new LimitadorPorUsuario(5, Duration.ofHours(1), Clock.systemUTC()));
+                null, null, null, new LimitadorPorUsuario(5, Duration.ofHours(1), Clock.systemUTC()),
+                DatosLibroServiceImpl.PLAZO_BUSQUEDA_MS);
         assertThatThrownBy(() -> s.buscar(UUID.randomUUID())).isInstanceOf(ValidationException.class)
+                .extracting("codigo").isEqualTo(CodigoError.DATO_INVALIDO);
+    }
+
+    @Test
+    @DisplayName("revision 0.7.1: aplicar con portada tambien gasta del freno (descarga la portada)")
+    void frenoAlAplicar() {
+        EjemplarRepository ejemplares = mock(EjemplarRepository.class);
+        OpenLibraryClient ol = mock(OpenLibraryClient.class);
+        Obra obra = Obra.builder().id(UUID.randomUUID()).titulo("La casa del faro").build();
+        UUID id = UUID.randomUUID();
+        when(ejemplares.delUsuario(any(), any())).thenReturn(Optional.of(Ejemplar.builder().id(id).obra(obra).build()));
+        DatosLibroServiceImpl s = new DatosLibroServiceImpl(ol, ejemplares, null, null, null, null, null,
+                new LimitadorPorUsuario(0, Duration.ofHours(1), Clock.systemUTC()), DatosLibroServiceImpl.PLAZO_BUSQUEDA_MS);
+        LibroSaveDTO datos = new LibroSaveDTO();
+        datos.setId(id);
+        AplicarDatosDTO dto = AplicarDatosDTO.builder().datos(datos).portadaId(42L).build();
+
+        assertThatThrownBy(() -> s.aplicar(dto)).isInstanceOf(ValidationException.class)
+                .extracting("codigo").isEqualTo(CodigoError.DEMASIADAS_PETICIONES);
+        verify(ol, never()).portada(anyLong(), anyChar());
+    }
+
+    @Test
+    @DisplayName("revision 0.7.1: pasado el plazo no se busca por titulo ni se piden miniaturas")
+    void plazo() {
+        EjemplarRepository ejemplares = mock(EjemplarRepository.class);
+        OpenLibraryClient ol = mock(OpenLibraryClient.class);
+        Obra obra = Obra.builder().id(UUID.randomUUID()).titulo("La casa del faro").isbn("9780306406157").build();
+        UUID id = UUID.randomUUID();
+        when(ejemplares.delUsuario(any(), any())).thenReturn(Optional.of(Ejemplar.builder().id(id).obra(obra).build()));
+        when(ol.buscar(any(), isNull(), isNull(), anyInt(), anyLong())).thenReturn(List.of());
+        DatosLibroServiceImpl s = new DatosLibroServiceImpl(ol, ejemplares, null, null, null, null, null,
+                new LimitadorPorUsuario(5, Duration.ofHours(1), Clock.systemUTC()), 0);
+
+        assertThat(s.buscar(id)).isEmpty();
+        verify(ol, never()).buscar(isNull(), any(), any(), anyInt(), anyLong());
+        verify(ol, never()).portada(anyLong(), anyChar());
+    }
+
+    @Test
+    @DisplayName("revision 0.7.1: el mismo ISBN que ya tenia (aunque sea uno antiguo raro) no se valida al guardar")
+    void mismoIsbn() {
+        Obra obra = Obra.builder().id(UUID.randomUUID()).titulo("faro").isbn("84-376-0494").build();
+        LibroSaveDTO dto = new LibroSaveDTO();
+        dto.setTitulo("La casa del faro");
+        dto.setIsbn("84-376-0494");
+        assertThat(LibroServiceImpl.datosDeObra(obra, dto)).isTrue();
+        assertThat(obra.getIsbn()).as("se queda como estaba").isEqualTo("84-376-0494");
+        assertThat(LibroServiceImpl.mismoIsbn("978-0-306-40615-7", "9780306406157")).isTrue();
+
+        LibroSaveDTO otro = new LibroSaveDTO();
+        otro.setIsbn("pendiente");
+        assertThatThrownBy(() -> LibroServiceImpl.datosDeObra(obra, otro)).isInstanceOf(ValidationException.class)
                 .extracting("codigo").isEqualTo(CodigoError.DATO_INVALIDO);
     }
 }

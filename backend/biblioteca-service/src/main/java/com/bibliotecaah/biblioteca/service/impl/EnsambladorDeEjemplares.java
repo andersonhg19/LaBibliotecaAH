@@ -7,8 +7,11 @@ import com.bibliotecaah.biblioteca.mapper.BibliotecaMapper;
 import com.bibliotecaah.biblioteca.repository.AnotacionRepository;
 import com.bibliotecaah.biblioteca.repository.EstanteItemRepository;
 import com.bibliotecaah.biblioteca.repository.ProgresoRepository;
+import com.bibliotecaah.biblioteca.util.AlmacenDeArchivos;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,9 +31,12 @@ public class EnsambladorDeEjemplares {
     private final ProgresoRepository progresos;
     private final AnotacionRepository anotaciones;
     private final BibliotecaMapper mapper;
+    private final AlmacenDeArchivos almacen;
 
     public EnsambladorDeEjemplares(EstanteItemRepository items, ProgresoRepository progresos,
-                                   AnotacionRepository anotaciones, BibliotecaMapper mapper) {
+                                   AnotacionRepository anotaciones, BibliotecaMapper mapper,
+                                   AlmacenDeArchivos almacen) {
+        this.almacen = almacen;
         this.items = items;
         this.progresos = progresos;
         this.anotaciones = anotaciones;
@@ -45,6 +51,7 @@ public class EnsambladorDeEjemplares {
         for (Ejemplar e : ejemplares) {
             EjemplarDTO dto = mapper.aEjemplarDTO(e);
             extras.completar(dto);
+            dto.setPortadaVersion(versionDePortada(e));
             lista.add(dto);
         }
         return lista;
@@ -52,6 +59,19 @@ public class EnsambladorDeEjemplares {
 
     public EjemplarDTO uno(Long usuarioId, Ejemplar e) {
         return ensamblar(usuarioId, List.of(e)).get(0);
+    }
+
+    /**
+     * (Revision 0.7.1) Cuando se escribio la portada propia (ms), para la URL ({@code ?v=}): al aplicar otra, la
+     * URL cambia y nadie sigue viendo la vieja de su cache. Null si no tiene o no se puede leer.
+     */
+    public Long versionDePortada(Ejemplar e) {
+        if (e.getObra() == null || !e.getObra().isPortadaPropia()) return null;
+        try {
+            return Files.getLastModifiedTime(almacen.portadaDeObra(e.getObra().getId())).toMillis();
+        } catch (IOException | RuntimeException ex) {
+            return null;
+        }
     }
 
     /** Lo que se calcula fuera del ejemplar, para los ids dados. */

@@ -27,6 +27,14 @@ Flyway **V11** (aditiva, sin relleno de datos): `bah_lib_obra.saga` (varchar 300
   120 `aplicarSinCambios`. Retirar un deseo o registro borra su portada; cumplir un deseo se la pasa al libro.
 - **GET `/v1/portadas/{ejemplarId}.jpg`** (`?t=`): la portada propia; 404 si no tiene o no es tuyo. Manda sobre
   `/archivos/{archivoId}/portada.jpg` cuando `portadaPropia` es true.
+- **Revisión de la 0.7.1** (aditivo): `EjemplarDTO.portadaVersion` (ms de escritura de la portada propia, `null` si no
+  tiene); la web la añade como `?v=` a `/portadas/{ejemplarId}.jpg` para que una portada nueva no salga de caché.
+  `/libros/save` no valida el `isbn` si es el mismo que ya tenía la obra (uno antiguo de un deseo de texto libre no
+  impide guardar); `/libros/deseo` valida y normaliza el `isbn` como `/save` (otro → 120 `isbnInvalido`). Aplicar
+  con `portadaId` también gasta del freno (429). Una búsqueda tiene un plazo total de 20 s: pasado, los candidatos
+  van sin los datos extra de su obra o edición y sin miniatura. La portada se lee con tope de 5 MB y las
+  redirecciones solo se siguen hacia Open Library y archive.org (como mucho 3). El fichero de la portada se pone en
+  su sitio después de confirmar la base (cumplir un deseo también).
 - **Taller**: `estructura.json` lleva `saga` y `numeroSaga` (texto: "2", "1.5") si el OPF los trae
   (`belongs-to-collection` de EPUB 3 con `group-position`, o `calibre:series` / `calibre:series_index`). Al leer los
   metadatos, biblioteca-service los copia a la obra solo si la fuente no es `MANUAL` (como el resto de datos).

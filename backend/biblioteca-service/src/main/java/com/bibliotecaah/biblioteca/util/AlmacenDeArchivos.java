@@ -100,16 +100,40 @@ public class AlmacenDeArchivos {
 
     /** (0.7.0) Escribe la portada propia de una obra de una vez (temporal y mover: nunca queda a medias). */
     public void guardarPortadaDeObra(UUID obraId, byte[] jpeg) throws IOException {
+        Path tmp = prepararPortadaDeObra(obraId, jpeg);
+        try {
+            colocarPortadaDeObra(tmp, obraId);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
+    }
+
+    /**
+     * (Revision 0.7.1) Deja la portada escrita en un temporal junto a su sitio, sin tocar la de ahora: se coloca con
+     * {@link #colocarPortadaDeObra} cuando la base ya confirmo, o se descarta con {@link #descartar}.
+     */
+    public Path prepararPortadaDeObra(UUID obraId, byte[] jpeg) throws IOException {
         Path destino = portadaDeObra(obraId);
         Files.createDirectories(destino.getParent());
         Path tmp = Files.createTempFile(destino.getParent(), "portada-", ".part");
         try {
             Files.write(tmp, jpeg);
-            Files.move(tmp, destino, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } finally {
+        } catch (IOException e) {
             Files.deleteIfExists(tmp);
+            throw e;
         }
+        return tmp;
+    }
+
+    /** (Revision 0.7.1) Pone en su sitio una portada preparada (o la de otra obra), de una vez. */
+    public void colocarPortadaDeObra(Path origen, UUID obraId) throws IOException {
+        Files.move(origen, portadaDeObra(obraId), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /** (Revision 0.7.1) Borra un temporal que ya no hace falta. Nunca lanza: deja log. */
+    public void descartar(Path tmp) {
+        if (tmp != null) borrarUno(tmp);
     }
 
     /** (0.7.0) Borra la portada propia de una obra que ya no existe. Nunca lanza: deja log. */

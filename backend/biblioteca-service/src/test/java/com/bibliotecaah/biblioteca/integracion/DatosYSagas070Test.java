@@ -2,6 +2,7 @@ package com.bibliotecaah.biblioteca.integracion;
 
 import com.bibliotecaah.biblioteca.OpenLibraryFalso;
 import com.bibliotecaah.biblioteca.PostgresDeVerdad;
+import com.bibliotecaah.biblioteca.client.OpenLibraryClient;
 import com.bibliotecaah.biblioteca.service.impl.TareaMetadatos;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +30,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class DatosYSagas070Test extends PostgresDeVerdad {
 
     @Autowired private TareaMetadatos metadatos;
+    @Autowired private OpenLibraryClient openLibrary;
 
     private JsonNode objeto(JsonNode r) {
         assertThat(r.get("correct").asBoolean()).as(r.toString()).isTrue();
@@ -262,6 +264,62 @@ class DatosYSagas070Test extends PostgresDeVerdad {
             JsonNode f = ficha(ANDERSON, a.get("id").asText());
             assertThat(f.get("saga").asText()).isEqualTo("Saga del faro");
             assertThat(f.get("numeroSaga").decimalValue()).isEqualByComparingTo("2");
+        }
+    }
+
+    @Nested
+    @DisplayName("Revision 0.7.1")
+    class Revision071 {
+
+        @Test
+        @DisplayName("la portada: redirecciones solo dentro de Open Library, y nunca mas de 5 MB")
+        void portadaSegura() {
+            assertThat(openLibrary.portada(44, 'L')).as("redirige a otra portada suya").isEqualTo(OpenLibraryFalso.JPEG);
+            assertThat(openLibrary.portada(43, 'L')).as("redirige fuera: no se sigue").isNull();
+            assertThat(OPEN_LIBRARY.peticiones()).noneMatch(p -> p.contains("robada"));
+            assertThat(openLibrary.portada(45, 'L')).as("dice que pesa mas de 5 MB").isNull();
+            assertThat(openLibrary.portada(46, 'L')).as("pesa mas de 5 MB sin decirlo").isNull();
+        }
+
+        @Test
+        @DisplayName("la URL de la portada propia cambia al aplicar otra (portadaVersion)")
+        void versionDePortada() throws Exception {
+            String id = libro(ANDERSON, "version.epub", Map.of("titulo", "faro"));
+            assertThat(ficha(ANDERSON, id).get("portadaVersion").isNull()).as("sin portada propia").isTrue();
+            JsonNode e = objeto(pedir(ANDERSON, "/v1/libros/datos/aplicar",
+                    Map.of("datos", Map.of("id", id, "titulo", "La casa del faro"), "portadaId", 42L)));
+            assertThat(e.get("portadaVersion").asLong()).isPositive();
+            assertThat(ficha(ANDERSON, id).get("portadaVersion").asLong()).isEqualTo(e.get("portadaVersion").asLong());
+        }
+
+        @Test
+        @DisplayName("«Ya lo tengo»: la portada propia del deseo pasa al libro (el fichero se mueve tras confirmar)")
+        void portadaDelDeseo() throws Exception {
+            String deseo = objeto(pedir(ANDERSON, "/v1/libros/deseo", Map.of("titulo", "La casa del faro")))
+                    .get("id").asText();
+            objeto(pedir(ANDERSON, "/v1/libros/datos/aplicar", Map.of("datos", Map.of("id", deseo), "portadaId", 42L)));
+            var req = org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .multipart("/biblioteca/v1/libros/subir")
+                    .file(new org.springframework.mock.web.MockMultipartFile("archivos", "llego.epub",
+                            "application/epub+zip", epub("llego.epub")));
+            req.contextPath("/biblioteca").param("deseoId", deseo).header("Authorization", bearer(ANDERSON));
+            JsonNode r = json.readTree(mvc.perform(req).andReturn().getResponse()
+                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+            String libro = r.get("object").get(0).get("id").asText();
+            assertThat(ficha(ANDERSON, libro).get("portadaPropia").asBoolean()).isTrue();
+            MvcResult p = portada(ANDERSON, libro);
+            assertThat(p.getResponse().getStatus()).isEqualTo(200);
+            assertThat(p.getResponse().getContentAsByteArray()).isEqualTo(OpenLibraryFalso.JPEG);
+        }
+
+        @Test
+        @DisplayName("un deseo con un ISBN que no es ISBN-10/13 se rechaza (120); con guiones se normaliza")
+        void isbnDelDeseo() throws Exception {
+            JsonNode malo = pedir(ANDERSON, "/v1/libros/deseo", Map.of("titulo", "Un deseo", "isbn", "pendiente"));
+            assertThat(malo.get("errorCode").asInt()).isEqualTo(120);
+            JsonNode bueno = objeto(pedir(ANDERSON, "/v1/libros/deseo",
+                    Map.of("titulo", "Otro deseo", "isbn", "978-0-306-40615-7")));
+            assertThat(bueno.get("isbn").asText()).isEqualTo("9780306406157");
         }
     }
 }

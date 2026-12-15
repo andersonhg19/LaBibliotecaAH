@@ -27,6 +27,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Base64;
@@ -47,6 +49,8 @@ import java.util.UUID;
 public class DatosLibroServiceImpl implements DatosLibroService {
 
     static final int CANDIDATOS = 3;
+    /** Revision 0.7.1: tope de toda una busqueda (lejos de los 2 min del gateway); pasado, lo que ya haya. */
+    static final long PLAZO_BUSQUEDA_MS = 20_000;
 
     private final OpenLibraryClient openLibrary;
     private final EjemplarRepository ejemplares;
@@ -56,6 +60,7 @@ public class DatosLibroServiceImpl implements DatosLibroService {
     private final ApplicationEventPublisher eventos;
     private final TransactionTemplate tx;
     private final LimitadorPorUsuario freno;
+    private final long plazoNanos;
 
     @Autowired
     public DatosLibroServiceImpl(OpenLibraryClient openLibrary, EjemplarRepository ejemplares, ObraRepository obras,
@@ -63,12 +68,14 @@ public class DatosLibroServiceImpl implements DatosLibroService {
                                  ApplicationEventPublisher eventos, TransactionTemplate tx,
                                  @Value("${biblioteca.open-library.busquedas-por-hora:60}") long porHora) {
         this(openLibrary, ejemplares, obras, ensamblador, almacen, eventos, tx,
-                new LimitadorPorUsuario(porHora, Duration.ofHours(1), Clock.systemUTC()));
+                new LimitadorPorUsuario(porHora, Duration.ofHours(1), Clock.systemUTC()), PLAZO_BUSQUEDA_MS);
     }
 
     DatosLibroServiceImpl(OpenLibraryClient openLibrary, EjemplarRepository ejemplares, ObraRepository obras,
                           EnsambladorDeEjemplares ensamblador, AlmacenDeArchivos almacen,
-                          ApplicationEventPublisher eventos, TransactionTemplate tx, LimitadorPorUsuario freno) {
+                          ApplicationEventPublisher eventos, TransactionTemplate tx, LimitadorPorUsuario freno,
+                          long plazoMs) {
+        this.plazoNanos = Duration.ofMillis(plazoMs).toNanos();
         this.openLibrary = openLibrary;
         this.ejemplares = ejemplares;
         this.obras = obras;
@@ -88,23 +95,31 @@ public class DatosLibroServiceImpl implements DatosLibroService {
         String isbn = ValidationUtils.isbnNormal(obra.getIsbn());
         String titulo = obra.getTitulo() == null || obra.getTitulo().isBlank() ? null : obra.getTitulo().trim();
         ValidationUtils.exigir(isbn != null || titulo != null, Message.Msj.busquedaSinDatos, CodigoError.DATO_INVALIDO);
+        frenar(yo);
+        long limite = System.nanoTime() + plazoNanos;
+        String autor = obra.getAutores() == null || obra.getAutores().isEmpty() ? null : obra.getAutores().get(0);
+        List<OpenLibraryClient.Candidato> encontrados = isbn == null ? List.of()
+                : openLibrary.buscar(isbn, null, null, CANDIDATOS, limite);
+        if (encontrados.isEmpty() && titulo != null && System.nanoTime() < limite) {
+            encontrados = openLibrary.buscar(null, titulo, autor, CANDIDATOS, limite);
+        }
+        log.info("Usuario {}: «Buscar datos» de {} dio {} candidato(s) (por {})", yo, ejemplarId, encontrados.size(),
+                isbn != null ? "ISBN" : "titulo");
+        return encontrados.stream().map(c -> aDto(c, limite)).toList();
+    }
+
+    /** Revision 0.7.1: el freno cuenta las busquedas y tambien aplicar con portada (que la descarga). */
+    private void frenar(Long yo) {
         if (!freno.consumir(yo, 1)) {
             throw new ValidationException(Message.Msj.demasiadasBusquedasDeDatos, CodigoError.DEMASIADAS_PETICIONES,
                     freno.capacidad());
         }
-        String autor = obra.getAutores() == null || obra.getAutores().isEmpty() ? null : obra.getAutores().get(0);
-        List<OpenLibraryClient.Candidato> encontrados = isbn == null ? List.of()
-                : openLibrary.buscar(isbn, null, null, CANDIDATOS);
-        if (encontrados.isEmpty() && titulo != null) {
-            encontrados = openLibrary.buscar(null, titulo, autor, CANDIDATOS);
-        }
-        log.info("Usuario {}: «Buscar datos» de {} dio {} candidato(s) (por {})", yo, ejemplarId, encontrados.size(),
-                isbn != null ? "ISBN" : "titulo");
-        return encontrados.stream().map(this::aDto).toList();
     }
 
-    private CandidatoDatosDTO aDto(OpenLibraryClient.Candidato c) {
-        byte[] mini = c.portadaId() == null ? null : openLibrary.portada(c.portadaId(), 'M');
+    private CandidatoDatosDTO aDto(OpenLibraryClient.Candidato c, long limite) {
+        /* Pasado el plazo, el candidato va sin miniatura (y sin portada que elegir). */
+        byte[] mini = c.portadaId() == null || System.nanoTime() >= limite ? null
+                : openLibrary.portada(c.portadaId(), 'M');
         return CandidatoDatosDTO.builder()
                 .clave(c.clave())
                 .titulo(c.titulo())
@@ -128,10 +143,11 @@ public class DatosLibroServiceImpl implements DatosLibroService {
     public EjemplarDTO aplicar(AplicarDatosDTO dto) {
         Long yo = SecurityUtils.usuarioActual();
         UUID ejemplarId = dto.getDatos().getId();
-        propio(yo, ejemplarId);
+        UUID obraId = propio(yo, ejemplarId).getObra().getId();
         /* La portada se trae ANTES de tocar nada: si falla, no se guarda nada (todo o nada). */
         byte[] portada = null;
         if (dto.getPortadaId() != null) {
+            frenar(yo);
             almacen.exigirDisponible();
             portada = openLibrary.portada(dto.getPortadaId(), 'L');
             if (portada == null) portada = openLibrary.portada(dto.getPortadaId(), 'M');
@@ -140,30 +156,56 @@ public class DatosLibroServiceImpl implements DatosLibroService {
             }
         }
         byte[] jpeg = portada;
-        Ejemplar e = tx.execute(s -> {
+        /* Revision 0.7.1: la portada se escribe aparte y se pone en su sitio solo si la base confirmo; si no, la de
+           antes sigue intacta y el temporal se borra. */
+        Path preparada = jpeg == null ? null : preparar(obraId, jpeg);
+        try {
+            Ejemplar e = guardar(yo, ejemplarId, dto, jpeg != null);
+            if (preparada != null) colocar(preparada, obraId);
+            log.info("Usuario {}: datos de Open Library aplicados a {}{}", yo, ejemplarId,
+                    jpeg != null ? " (con portada)" : "");
+            return ensamblador.uno(yo, e);
+        } finally {
+            almacen.descartar(preparada);
+        }
+    }
+
+    private Ejemplar guardar(Long yo, UUID ejemplarId, AplicarDatosDTO dto, boolean conPortada) {
+        return tx.execute(s -> {
             Ejemplar ej = propio(yo, ejemplarId);
             Obra o = ej.getObra();
             boolean datos = LibroServiceImpl.datosDeObra(o, dto.getDatos());
-            ValidationUtils.exigir(datos || jpeg != null, Message.Msj.aplicarSinCambios, CodigoError.DATO_INVALIDO);
-            if (jpeg != null) {
-                guardarPortada(o, jpeg);
-                o.setPortadaPropia(true);
-            }
+            ValidationUtils.exigir(datos || conPortada, Message.Msj.aplicarSinCambios, CodigoError.DATO_INVALIDO);
+            if (conPortada) o.setPortadaPropia(true);
             o.setFuenteMetadatos(FuenteMetadatos.OPEN_LIBRARY);
             obras.save(o);
             eventos.publishEvent(new EntityChangeEvent("Ejemplar", ej.getId().toString(),
-                    EntityChangeEvent.Accion.ACTUALIZAR, yo, "Datos de Open Library" + (jpeg != null ? " y portada" : "")));
+                    EntityChangeEvent.Accion.ACTUALIZAR, yo, "Datos de Open Library" + (conPortada ? " y portada" : "")));
             return ej;
         });
-        log.info("Usuario {}: datos de Open Library aplicados a {}{}", yo, ejemplarId, jpeg != null ? " (con portada)" : "");
-        return ensamblador.uno(yo, e);
     }
 
-    private void guardarPortada(Obra o, byte[] jpeg) {
+    private Path preparar(UUID obraId, byte[] jpeg) {
         try {
-            almacen.guardarPortadaDeObra(o.getId(), jpeg);
+            return almacen.prepararPortadaDeObra(obraId, jpeg);
         } catch (IOException ex) {
-            log.error("No se pudo guardar la portada propia de la obra {}: {}", o.getId(), ex.getMessage(), ex);
+            log.error("No se pudo escribir la portada propia de la obra {}: {}", obraId, ex.getMessage(), ex);
+            throw new ValidationException(Message.Msj.portadaNoDisponible, CodigoError.SERVICIO_NO_DISPONIBLE);
+        }
+    }
+
+    /** Ya con la base confirmada. Si el disco falla aqui, los datos quedan y la portada propia se deshace. */
+    private void colocar(Path preparada, UUID obraId) {
+        try {
+            almacen.colocarPortadaDeObra(preparada, obraId);
+        } catch (IOException ex) {
+            log.error("No se pudo poner la portada propia de la obra {}: {}", obraId, ex.getMessage(), ex);
+            if (!Files.exists(almacen.portadaDeObra(obraId))) {
+                tx.executeWithoutResult(s -> obras.findById(obraId).ifPresent(o -> {
+                    o.setPortadaPropia(false);
+                    obras.save(o);
+                }));
+            }
             throw new ValidationException(Message.Msj.portadaNoDisponible, CodigoError.SERVICIO_NO_DISPONIBLE);
         }
     }

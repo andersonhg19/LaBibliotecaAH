@@ -44,6 +44,8 @@ public class EjemplarDTO {
      * GET /v1/portadas/{ejemplarId}.jpg y manda sobre la del archivo.
      */
     private boolean portadaPropia;
+    /** (Revision 0.7.1) Version de la portada propia (ms de escritura) para la URL; null si no tiene. */
+    private Long portadaVersion;
     /** (0.7.0, v1.13) Saga o serie (null = suelto) y su lugar en ella (admite 1.5; null = sin numero). */
     private String saga;
     private java.math.BigDecimal numeroSaga;

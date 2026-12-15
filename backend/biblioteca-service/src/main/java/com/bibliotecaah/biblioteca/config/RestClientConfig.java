@@ -65,21 +65,24 @@ public class RestClientConfig {
     public RestClient clienteDeOpenLibrary(@Value("${biblioteca.open-library.url:https://openlibrary.org}") String url,
                                            @Value("${biblioteca.open-library.timeout-conexion-ms:3000}") int conexion,
                                            @Value("${biblioteca.open-library.timeout-lectura-ms:8000}") int lectura) {
-        return haciaFuera(url, conexion, lectura);
+        return haciaFuera(url, conexion, lectura, HttpClient.Redirect.NORMAL);
     }
 
-    /** (0.7.0) Portadas de Open Library (covers.openlibrary.org), con los mismos tiempos. */
+    /**
+     * (0.7.0) Portadas de Open Library (covers.openlibrary.org), con los mismos tiempos. Revision 0.7.1: SIN seguir
+     * redirecciones: las sigue {@code OpenLibraryClient.portada} a mano, solo hacia Open Library y archive.org.
+     */
     @Bean
     public RestClient clienteDePortadas(
             @Value("${biblioteca.open-library.portadas-url:https://covers.openlibrary.org}") String url,
             @Value("${biblioteca.open-library.timeout-conexion-ms:3000}") int conexion,
             @Value("${biblioteca.open-library.timeout-lectura-ms:8000}") int lectura) {
-        return haciaFuera(url, conexion, lectura);
+        return haciaFuera(url, conexion, lectura, HttpClient.Redirect.NEVER);
     }
 
-    private static RestClient haciaFuera(String url, int conexion, int lectura) {
+    private static RestClient haciaFuera(String url, int conexion, int lectura, HttpClient.Redirect redirecciones) {
         HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
-                .followRedirects(HttpClient.Redirect.NORMAL)
+                .followRedirects(redirecciones)
                 .connectTimeout(Duration.ofMillis(conexion)).build();
         JdkClientHttpRequestFactory fabrica = new JdkClientHttpRequestFactory(http);
         fabrica.setReadTimeout(lectura);

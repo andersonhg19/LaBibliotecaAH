@@ -235,14 +235,23 @@ public class LibroServiceImpl implements LibroService {
             despuesDelCommit(() -> almacen.borrarPortadaDeObra(origen));
             return;
         }
-        try {
-            java.nio.file.Files.move(almacen.portadaDeObra(origen), almacen.portadaDeObra(llegada.getId()),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            llegada.setPortadaPropia(true);
-            obras.save(llegada);
-        } catch (IOException ex) {
-            log.warn("La portada propia del deseo {} no paso al libro {}: {}", origen, llegada.getId(), ex.getMessage());
+        if (!java.nio.file.Files.exists(almacen.portadaDeObra(origen))) {
+            log.warn("La portada propia del deseo {} no esta en el disco: el libro {} sigue con la suya", origen,
+                    llegada.getId());
+            return;
         }
+        llegada.setPortadaPropia(true);
+        obras.save(llegada);
+        /* Revision 0.7.1: el fichero se mueve solo si la base confirmo (antes se movia dentro de la transaccion y un
+           rollback dejaba el deseo con portadaPropia=true y sin fichero). */
+        UUID destino = llegada.getId();
+        despuesDelCommit(() -> {
+            try {
+                almacen.colocarPortadaDeObra(almacen.portadaDeObra(origen), destino);
+            } catch (IOException ex) {
+                log.error("La portada propia del deseo {} no paso al libro {}: {}", origen, destino, ex.getMessage());
+            }
+        });
     }
 
     /**
@@ -269,7 +278,7 @@ public class LibroServiceImpl implements LibroService {
                 .titulo(dto.getTitulo().trim())
                 .autores(autores)
                 .generos(new ArrayList<>())
-                .isbn(vacioComoNulo(dto.getIsbn()))
+                .isbn(isbnLimpio(dto.getIsbn()))
                 .fuenteMetadatos(FuenteMetadatos.MANUAL)
                 .build());
         Ejemplar e = ejemplares.save(Ejemplar.builder()
@@ -384,6 +393,7 @@ public class LibroServiceImpl implements LibroService {
         Ejemplar e = propio(yo, ejemplarId);
         EjemplarDetalleDTO dto = mapper.aDetalleDTO(e);
         ensamblador.extras(yo, List.of(e.getId())).completar(dto);
+        dto.setPortadaVersion(ensamblador.versionDePortada(e));
         dto.setCapitulos(capitulosEnVoz.capitulos(yo, e));
         dto.setProgreso(progresos.findByUsuarioIdAndEjemplarId(yo, e.getId()).map(mapper::aProgresoDTO).orElse(null));
         return dto;
@@ -451,7 +461,8 @@ public class LibroServiceImpl implements LibroService {
             o.setGeneros(ClasificadorDeMaterias.normalizarGeneros(dto.getGeneros()));
             cambio = true;
         }
-        if (dto.tocar("isbn", dto.getIsbn())) {
+        /* Revision 0.7.1: el mismo ISBN que ya tenia (aunque sea uno antiguo que no es ISBN-10/13) no se valida. */
+        if (dto.tocar("isbn", dto.getIsbn()) && !mismoIsbn(o.getIsbn(), dto.getIsbn())) {
             o.setIsbn(isbnLimpio(dto.getIsbn()));
             cambio = true;
         }
@@ -465,6 +476,13 @@ public class LibroServiceImpl implements LibroService {
         }
         if (o.getSaga() == null && o.getNumeroSaga() != null) o.setNumeroSaga(null);
         return cambio;
+    }
+
+    /** (Revision 0.7.1) Lo que llega es el ISBN que la obra ya tenia, tal cual o normalizado. */
+    static boolean mismoIsbn(String actual, String llega) {
+        if (actual == null || llega == null) return false;
+        String a = ValidationUtils.isbnNormal(actual);
+        return actual.trim().equals(llega.trim()) || (a != null && a.equals(ValidationUtils.isbnNormal(llega)));
     }
 
     /** (0.7.0) Solo cifras y X (ISBN-10); vacio = null. Un ISBN imposible (ni 10 ni 13) es dato invalido. */

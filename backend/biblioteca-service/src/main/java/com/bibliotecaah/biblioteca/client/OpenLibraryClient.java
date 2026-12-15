@@ -6,11 +6,15 @@ import com.bibliotecaah.biblioteca.util.CodigoError;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriBuilder;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.util.ArrayList;
@@ -29,7 +33,9 @@ import java.util.regex.Pattern;
  * o su edicion) solo deja ese dato sin rellenar.
  *
  * Las portadas se piden por su id numerico a covers.openlibrary.org (nunca una URL que llegue del cliente: sin
- * SSRF) y solo se aceptan si son JPEG de verdad y de 5 MB como mucho.
+ * SSRF) y solo se aceptan si son JPEG de verdad y de 5 MB como mucho. Revision 0.7.1: se leen con tope (nunca mas
+ * de 5 MB en memoria) y las redirecciones se siguen a mano, solo hacia Open Library o archive.org (donde guarda las
+ * portadas), como mucho 3.
  */
 @Slf4j
 @Component
@@ -41,6 +47,7 @@ public class OpenLibraryClient {
                             BigDecimal numeroSaga, Long portadaId) { }
 
     static final int PORTADA_MAXIMA_BYTES = 5 * 1024 * 1024;
+    static final int REDIRECCIONES = 3;
     static final int SINOPSIS_MAXIMA = 10_000;
     private static final String CAMPOS = "key,title,subtitle,author_name,first_publish_year,publisher,isbn,cover_i,"
             + "subject,cover_edition_key";
@@ -51,15 +58,22 @@ public class OpenLibraryClient {
 
     private final RestClient api;
     private final RestClient portadas;
+    private final URI basePortadas;
 
     public OpenLibraryClient(@Qualifier("clienteDeOpenLibrary") RestClient api,
-                             @Qualifier("clienteDePortadas") RestClient portadas) {
+                             @Qualifier("clienteDePortadas") RestClient portadas,
+                             @Value("${biblioteca.open-library.portadas-url:https://covers.openlibrary.org}")
+                             String portadasUrl) {
         this.api = api;
         this.portadas = portadas;
+        this.basePortadas = URI.create(portadasUrl);
     }
 
-    /** Hasta {@code maximo} candidatos: por ISBN si lo hay; si no, por titulo y autor. */
-    public List<Candidato> buscar(String isbn, String titulo, String autor, int maximo) {
+    /**
+     * Hasta {@code maximo} candidatos: por ISBN si lo hay; si no, por titulo y autor. Pasado {@code limite}
+     * ({@link System#nanoTime()}), los candidatos van sin los datos extra de su obra y su edicion.
+     */
+    public List<Candidato> buscar(String isbn, String titulo, String autor, int maximo, long limite) {
         JsonNode respuesta = pedir(u -> {
             UriBuilder b = u.path("/search.json").queryParam("limit", maximo).queryParam("fields", CAMPOS);
             if (isbn != null) return b.queryParam("isbn", isbn).build();
@@ -75,27 +89,65 @@ public class OpenLibraryClient {
         List<Candidato> salida = new ArrayList<>();
         for (JsonNode d : docs) {
             if (salida.size() >= maximo) break;
-            salida.add(completar(d, isbn));
+            salida.add(completar(d, isbn, System.nanoTime() < limite));
         }
         return salida;
     }
 
+    /** Lo que dio un salto: los bytes (null si no valen) o adonde redirige. */
+    private record Salto(byte[] datos, URI siguiente) { }
+
     /** La portada {@code id} en tamano M (miniatura) o L (para guardar); null si no hay o no es un JPEG valido. */
     public byte[] portada(long id, char tamano) {
-        byte[] datos;
+        URI uri = basePortadas.resolve("/b/id/" + id + "-" + tamano + ".jpg?default=false");
         try {
-            datos = portadas.get().uri("/b/id/{id}-{t}.jpg?default=false", id, String.valueOf(tamano))
-                    .retrieve().body(byte[].class);
-        } catch (RestClientException e) {
+            for (int salto = 0; salto <= REDIRECCIONES; salto++) {
+                if (!hostDePortadas(uri)) {
+                    log.warn("La portada {} de Open Library redirige fuera de Open Library: {}", id, uri.getHost());
+                    return null;
+                }
+                URI actual = uri;
+                Salto r = portadas.get().uri(actual).exchange((pet, res) -> {
+                    if (res.getStatusCode().is3xxRedirection()) {
+                        String destino = res.getHeaders().getFirst(HttpHeaders.LOCATION);
+                        return new Salto(null, destino == null ? null : actual.resolve(destino));
+                    }
+                    if (!res.getStatusCode().is2xxSuccessful()) return new Salto(null, null);
+                    if (res.getHeaders().getContentLength() > PORTADA_MAXIMA_BYTES) return new Salto(null, null);
+                    return new Salto(conTope(res.getBody()), null);
+                });
+                if (r == null || r.siguiente() == null) return valida(id, r == null ? null : r.datos());
+                uri = r.siguiente();
+            }
+            log.warn("La portada {} de Open Library da demasiadas redirecciones", id);
+        } catch (RestClientException | IllegalArgumentException e) {
             log.warn("Open Library no dio la portada {} ({}): {}", id, tamano, e.getMessage());
-            return null;
         }
-        if (!esJpeg(datos) || datos.length > PORTADA_MAXIMA_BYTES) {
-            log.warn("La portada {} de Open Library no es un JPEG valido de hasta 5 MB ({} bytes)", id,
-                    datos == null ? 0 : datos.length);
+        return null;
+    }
+
+    /** Lee como mucho 5 MB: si hay mas, null (no se guarda entera en memoria para despues tirarla). */
+    static byte[] conTope(InputStream cuerpo) throws IOException {
+        byte[] datos = cuerpo.readNBytes(PORTADA_MAXIMA_BYTES + 1);
+        return datos.length > PORTADA_MAXIMA_BYTES ? null : datos;
+    }
+
+    private static byte[] valida(long id, byte[] datos) {
+        if (!esJpeg(datos)) {
+            log.warn("La portada {} de Open Library no es un JPEG valido de hasta 5 MB", id);
             return null;
         }
         return datos;
+    }
+
+    /** Solo el servidor de portadas configurado, Open Library y archive.org (http o https). */
+    boolean hostDePortadas(URI uri) {
+        String host = uri.getHost();
+        String esquema = uri.getScheme();
+        if (host == null || esquema == null || !(esquema.equals("https") || esquema.equals("http"))) return false;
+        host = host.toLowerCase(Locale.ROOT);
+        return host.equalsIgnoreCase(basePortadas.getHost()) || host.equals("openlibrary.org")
+                || host.endsWith(".openlibrary.org") || host.equals("archive.org") || host.endsWith(".archive.org");
     }
 
     static boolean esJpeg(byte[] d) {
@@ -104,11 +156,11 @@ public class OpenLibraryClient {
 
     // ------------------------------------------------------------------ candidato
 
-    private Candidato completar(JsonNode d, String isbnBuscado) {
+    private Candidato completar(JsonNode d, String isbnBuscado, boolean aTiempo) {
         String clave = texto(d, "key");
-        JsonNode obra = clave != null && clave.startsWith("/works/") ? opcional(clave + ".json") : null;
+        JsonNode obra = aTiempo && clave != null && clave.startsWith("/works/") ? opcional(clave + ".json") : null;
         String edicionClave = texto(d, "cover_edition_key");
-        JsonNode edicion = isbnBuscado != null ? opcional("/isbn/" + isbnBuscado + ".json")
+        JsonNode edicion = !aTiempo ? null : isbnBuscado != null ? opcional("/isbn/" + isbnBuscado + ".json")
                 : edicionClave != null ? opcional("/books/" + edicionClave + ".json") : null;
 
         String[] serie = serie(edicion);
