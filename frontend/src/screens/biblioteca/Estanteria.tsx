@@ -12,6 +12,7 @@ import CitaDelDia from '@componentes/estanteria/CitaDelDia'
 import Estante from '@componentes/estanteria/Estante'
 import Mueble, { Modulo } from '@componentes/estanteria/Mueble'
 import { ModoEstante } from '@componentes/estanteria/tiposLibro'
+import AvisoSinRed from '@componentes/molecules/AvisoSinRed'
 import { BotonIcono } from '@componentes/molecules/Encabezado'
 import EstadoError from '@componentes/molecules/EstadoError'
 import { useQuitarDeLeyendo } from '@componentes/molecules/QuitarDeLeyendo'
@@ -27,6 +28,7 @@ import {
   claveEstanteria,
   leerPreferenciasEstanteria,
 } from '@logica/agrupar'
+import { guardarCopiaEstanteria, leerCopiaEstanteria } from '@logica/copiaEstanteria'
 import { EstadoFiltros, aFiltroDTO, contarFiltros } from '@logica/filtros'
 import { sincronizarLeyendo, vinoDeCopia } from '@logica/leyendo'
 import type { CitaDelDia as Cita } from '@logica/notas'
@@ -67,6 +69,20 @@ interface Datos {
   todos: EjemplarDTO[] | null
   /** Con qué agrupación se pidieron (al cambiarla, hasta que llegan los nuevos, se espera). */
   agrupar: Agrupacion
+}
+
+/** 0.7.2: ¿lo guardado tiene la forma de la estantería por colecciones? (W-01) */
+export function esCopiaDeEstanteria(d: unknown): d is Datos {
+  const x = d as Partial<Datos> | null
+  return (
+    !!x &&
+    x.agrupar === 'COLECCIONES' &&
+    Array.isArray(x.leyendo) &&
+    Array.isArray(x.porLeer) &&
+    Array.isArray(x.recientes) &&
+    Array.isArray(x.estantes) &&
+    x.estantes.every((e) => !!e && typeof e === 'object' && !!e.estante && Array.isArray(e.libros))
+  )
 }
 
 /** Página grande (el máximo del servidor) y tope de páginas al traer toda la biblioteca. */
@@ -188,6 +204,10 @@ const Estanteria: React.FC<Props> = ({
   const { showToast } = useToast()
   const { user } = useAuth()
   const [datos, setDatos] = useState<Datos | null>(null)
+  /* 0.7.2 (W-01): lo que se ve es la última estantería guardada, no la de ahora (sin red al abrir). */
+  const [deCopia, setDeCopia] = useState(false)
+  const hayDatos = useRef(false)
+  hayDatos.current = datos != null
   const [ordenando, setOrdenando] = useState(false)
   const ordenEnCurso = useRef(false)
   /* Cómo agrupar y filtrar las baldas: se recuerda POR USUARIO, como los filtros del catálogo. */
@@ -236,7 +256,7 @@ const Estanteria: React.FC<Props> = ({
     const completa = paginaLeyendo != null && (paginaLeyendo.totalElements ?? 0) <= paginaLeyendo.list.length
     /* Una lista que el service worker sacó de su copia (sin red o red lenta) no decide qué copias se borran. */
     if (!vinoDeCopia(leyendo)) sincronizarLeyendo(completa ? paginaLeyendo.list : undefined)
-    setDatos({
+    const nuevos: Datos = {
       leyendo: enAtril,
       porLeer: porLeer?.libros ?? [],
       totalPorLeer: porLeer?.total ?? null,
@@ -245,10 +265,28 @@ const Estanteria: React.FC<Props> = ({
       estantes: pasan ? conLibros.map((e) => ({ ...e, libros: e.libros.filter((l) => pasan.has(l.id)) })) : conLibros,
       todos,
       agrupar,
-    })
+    }
+    setDatos(nuevos)
+    setDeCopia(false)
+    if (porColecciones && !filtrando) void guardarCopiaEstanteria(user?.userId, nuevos)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- claveFiltros resume autores/géneros/formatos
-  }, [agrupar, claveFiltros])
-  const { cargando, error, cargar } = useCarga(tarea)
+  }, [agrupar, claveFiltros, user?.userId])
+  const { cargando, error, sinRed, cargar } = useCarga(tarea)
+
+  /* W-01: mientras llega la de ahora, la última que se vio (solo la vista de siempre: colecciones sin filtros). */
+  useEffect(() => {
+    if (!listos || agrupar !== 'COLECCIONES' || filtrando) return
+    let vivo = true
+    leerCopiaEstanteria(user?.userId, esCopiaDeEstanteria).then((c) => {
+      if (!vivo || !c || hayDatos.current) return
+      setDatos(c)
+      setDeCopia(true)
+    })
+    return () => {
+      vivo = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al abrir (o cambiar de cuenta)
+  }, [listos, user?.userId])
 
   useEffect(() => {
     if (listos) cargar()
@@ -467,6 +505,7 @@ const Estanteria: React.FC<Props> = ({
   return (
     <View testID="estanteria">
       {barra}
+      {(deCopia || sinRed) && error ? <AvisoSinRed copia={deCopia} onReintentar={cargar} /> : null}
       {quitar.aviso}
       {quitar.hoja}
       <Mueble testID="mueble" grande={columnas > 1} apaisado={apaisado}>

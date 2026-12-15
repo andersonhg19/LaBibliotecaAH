@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
-import { olvidarCitasDelDia } from '@contextos/AuthContext'
+import { olvidarCopiasDeLaCuenta } from '@contextos/AuthContext'
 import { PREFIJO_CITA_DEL_DIA, escaparMd } from '@logica/notas'
 import { fuentePortada, urlPortadaPropia } from '@servicios/archivos'
 import { esquemaDeseo, validar, validarDatosLibro } from '@validaciones/index'
@@ -69,13 +69,13 @@ describe('La cita del día al cerrar sesión', () => {
       `${PREFIJO_CITA_DEL_DIA}11`,
       '@biblioteca_ah_preferencias',
     ])
-    await olvidarCitasDelDia()
+    await olvidarCopiasDeLaCuenta()
     expect(AsyncStorage.removeMany).toHaveBeenCalledWith([`${PREFIJO_CITA_DEL_DIA}7`, `${PREFIJO_CITA_DEL_DIA}11`])
   })
 
   it('sin almacenamiento no lanza', async () => {
     ;(AsyncStorage.getAllKeys as jest.Mock).mockRejectedValueOnce(new Error('sin almacenamiento'))
-    await expect(olvidarCitasDelDia()).resolves.toBeUndefined()
+    await expect(olvidarCopiasDeLaCuenta()).resolves.toBeUndefined()
   })
 })
 
