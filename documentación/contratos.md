@@ -15,7 +15,8 @@ Flyway **V13** (aditiva, sin relleno): `bah_lib_obra.total_saga` (integer, null 
   obras con `haswbstatement:P50`) y `wbgetentities` de los candidatos. Tiene que ser una obra escrita (P31: obra
   literaria, novela, libro…; nunca película, álbum ni edición), del MISMO autor (P50) y con título casi igual
   (≥ 0,9, etiquetas y alias es/en). Las partes de la serie salen de P527 o, si no las dice, de un SPARQL rápido por
-  objeto (6 s). De ahí salen la saga («parte de la serie», P179; nombre en español si existe, si no en
+  objeto (6 s). Freno: Wikimedia deja 10 peticiones/min a un User-Agent sin contacto (una cada 6,5 s) y 200 con
+  `WIKIDATA_CONTACTO` (una por segundo); 429/503 con `Retry-After` se respeta y se reintenta una vez. De ahí salen la saga («parte de la serie», P179; nombre en español si existe, si no en
   inglés), el número («número en la serie», P1545) y el total. Wikidata manda sobre el título y Open Library. Si ya
   tenía saga y Wikidata dice la misma, solo se añade el total. ~1 petición/s, caché de 24 h (los fallos no se
   guardan), User-Agent genérico; solo viaja el título del libro o el nombre de la saga. Caído: no hay saga, nada falla.

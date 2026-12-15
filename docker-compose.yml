@@ -141,6 +141,8 @@ services:
       WIKIDATA_URL: ${WIKIDATA_URL:-https://www.wikidata.org}
       WIKIDATA_SPARQL_URL: ${WIKIDATA_SPARQL_URL:-https://query.wikidata.org}
       WIKIDATA_HABILITADO: ${WIKIDATA_HABILITADO:-true}
+      # Wikimedia deja 10 peticiones/min sin contacto en el User-Agent y 200 con él (URL o correo del dueño).
+      WIKIDATA_CONTACTO: ${WIKIDATA_CONTACTO:-}
       TRADUCTOR_IDIOMAS: ${TRADUCTOR_IDIOMAS:-en,es}
       TRADUCTOR_CARACTERES_POR_MINUTO: ${TRADUCTOR_CARACTERES_POR_MINUTO:-20000}
       TRADUCTOR_CAPITULOS_POR_HORA: ${TRADUCTOR_CAPITULOS_POR_HORA:-30}

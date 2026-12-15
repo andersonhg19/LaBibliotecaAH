@@ -330,7 +330,10 @@ también lo devuelve.
 
 **0.7.3 (sagas con Wikidata)**: Flyway V13 aditiva (`total_saga`, sin relleno). Variables opcionales nuevas:
 `WIKIDATA_URL` (https://www.wikidata.org), `WIKIDATA_SPARQL_URL` (https://query.wikidata.org) y
-`WIKIDATA_HABILITADO` (true). Si el cortafuegos filtra la salida, permitir HTTPS (443) hacia `www.wikidata.org` y
+`WIKIDATA_HABILITADO` (true) y `WIKIDATA_CONTACTO` (vacío). Wikimedia (desde 2026) deja 10 peticiones por minuto a
+un User-Agent sin contacto y 200 con él: sin `WIKIDATA_CONTACTO` el servicio pregunta una vez cada 6,5 s (un ensayo
+grande tarda); con una URL o un correo del dueño del servidor (nunca de un usuario), una vez por segundo. Un 429 con
+`Retry-After` se respeta. Si el cortafuegos filtra la salida, permitir HTTPS (443) hacia `www.wikidata.org` y
 `query.wikidata.org`. Después de desplegar, repetir el ensayo
 (`ops/completar-biblioteca.sh ensayar`) y revisar las columnas «Saga (fuente)» y «Total» antes de aplicar.
 

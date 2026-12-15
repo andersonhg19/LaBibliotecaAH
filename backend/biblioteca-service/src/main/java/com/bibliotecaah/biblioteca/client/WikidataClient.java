@@ -90,6 +90,7 @@ public class WikidataClient {
     private final RestClient sparql;
     private final boolean habilitado;
     private final long pausaMs;
+    private final String userAgent;
     private final Map<String, Guardado> cache = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, Guardado> e) {
@@ -101,12 +102,27 @@ public class WikidataClient {
     public WikidataClient(@Qualifier("clienteDeWikidata") RestClient api,
                           @Qualifier("clienteDeWikidataSparql") RestClient sparql,
                           @Value("${biblioteca.wikidata.habilitado:true}") boolean habilitado,
-                          @Value("${biblioteca.wikidata.pausa-ms:1000}") long pausaMs) {
+                          @Value("${biblioteca.wikidata.pausa-ms:-1}") long pausaMs,
+                          @Value("${biblioteca.wikidata.contacto:}") String contacto) {
         this.api = api;
         this.sparql = sparql;
         this.habilitado = habilitado;
-        this.pausaMs = pausaMs;
+        boolean conContacto = contacto != null && !contacto.isBlank();
+        /* Wikimedia (2026): sin contacto en el User-Agent, 10 peticiones por minuto; con contacto, 200. */
+        this.pausaMs = pausaMs >= 0 ? pausaMs : conContacto ? PAUSA_CON_CONTACTO_MS : PAUSA_SIN_CONTACTO_MS;
+        this.userAgent = "BibliotecaAH/0.7 (biblioteca personal autoalojada" + (conContacto ? "; " + contacto.trim() : "")
+                + ")";
+        if (habilitado) {
+            log.info("Wikidata para las sagas: una peticion cada {} ms{}", this.pausaMs,
+                    conContacto ? "" : " (sin WIKIDATA_CONTACTO: limite de 10 por minuto)");
+        }
     }
+
+    /** Sin contacto en el User-Agent Wikimedia deja 10 peticiones por minuto: una cada 6,5 s, con margen. */
+    static final long PAUSA_SIN_CONTACTO_MS = 6500;
+    static final long PAUSA_CON_CONTACTO_MS = 1000;
+    /** Si Wikidata pide esperar (429/503 con Retry-After) mas que esto, se deja para otra vuelta. */
+    static final long ESPERA_MAXIMA_MS = 60_000;
 
     // ------------------------------------------------------------------ lo publico
 
@@ -117,16 +133,17 @@ public class WikidataClient {
         }
         try {
             String buscado = nfc(CoincidenciaDeLibro.sinSubtitulo(titulo).trim());
-            Set<String> ids = new LinkedHashSet<>(buscarEntidades(buscado, "es"));
-            ids.addAll(buscarEntidades(buscado, "en"));
-            Elegida primera = elegir(titulo, autores, ids);
-            Elegida e = primera != null ? primera : elegir(titulo, autores, porAutor(buscado, autores.get(0)));
-            if (e == null) return Optional.empty();
-            Serie s = serie(e.serie().qid()).orElse(null);
+            /* Lo justo, en orden (cada peticion cuenta): en español; si no, en ingles; si no, por el autor. */
+            Elegida e = elegir(titulo, autores, buscarEntidades(buscado, "es"));
+            if (e == null) e = elegir(titulo, autores, buscarEntidades(buscado, "en"));
+            if (e == null) e = elegir(titulo, autores, porAutor(buscado, autores.get(0)));
+            final Elegida elegida = e;
+            if (elegida == null) return Optional.empty();
+            Serie s = serie(elegida.serie().qid()).orElse(null);
             if (s == null) return Optional.empty();
-            BigDecimal numero = e.serie().numero() != null ? e.serie().numero() : e.ficha().numero();
+            BigDecimal numero = elegida.serie().numero() != null ? elegida.serie().numero() : elegida.ficha().numero();
             if (numero == null) {
-                numero = s.miembros().stream().filter(m -> m.qid().equals(e.ficha().qid())).map(Miembro::numero)
+                numero = s.miembros().stream().filter(m -> m.qid().equals(elegida.ficha().qid())).map(Miembro::numero)
                         .filter(java.util.Objects::nonNull).findFirst().orElse(null);
             }
             return Optional.of(new SagaWikidata(s, numero));
@@ -156,7 +173,7 @@ public class WikidataClient {
         try {
             String buscado = nfc(nombre.trim());
             Set<String> ids = new LinkedHashSet<>(buscarEntidades(buscado, "es"));
-            ids.addAll(buscarEntidades(buscado, "en"));
+            if (ids.isEmpty()) ids.addAll(buscarEntidades(buscado, "en"));
             for (Ficha f : fichas(ids).values()) {
                 if (similitud(nombre, nombresDeSerie(f)) < TITULO_MINIMO) continue;
                 Serie s = serie(f.qid()).orElse(null);
@@ -304,7 +321,8 @@ public class WikidataClient {
         try {
             JsonNode r = sparql.get().uri(u -> u.path("/sparql").queryParam("query", "{q}").queryParam("format", "json")
                             .build(consulta))
-                    .header("Accept", "application/sparql-results+json").retrieve().body(JsonNode.class);
+                    .header("Accept", "application/sparql-results+json").header("User-Agent", userAgent)
+                    .retrieve().body(JsonNode.class);
             List<String> ids = new ArrayList<>();
             if (r == null) throw new SinRespuesta("SPARQL sin cuerpo");
             for (JsonNode f : r.path("results").path("bindings")) {
@@ -471,16 +489,47 @@ public class WikidataClient {
     }
 
     private JsonNode get(Function<UriBuilder, URI> uri) {
-        turno();
-        try {
-            JsonNode r = api.get().uri(uri).header("Accept", "application/json").retrieve().body(JsonNode.class);
-            if (r == null || r.has("error")) {
-                throw new SinRespuesta(r == null ? "sin cuerpo" : r.path("error").path("info").asText("error"));
+        for (int intento = 0; ; intento++) {
+            turno();
+            try {
+                JsonNode r = api.get().uri(uri).header("Accept", "application/json").header("User-Agent", userAgent)
+                        .retrieve().body(JsonNode.class);
+                if (r == null || r.has("error")) {
+                    throw new SinRespuesta(r == null ? "sin cuerpo" : r.path("error").path("info").asText("error"));
+                }
+                return r;
+            } catch (org.springframework.web.client.RestClientResponseException ex) {
+                int codigo = ex.getStatusCode().value();
+                long espera = (codigo == 429 || codigo == 503) ? esperaPedida(ex.getResponseHeaders()) : -1;
+                if (espera >= 0 && espera <= ESPERA_MAXIMA_MS && intento == 0) {
+                    log.info("Wikidata pide esperar {} ms ({}): se respeta y se reintenta una vez", espera, codigo);
+                    esperarAlMenos(espera);
+                    continue;
+                }
+                if (espera >= 0) esperarAlMenos(Math.min(espera, ESPERA_MAXIMA_MS));
+                log.warn("Wikidata no respondio: {} {}", codigo, ex.getStatusText());
+                throw new SinRespuesta(ex.getMessage());
+            } catch (RestClientException ex) {
+                log.warn("Wikidata no respondio: {}", ex.getMessage());
+                throw new SinRespuesta(ex.getMessage());
             }
-            return r;
-        } catch (RestClientException ex) {
-            log.warn("Wikidata no respondio: {}", ex.getMessage());
-            throw new SinRespuesta(ex.getMessage());
+        }
+    }
+
+    /** Retry-After en segundos (si no lo dice, 30 s). */
+    static long esperaPedida(org.springframework.http.HttpHeaders h) {
+        String v = h == null ? null : h.getFirst("Retry-After");
+        try {
+            return v == null ? 30_000 : Math.max(0, Long.parseLong(v.trim())) * 1000;
+        } catch (NumberFormatException e) {
+            return 30_000;
+        }
+    }
+
+    /** Nadie (ningun hilo) vuelve a preguntar antes de {@code ms}. */
+    private void esperarAlMenos(long ms) {
+        synchronized (this) {
+            siguienteTurno = Math.max(siguienteTurno, System.currentTimeMillis() + ms);
         }
     }
 
