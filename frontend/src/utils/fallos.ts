@@ -62,7 +62,7 @@ export function primeraLineaDePila(pila: string | undefined | null): string | nu
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean)
-  const donde = lineas.find((l) => /^at\s|@|\.(js|tsx?|mjs)(:\d+)/.test(l) && !/^(\w*Error|Error):/.test(l))
+  const donde = lineas.find((l) => /(?:^at\s)|@|(?:\.(?:js|tsx?|mjs):\d+)/.test(l) && !/^(\w*Error|Error):/.test(l))
   return donde ? limpiarTextoDeFallo(donde).slice(0, 160) : null
 }
 

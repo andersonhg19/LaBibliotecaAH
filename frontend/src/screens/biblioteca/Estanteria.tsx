@@ -277,7 +277,7 @@ const Estanteria: React.FC<Props> = ({
   useEffect(() => {
     if (!listos || agrupar !== 'COLECCIONES' || filtrando) return
     let vivo = true
-    leerCopiaEstanteria(user?.userId, esCopiaDeEstanteria).then((c) => {
+    void leerCopiaEstanteria(user?.userId, esCopiaDeEstanteria).then((c) => {
       if (!vivo || !c || hayDatos.current) return
       setDatos(c)
       setDeCopia(true)

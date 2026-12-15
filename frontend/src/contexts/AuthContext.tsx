@@ -257,7 +257,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (typeof document === 'undefined' || document.visibilityState !== 'visible') return
       if (Date.now() - ultima < RENOVAR_AL_VOLVER_MS) return
       ultima = Date.now()
-      renovar()
+      void renovar()
     }
     const d = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null
     d?.addEventListener('visibilitychange', alVolver)

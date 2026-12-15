@@ -23,7 +23,12 @@ export function trozosDe(dist) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const dist = process.argv[2] || 'dist'
+  // Solo carpetas dentro del proyecto (la del export): nada de rutas que salgan de él.
+  const dist = path.resolve(process.argv[2] || 'dist')
+  if (path.relative(process.cwd(), dist).startsWith('..')) {
+    console.error(`precarga: ${dist} está fuera del proyecto`)
+    process.exit(1)
+  }
   const trozos = trozosDe(dist)
   if (!trozos.length) {
     console.error(`precarga: no hay JS en ${path.join(dist, CARPETA_JS)}`)
