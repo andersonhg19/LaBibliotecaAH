@@ -800,3 +800,45 @@ class TestDA24DA25Voz:
     )
     def test_da25_superindices_y_ampersand(self, visual, voz):
         assert preparar_voz(visual) == voz
+
+
+# ================================================================== 0.7.4: texto perdido y láminas en SVG
+
+
+def test_074_capitulo_largo_que_no_se_puede_partir_conserva_su_texto():
+    """Un capítulo de más del máximo con todo el texto en un solo <section> (ePubLibre) no se puede partir. Si
+    ningún otro capítulo del libro se partía, el libro se quedaba con el cuerpo vaciado: solo el título."""
+    from lxml import etree
+
+    cuerpo = etree.Element("body")
+    etree.SubElement(cuerpo, "div").text = ""
+    seccion = etree.SubElement(cuerpo, "section")
+    etree.SubElement(seccion, "h1").text = "Dudley"
+    for t in ("uno dos tres", "cuatro cinco seis", "siete ocho nueve"):
+        etree.SubElement(seccion, "p").text = t
+    corto = etree.Element("body")
+    etree.SubElement(corto, "p").text = "breve"
+    libro = Libro(capitulos=[Capitulo("Largo", cuerpo), Capitulo("Corto", corto)], toc=[NodoToc("Largo", 0)])
+
+    partir_capitulos_largos(libro, maximo=4)
+
+    assert [c.titulo for c in libro.capitulos] == ["Largo", "Corto"]  # mismos índices: nada se mueve
+    texto = " ".join(libro.capitulos[0].cuerpo.itertext())
+    assert "uno dos tres" in texto and "siete ocho nueve" in texto
+    assert "breve" in " ".join(libro.capitulos[1].cuerpo.itertext())
+
+
+def test_074_lamina_dentro_de_svg_se_conserva_como_img():
+    from lxml import etree
+
+    from app.conversion.html_util import limpiar_cuerpo
+
+    xhtml = (
+        '<body xmlns="http://www.w3.org/1999/xhtml"><section><svg xmlns="http://www.w3.org/2000/svg" '
+        'xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10"><image xlink:href="../Images/t2.jpg" '
+        'width="10" height="10"/><title>Rótulo</title></svg></section></body>'
+    )
+    limpio = limpiar_cuerpo(etree.fromstring(xhtml), lambda src: "img/" + src.rsplit("/", 1)[-1])
+    imgs = limpio.findall(".//img")
+    assert [i.get("src") for i in imgs] == ["img/t2.jpg"]
+    assert "Rótulo" not in " ".join(limpio.itertext())  # el título del SVG no se vuelve texto

@@ -1141,3 +1141,15 @@ Web: `textoSaga` con total.
 Pendiente o anotado: Wikidata solo conoce las obras con etiqueta o alias en español o inglés (muchos títulos en
 español no están: entonces no hay saga, nunca una inventada). Hay que repetir el ensayo en producción y revisarlo
 antes de aplicar.
+
+## 2026-12-16 — 0.7.4 (texto perdido al convertir)
+
+- **Causa**: `partir_capitulos_largos` troceaba el cuerpo original de un capítulo de más de 6.000 palabras. Si no se
+  podía partir (todo el texto en un solo `<section>`, típico de ePubLibre) y ningún otro capítulo del libro se partía,
+  el libro se quedaba con el cuerpo ya vaciado: capítulos enteros solo con su título (sin frases, sin voz, en blanco
+  en el lector). Ahora se trocea una copia y, si no se puede partir, el capítulo queda intacto.
+- **Láminas en SVG**: `<svg><image xlink:href/></svg>` se descartaba entero; ahora la imagen se conserva como `<img>`.
+- **Libros ya convertidos**: reconvertir entero NO es seguro (el convertidor cambió desde noviembre: en 20 libros
+  cambiaría el número de capítulos y en otros las frases, moviendo avance y citas). Se repararon solo los libros
+  cuyo resultado nuevo coincide capítulo a capítulo y frase a frase con el anterior en todo lo que ya tenía texto,
+  y que no tenían avance, notas ni audio. Los de otro usuario quedan pendientes de su visto bueno.

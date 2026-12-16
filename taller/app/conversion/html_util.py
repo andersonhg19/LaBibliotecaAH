@@ -169,7 +169,18 @@ def _copiar_hijos(
             continue
         nombre = nombre_local(hijo)
         nombre = RENOMBRAR.get(nombre, nombre)
-        if nombre in DESCARTAR:
+        if nombre == "svg" and r_img:
+            # (0.7.4) lámina a página completa dentro de un <svg> (ePubLibre: <svg><image xlink:href=…/></svg>):
+            # el SVG se descarta pero su imagen se conserva como <img>; antes la ilustración se perdía
+            for im in hijo.iter():
+                if isinstance(im.tag, str) and nombre_local(im) == "image":
+                    src = im.get("{http://www.w3.org/1999/xlink}href") or im.get("href")
+                    nuevo_src = r_img(src) if src else None
+                    if nuevo_src:
+                        img = etree.SubElement(destino, "img")
+                        img.set("src", nuevo_src)
+                        img.set("alt", "")
+        elif nombre in DESCARTAR:
             pass
         elif nombre == "img" or nombre == "image":
             src = hijo.get("src") or hijo.get("{http://www.w3.org/1999/xlink}href") or hijo.get("href")

@@ -11,6 +11,7 @@ razonable por los límites de bloque (y los párrafos gigantes, por frases), con
 
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import replace
 
@@ -84,10 +85,14 @@ def partir_capitulos_largos(libro: Libro, maximo: int | None = None) -> None:
             mapa[i] = [(len(nuevos), set())]
             nuevos.append(cap)
             continue
-        piezas = _trocear(cap.cuerpo, maximo)
+        # (0.7.4) se trocea una copia: `_trocear` mueve los hijos a las piezas. Antes se troceaba el cuerpo
+        # original y, si no se podía partir (todo el texto en un solo bloque, p. ej. el <section> de ePubLibre) y
+        # ningún otro capítulo del libro se partía, el libro se quedaba con ese cuerpo vaciado: capítulos enteros
+        # solo con el título (Harry Potter, libros de no ficción…).
+        piezas = _trocear(copy.deepcopy(cap.cuerpo), maximo)
         if len(piezas) == 1:
             mapa[i] = [(len(nuevos), set())]
-            nuevos.append(replace(cap, cuerpo=piezas[0]))
+            nuevos.append(cap)  # no se puede partir: el capítulo sigue entero, intacto
             continue
         hubo_cambios = True
         mapa[i] = []
