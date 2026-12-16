@@ -1153,3 +1153,27 @@ antes de aplicar.
   cambiaría el número de capítulos y en otros las frases, moviendo avance y citas). Se repararon solo los libros
   cuyo resultado nuevo coincide capítulo a capítulo y frase a frase con el anterior en todo lo que ya tenía texto,
   y que no tenían avance, notas ni audio. Los de otro usuario quedan pendientes de su visto bueno.
+
+## 2026-12-16 — 0.7.4: repaso de datos en horas sin uso (rama `feat/074-repaso-datos`)
+
+Pedido del dueño: que todo sea lo más automático posible y que, mientras no se use la app, los libros a los que les
+falten datos se vayan completando solos, con ciclos de consulta controlados. Contratos v1.16, Flyway V14 (aditiva).
+La versión no sube en esta rama.
+
+| Qué | Cómo |
+| --- | --- |
+| Tarea | `TareaRepasoDatos` (cada 10 min, en su propio hilo para no frenar las demás tareas): libros que ya estaban, sin `datos_pendientes`, a los que les falta año, editorial, ISBN, sinopsis, géneros, autores, saga, total de la saga o portada automática. Mismo `CompletadorDeDatos` que al subir (planear → coherencia → aplicar) y mismas reglas: ALTA solo huecos, MEDIA sugerencia, lo escrito nunca se pisa, `MANUAL` se queda |
+| Quién | Solo los ids de `DATOS_REPASO_USUARIOS` (vacío = apagado; hay un usuario cuyos datos no se tocan) y con «Completar datos solos» encendido |
+| Cuándo | Dentro de `DATOS_REPASO_VENTANA` (01:00-06:00, America/Bogota) y si nadie usó la app en `DATOS_REPASO_SIN_USO_MINUTOS` (30). Señal de uso: `bah_lib_sesion.last_update` (latido cada minuto mientras se lee o se escucha), `bah_lib_progreso.last_update` y `bah_lib_diario.creado_en`, de cualquier usuario y con la hora del servidor. No se usa `bah_lib_cambio` ni `bah_lib_obra.last_update` porque el propio repaso los toca. Se vuelve a mirar antes de cada libro |
+| Ciclos | `DATOS_REPASO_POR_VUELTA` (3) libros por vuelta, nunca repasados primero; cada obra como mucho una vez cada `DATOS_REPASO_DIAS` (30), haya encontrado algo o no (`datos_repasados_en`). Frenos de Open Library y Wikidata los de siempre (sin contacto en el User-Agent) |
+| Fuente caída | Open Library (503) o Wikidata (nuevo contador `WikidataClient.fallos()`, porque lo público de Wikidata nunca lanza): el libro no se toca ni se marca y la vuelta para |
+| Lo vaciado no vuelve | Un campo (o la portada) que un cambio automático ya puso alguna vez y hoy está vacío no se vuelve a poner: alguien lo vació a mano o lo deshizo. La sugerencia solo en el primer repaso (si se descartó, no vuelve cada mes) |
+| Registro | `bah_lib_cambio_datos` con origen `REPASO` y un lote `APLICADO` por noche (`informe.origen = REPASO`): `ops/completar-biblioteca.sh lote <lote>` y `deshacer <lote>` como con el lote del admin |
+
+Pruebas: `integracion/RepasoDeDatos074Test` (10, contra `OpenLibraryFalso` y `WikidataFalso`): rellena con origen
+REPASO y su lote; fuera de la ventana (y ventana que cruza la medianoche); uso reciente de otro usuario lo frena;
+solo la lista y con el ajuste encendido; límite por vuelta y no repetir antes de 30 días; Open Library caído y
+Wikidata caído dejan el libro pendiente; lo escrito a mano no se pisa; lo vaciado no vuelve; deshacer el lote.
+
+Pendiente o anotado: la lista de usuarios va por `.env` (sin pantalla); el lote de cada noche se encuentra en los logs
+o con SQL (no hay listado de lotes). Las sugerencias descartadas antes del primer repaso pueden volver una vez.

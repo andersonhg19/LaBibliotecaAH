@@ -97,6 +97,25 @@ public class CompletadorDeDatos {
                     sugerencia, motivoSugerencia, fuenteSaga, nombre, total, id, avisos, error);
         }
 
+        /**
+         * (0.7.4, repaso) El mismo plan sin los campos que un cambio automatico ya puso alguna vez (si hoy estan
+         * vacios, alguien los vacio: no se vuelven a poner; sin la saga tampoco van su numero ni su total), sin la
+         * portada si ya se puso una vez y, si {@code sinSugerencia}, sin sugerencia.
+         */
+        Plan sin(java.util.Set<String> yaPuestos, boolean sinSugerencia) {
+            Map<String, Object> r = new LinkedHashMap<>(rellenar == null ? Map.of() : rellenar);
+            r.keySet().removeIf(yaPuestos::contains);
+            if (yaPuestos.contains(SAGA)) {
+                r.remove(NUMERO_SAGA);
+                r.remove(TOTAL_SAGA);
+            }
+            boolean sinPortada = yaPuestos.contains(DatosAutomaticosRepository.PORTADA);
+            return new Plan(ejemplarId, obraId, usuarioId, titulo, autores, confianza, fuente, r,
+                    sinPortada ? null : portadaId, sinPortada ? null : portadaMotivo,
+                    sinSugerencia ? null : sugerencia, sinSugerencia ? null : motivoSugerencia, sagaFuente, sagaNombre,
+                    totalSaga, sagaId, avisos, error);
+        }
+
         /** Para un libro que Open Library no pudo revisar. */
         static Plan vacio(Ejemplar e) {
             return new Plan(e.getId(), e.getObra().getId(), e.getUsuarioId(), e.getObra().getTitulo(),
@@ -418,7 +437,7 @@ public class CompletadorDeDatos {
      * Aplica un plan: los campos que SIGAN vacios, la portada (si la hay) y la sugerencia. Idempotente: aplicar dos
      * veces el mismo plan no cambia nada la segunda (ya no hay huecos).
      *
-     * @param origen SUBIDA (tarea al subir) o LOTE (completar biblioteca)
+     * @param origen SUBIDA (tarea al subir), LOTE (completar biblioteca) o REPASO (0.7.4, horas sin uso)
      */
     public Hecho aplicar(Plan p, UUID loteId, String origen) {
         byte[] portada = p.portadaId() == null ? null : openLibrary.portada(p.portadaId());
