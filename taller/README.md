@@ -96,6 +96,14 @@ Libro retirado mientras se procesa (QA DA-14/DA-28): el taller comprueba que el 
 `bah_lib_archivo` y la carpeta `normalizados/` siguen existiendo; si no, borra lo que escribió y termina el trabajo
 sin reintentos. El UPSERT de `bah_lib_audio` solo inserta si el archivo existe (no deja filas huérfanas).
 
+Disco (0.7.2 / 0.7.4): el mantenimiento diario del taller (`cola/mantenimiento.py`) poda `cache-voz` sin uso
+(`TALLER_DIAS_CACHE_VOZ`, 60), purga los trabajos HECHO viejos (`TALLER_DIAS_TRABAJOS_HECHOS`, 90) y solo **mide** el
+audio. El audio de los libros que ya nadie va a escuchar lo libera biblioteca-service (`TareaAudiosLeidos`,
+`BIBLIOTECA_AUDIOS_LEIDOS` = activo | ensayo | apagado y `BIBLIOTECA_AUDIOS_LEIDOS_DIAS`, 7): borra sus filas de
+`bah_lib_audio` y sus ficheros de `audio/<archivo>/`; si alguien vuelve a escucharlo, el taller recibe trabajos
+`VOZ_CAPITULO` como para un libro nuevo. Un trabajo con `"regenerar": true` de un capítulo cuyo audio ya no está
+hace una generación normal (`_hay_audio`).
+
 Seguridad de la conversión (QA SE-01): topes antes de leer (ZIP: entradas, tamaño total y por parte, ratio de
 compresión; TXT 32 MB; DOC 64 MB; PDF 3000 páginas; ver `conversion/limites.py`) y subproceso con `RLIMIT_AS`,
 `oom_score_adj=1000` y tiempo máximo: un archivo hostil acaba en `ERROR` con un mensaje claro sin tumbar el servicio.

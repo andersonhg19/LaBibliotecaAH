@@ -152,6 +152,10 @@ services:
       TRADUCTOR_IDIOMAS: ${TRADUCTOR_IDIOMAS:-en,es}
       TRADUCTOR_CARACTERES_POR_MINUTO: ${TRADUCTOR_CARACTERES_POR_MINUTO:-20000}
       TRADUCTOR_CAPITULOS_POR_HORA: ${TRADUCTOR_CAPITULOS_POR_HORA:-30}
+      # 0.7.4: libera el audio de los libros que todos tienen en Leído/Abandonado tras N días sin moverse (se regenera si
+      # se vuelve a escuchar). activo | ensayo (solo lo anota en el log) | apagado.
+      BIBLIOTECA_AUDIOS_LEIDOS: ${BIBLIOTECA_AUDIOS_LEIDOS:-activo}
+      BIBLIOTECA_AUDIOS_LEIDOS_DIAS: ${BIBLIOTECA_AUDIOS_LEIDOS_DIAS:-7}
     volumes:
       - ${DATOS_HOST:-./datos-dev}:/datos
     ports: ["127.0.0.1:${PUERTO_BIBLIOTECA:-8925}:8925"]
@@ -172,7 +176,8 @@ services:
     environment:
       TALLER_DB_URL: postgresql://${POSTGRES_USER:-biblioteca}:${POSTGRES_PASSWORD}@postgres:5432/biblioteca_db
       TALLER_DATOS: /datos
-      # (0.7.2) mantenimiento diario: caché de voz sin usar, trabajos HECHO viejos; el audio solo se mide
+      # (0.7.2) mantenimiento diario: caché de voz sin usar, trabajos HECHO viejos; el audio solo se mide (lo libera
+      # biblioteca-service desde la 0.7.4: BIBLIOTECA_AUDIOS_LEIDOS)
       TALLER_DIAS_CACHE_VOZ: ${TALLER_DIAS_CACHE_VOZ:-60}
       TALLER_DIAS_TRABAJOS_HECHOS: ${TALLER_DIAS_TRABAJOS_HECHOS:-90}
       TALLER_HORAS_MANTENIMIENTO: ${TALLER_HORAS_MANTENIMIENTO:-24}
