@@ -1,9 +1,18 @@
 # Contratos entre componentes — La Biblioteca AH
 
 > Fuente de verdad técnica compartida por `backend/`, `taller/` y `frontend/`.
-> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.15 — 2026-12-15 (La Biblioteca AH 0.7.3).**
+> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.16 — 2026-12-16 (La Biblioteca AH 0.7.4).**
 
 ## Cambios
+
+### v1.16 — 2026-12-16 (0.7.4: la entrada en una petición; aditivo)
+- **`POST /v1/libros/entrada`** (sin cuerpo) → `EntradaDTO` `{leyendo, porLeer, recientes, estantes}`: lo que pinta la
+  entrada de la web (estantería por colecciones, sin filtros) en UNA respuesta. Cada página es exactamente la de
+  `/libros/all` con `LEYENDO`+`ULTIMO_ABIERTO` (0, 20), `POR_LEER`+`RECIENTES` (0, 24) y `TODO`+`RECIENTES` (0, 48);
+  `estantes` es `/estantes/all` (FAVORITOS primero; se crea la primera vez, como allí) con
+  `[{estante: EstanteDTO, libros: EjemplarDTO[]}]` (los de `/estantes/{id}/libros`, en su orden). Solo lo del token.
+  Las rutas de siempre no cambian. La web la usa al abrir la estantería y, si el servidor responde 404/405 (anterior
+  a la 0.7.4), vuelve a las peticiones de antes. El service worker la guarda como lectura (copia sin red, `deCopia`).
 
 ### v1.15 — 2026-12-15 (0.7.3: sagas con Wikidata; aditivo)
 Flyway **V13** (aditiva, sin relleno): `bah_lib_obra.total_saga` (integer, null = no se sabe).
@@ -784,6 +793,7 @@ no pueden mandar cabeceras); aceptan `?t={jwt}` además de `Authorization`, y so
 | POST `/v1/libros/registro` (v1.9, C11) | `{titulo, autores?, estado? (LEIDO), fechaFin?, calificacion?, nota?}` | `EjemplarDTO` (tipo LIBRO, `sinArchivo: true`) |
 | POST `/v1/diario` (v1.9, C9) | `{eventos: [{cuando, tipo, ejemplarId?, capitulo?, posicion?, detalle?, contexto?}]}` (1..50) | `{guardados}` (tope 600/usuario/hora; lo de más se descarta en silencio) |
 | POST `/v1/libros/all` | `FiltroLibrosDTO` | `PageDTO<EjemplarDTO>` |
+| POST `/v1/libros/entrada` (v1.16) | — | `EntradaDTO` `{leyendo, porLeer, recientes: PageDTO<EjemplarDTO>, estantes: [{estante, libros}]}` |
 | POST `/v1/libros/get/{ejemplarId}` | — | `EjemplarDetalleDTO` (incluye estructura resumida y progreso) |
 | POST `/v1/libros/save` | `{id, titulo?, autores?, anio?, editorial?, sinopsis?, generos?, etiquetas?, estado?, calificacion?, favorito?, tipo?, saga?, numeroSaga?, isbn?}` (v1.2: ausente = no tocar; `null` = vaciar; v1.13 saga/número/ISBN) | `EjemplarDTO` |
 | POST `/v1/libros/datos/buscar/{ejemplarId}` (v1.13) | — | `[CandidatoDatosDTO]` (0–3; Open Library; no guarda nada) |

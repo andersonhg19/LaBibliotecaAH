@@ -2902,6 +2902,28 @@
         ]
       }
     },
+    "/v1/libros/entrada" : {
+      "post" : {
+        "description" : "Lo mismo que /libros/all con LEYENDO+ULTIMO_ABIERTO (0, 20), POR_LEER+RECIENTES (0, 24) y TODO+RECIENTES (0, 48), y /estantes/all con /estantes/{id}/libros de cada uno. Solo lee (salvo crear FAVORITOS la primera vez, como /estantes/all).",
+        "operationId" : "entrada",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ResultDTO"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "(0.7.4, v1.16) La entrada de la web en una sola peticion: Leyendo, Por leer, Recien llegados y los estantes con sus libros",
+        "tags" : [
+          "Libros"
+        ]
+      }
+    },
     "/v1/libros/facetas" : {
       "post" : {
         "description" : "Cuerpo opcional {pestana}: las cuentas son las de ESA pestana (por defecto TODO = solo libros, sin deseos ni documentos). Generos y etiquetas sin distinguir mayusculas.",
