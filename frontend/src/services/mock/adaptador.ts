@@ -15,7 +15,7 @@ import {
 } from '@servicios/mock/datos'
 import { candidatosDemo, miniaturasDemo, sugerenciaDemo } from '@servicios/mock/datosDemo'
 import { guardarPortadaDemo } from '@servicios/mock/portadasDemo'
-import type { AnotacionDTO, ComentarioDTO, EjemplarDTO, EstanteDTO, ProgresoDTO } from '@tipos'
+import type { AnotacionDTO, ComentarioDTO, EjemplarDTO, EstanteDTO, PageDTO, ProgresoDTO } from '@tipos'
 
 /*
  * LA API SIMULADA (modo demostración, EXPO_PUBLIC_MOCK=1).
@@ -441,6 +441,31 @@ const RUTAS: [RegExp, Manejador][] = [
       avanzarPreparacion()
       sincronizarFavoritos()
       return ok(consultar(db.libros, c || {}))
+    },
+  ],
+  [
+    /* 0.7.4 (v1.16): la entrada en una petición, hecha con las mismas rutas de la demo que la componen. */
+    /\/libros\/entrada$/,
+    async (_m, _c, config) => {
+      const pedir = async <T>(ruta: string, cuerpo?: unknown): Promise<T | undefined> => {
+        const r = RUTAS.find(([re]) => re.test(ruta))
+        const res = r ? ((await r[1](ruta.match(r[0]) as RegExpMatchArray, cuerpo, config)) as { object: T }) : null
+        return res?.object
+      }
+      const pagina = (pestana: string, orden: string, size: number) =>
+        pedir<PageDTO<EjemplarDTO>>('/libros/all', { pestana, orden, page: 0, size })
+      const estantes = (await pedir<EstanteDTO[]>('/estantes/all')) ?? []
+      return ok({
+        leyendo: await pagina('LEYENDO', 'ULTIMO_ABIERTO', 20),
+        porLeer: await pagina('POR_LEER', 'RECIENTES', 24),
+        recientes: await pagina('TODO', 'RECIENTES', 48),
+        estantes: await Promise.all(
+          estantes.map(async (e) => ({
+            estante: e,
+            libros: (await pedir<EjemplarDTO[]>(`/estantes/${e.id}/libros`)) ?? [],
+          })),
+        ),
+      })
     },
   ],
   [

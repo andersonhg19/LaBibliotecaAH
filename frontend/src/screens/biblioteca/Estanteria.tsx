@@ -34,7 +34,7 @@ import { sincronizarLeyendo, vinoDeCopia } from '@logica/leyendo'
 import type { CitaDelDia as Cita } from '@logica/notas'
 import { movimientoDeOrden } from '@logica/orden'
 import { estantesService, librosService } from '@servicios/bibliotecaService'
-import type { EjemplarDTO, EstanteDTO, Orden, Pestana } from '@tipos'
+import type { EjemplarDTO, EntradaDTO, EstanteDTO, Orden, PageDTO, Pestana, ResultDTO } from '@tipos'
 import { MENSAJES } from '@utils/mensajes'
 
 interface Props {
@@ -116,12 +116,18 @@ const POR_PAGINA = 48
  * reunir 24 libros, y el total se corrige restando los documentos. Con el
  * contrato v1.2 (documentos fuera de las pestañas) basta la primera página.
  */
-export async function pedirRecientes(): Promise<{ libros: EjemplarDTO[]; total: number | null }> {
+export async function pedirRecientes(
+  primera?: PageDTO<EjemplarDTO>,
+): Promise<{ libros: EjemplarDTO[]; total: number | null }> {
   const libros: EjemplarDTO[] = []
   let total: number | null = null
   let mezcla = false
   for (let page = 0; page < 4; page++) {
-    const r = exigir(await librosService.todos({ pestana: 'TODO', orden: 'RECIENTES', page, size: POR_PAGINA }))
+    /* 0.7.4: la primera página puede venir ya en la entrada (/libros/entrada): la misma petición, sin repetirla. */
+    const r =
+      page === 0 && primera
+        ? primera
+        : exigir(await librosService.todos({ pestana: 'TODO', orden: 'RECIENTES', page, size: POR_PAGINA }))
     if (!r) break
     if (page === 0) total = r.totalElements ?? null
     if (r.list.some((l) => l.tipo !== 'LIBRO')) mezcla = true
@@ -145,15 +151,48 @@ export async function pedirRecientes(): Promise<{ libros: EjemplarDTO[]; total: 
  * PIDEN (portadas y datos): nada se descarga para leer sin conexión, eso es solo de «Leyendo». Si falla, la
  * estantería sigue sin esta balda.
  */
+const porLeerDe = (r: PageDTO<EjemplarDTO> | null | undefined) => ({
+  libros: (r?.list ?? []).filter((l) => l.tipo === 'LIBRO'),
+  total: r?.totalElements ?? null,
+})
+
 export async function pedirPorLeer(): Promise<{ libros: EjemplarDTO[]; total: number | null }> {
   try {
-    const r = exigir(
-      await librosService.todos({ pestana: 'POR_LEER', orden: 'RECIENTES', page: 0, size: EN_RECIENTES }),
+    return porLeerDe(
+      exigir(await librosService.todos({ pestana: 'POR_LEER', orden: 'RECIENTES', page: 0, size: EN_RECIENTES })),
     )
-    return { libros: (r?.list ?? []).filter((l) => l.tipo === 'LIBRO'), total: r?.totalElements ?? null }
   } catch (e) {
     console.warn('[estanteria] no se pudo traer «Por leer»', e)
     return { libros: [], total: null }
+  }
+}
+
+/** 0.7.4: el servidor no conoce /libros/entrada (uno anterior a la 0.7.4): no se vuelve a preguntar en la sesión. */
+let sinEntrada = false
+/** Para las pruebas: la próxima carga vuelve a probar /libros/entrada. */
+export const olvidarSinEntrada = () => {
+  sinEntrada = false
+}
+
+/**
+ * 0.7.4 · LA ENTRADA EN UNA PETICIÓN. Antes eran tres /libros/all (Leyendo, Por leer, Recién llegados) y
+ * /estantes/all, y después un /estantes/{id}/libros por estante, en cascada. Ahora /libros/entrada (contrato
+ * v1.16) da todo eso junto, con las mismas páginas. Null = hay que pedirlo como antes: un servidor sin la ruta
+ * (404/405, se recuerda) o una respuesta que no es un ResultDTO. Cualquier otro fallo (sin red, 5xx) sube como
+ * siempre: lo atiende useCarga (reintentos) con la última estantería guardada.
+ */
+export async function pedirEntrada(): Promise<ResultDTO<EntradaDTO> | null> {
+  if (sinEntrada) return null
+  try {
+    const r = await librosService.entrada()
+    return r && typeof r === 'object' && 'correct' in r ? r : null
+  } catch (e) {
+    const estado = (e as { response?: { status?: number } } | null)?.response?.status
+    if (estado === 404 || estado === 405) {
+      sinEntrada = true
+      return null
+    }
+    throw e
   }
 }
 
@@ -235,17 +274,37 @@ const Estanteria: React.FC<Props> = ({
 
   const tarea = useCallback(async () => {
     const porColecciones = agrupar === 'COLECCIONES'
-    const [leyendo, porLeer, recientes, estantes, todos] = await Promise.all([
-      librosService.todos({ pestana: 'LEYENDO', orden: 'ULTIMO_ABIERTO', page: 0, size: 20 }),
-      porColecciones && !filtrando ? pedirPorLeer() : null,
-      porColecciones && !filtrando ? pedirRecientes() : null,
-      porColecciones ? estantesService.todos() : null,
-      !porColecciones || filtrando ? pedirTodos(filtros) : null,
-    ])
-    const lista = estantes ? (exigir(estantes) ?? []) : []
-    const conLibros = await Promise.all(
-      lista.map(async (e) => ({ estante: e, libros: exigir(await estantesService.libros(e.id)) ?? [] })),
-    )
+    const juntos = porColecciones && !filtrando ? await pedirEntrada() : null
+    let leyendo: ResultDTO<PageDTO<EjemplarDTO>>
+    let porLeer: { libros: EjemplarDTO[]; total: number | null } | null
+    let recientes: { libros: EjemplarDTO[]; total: number | null } | null
+    let conLibros: { estante: EstanteDTO; libros: EjemplarDTO[] }[]
+    let todos: EjemplarDTO[] | null
+    if (juntos) {
+      const e = exigir(juntos) as EntradaDTO
+      /* La marca deCopia (service worker) es de toda la respuesta: «Leyendo» la hereda (sincronizarLeyendo). */
+      leyendo = { ...juntos, object: e.leyendo }
+      porLeer = porLeerDe(e.porLeer)
+      recientes = await pedirRecientes(e.recientes)
+      conLibros = (e.estantes ?? []).map((x) => ({ estante: x.estante, libros: x.libros ?? [] }))
+      todos = null
+    } else {
+      const [ley, pl, rec, estantes, tds] = await Promise.all([
+        librosService.todos({ pestana: 'LEYENDO', orden: 'ULTIMO_ABIERTO', page: 0, size: 20 }),
+        porColecciones && !filtrando ? pedirPorLeer() : null,
+        porColecciones && !filtrando ? pedirRecientes() : null,
+        porColecciones ? estantesService.todos() : null,
+        !porColecciones || filtrando ? pedirTodos(filtros) : null,
+      ])
+      const lista = estantes ? (exigir(estantes) ?? []) : []
+      leyendo = ley
+      porLeer = pl
+      recientes = rec
+      todos = tds
+      conLibros = await Promise.all(
+        lista.map(async (e) => ({ estante: e, libros: exigir(await estantesService.libros(e.id)) ?? [] })),
+      )
+    }
     conLibros.sort((a, b) => (a.estante.tipo === 'FAVORITOS' ? -1 : b.estante.tipo === 'FAVORITOS' ? 1 : 0))
     /* Filtrando por colecciones: cada balda enseña solo los libros que pasan el filtro. */
     const pasan = todos ? new Set(todos.map((l) => l.id)) : null

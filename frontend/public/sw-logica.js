@@ -112,6 +112,7 @@
   /** POST que solo leen (lo que el reproductor y la biblioteca necesitan para abrir un libro sin red). */
   var POST_LECTURA = [
     /^\/libros\/all$/,
+    /^\/libros\/entrada$/,
     /^\/libros\/get\/[^/]+$/,
     /^\/libros\/facetas$/,
     /^\/progreso\/get\/[^/]+$/,

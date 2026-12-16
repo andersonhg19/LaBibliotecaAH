@@ -427,6 +427,18 @@ export interface EstanteDTO {
   nLibros: number
 }
 
+/**
+ * 0.7.4 (contrato v1.16): POST /libros/entrada. Lo que pinta la entrada (colecciones, sin filtros) en una sola
+ * respuesta: las mismas páginas que /libros/all con LEYENDO (0, 20), POR_LEER (0, 24) y TODO+RECIENTES (0, 48), y
+ * los estantes de /estantes/all (FAVORITOS primero) con sus libros en orden.
+ */
+export interface EntradaDTO {
+  leyendo: PageDTO<EjemplarDTO>
+  porLeer: PageDTO<EjemplarDTO>
+  recientes: PageDTO<EjemplarDTO>
+  estantes: { estante: EstanteDTO; libros: EjemplarDTO[] }[]
+}
+
 // ---------------------------------------------------------------- archivador (contrato v1.6)
 export type OrdenCarpeta = 'NOMBRE' | 'RECIENTES' | 'ANTIGUOS'
 
