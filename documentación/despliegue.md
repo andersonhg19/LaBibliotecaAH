@@ -208,6 +208,21 @@ Library cuando alguien lo pide en la ficha.
   3). Hay que **copiar los dos scripts** a `C:\srv\biblioteca-ah\` como en la sección «Respaldos» (las tareas
   programadas no cambian).
 
+#### Despliegue de la 0.7.4: audio de los libros leídos
+
+- **Variables nuevas de biblioteca-service** (opcionales, en `.env`): `BIBLIOTECA_AUDIOS_LEIDOS` (`activo` por
+  defecto; `ensayo` solo anota en el log qué liberaría; `apagado` lo desactiva) y `BIBLIOTECA_AUDIOS_LEIDOS_DIAS`
+  (7: días de gracia sin ningún movimiento; mínimo 1). Pasa una vez al día; la primera, 15 min después de arrancar.
+- **Qué libera:** el audio (`/datos/audio/<archivo>/`, regenerable) de un archivo cuyos ejemplares están TODOS en
+  Leído o Abandonado y sin movimiento en la gracia (cambio de estado, apertura, progreso, sesión, audio generado) ni
+  voz en cola; y carpetas de voz sin filas en `bah_lib_audio` con más de 6 h. Nunca originales, normalizados,
+  portadas ni nada de la base salvo las filas de `bah_lib_audio` de ese archivo. Si la base o `/datos` no responden,
+  no borra nada.
+- **Primera pasada:** si se quiere ver antes qué liberaría, desplegar con `BIBLIOTECA_AUDIOS_LEIDOS=ensayo`, mirar
+  `docker logs biblioteca-ah-biblioteca-service-1 2>&1 | Select-String "Audios de libros leidos"` a los ~15 min y
+  luego volver a `activo`. Cada libro liberado deja una línea con su archivo y sus MB, y la pasada un total.
+- **Vuelta atrás:** `BIBLIOTECA_AUDIOS_LEIDOS=apagado`. Lo ya liberado se regenera al volver a escucharlo.
+
 ## Construir por SSH (cuando la tarea de sesión no corre)
 
 Por SSH `docker build` falla por las credenciales de Docker Desktop (`credsStore`) y porque BuildKit no arranca. Se

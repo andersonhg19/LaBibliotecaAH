@@ -1141,3 +1141,25 @@ Web: `textoSaga` con total.
 Pendiente o anotado: Wikidata solo conoce las obras con etiqueta o alias en español o inglés (muchos títulos en
 español no están: entonces no hay saga, nunca una inventada). Hay que repetir el ensayo en producción y revisarlo
 antes de aplicar.
+
+## 2026-12-16 — 0.7.4 (audios de libros leídos)
+
+Pedido del dueño: «debería eliminar los audios cuando marque el libro como leído, pero una regla de control por si
+quedan rezagos me parece súper bien». El audio ocupa ~4,5 GB (`/datos/audio/<archivo>/<voz>/cap-NNN…`). La versión no
+sube en esta rama; sin migraciones.
+
+| Qué | Cómo |
+| --- | --- |
+| Dónde | En biblioteca-service (`TareaAudiosLeidos`, junto a `TareaLimpieza`), no en el taller: el audio va por ARCHIVO (compartido por sha256 entre los ejemplares de varios usuarios) y solo el back conoce ejemplares, estados, progreso y sesiones. El mantenimiento del taller sigue podando `cache-voz` y solo mide el audio |
+| Cuándo se libera | Todos los ejemplares del archivo en LEIDO o ABANDONADO (los retirados ya no apuntan al archivo) y nada movido en `BIBLIOTECA_AUDIOS_LEIDOS_DIAS` (7, mínimo 1): cambio de estado, apertura, ejemplar, progreso, sesión ni audio generado; y sin voz PENDIENTE/EN_CURSO. «Programar» es eso: el cambio a Leído deja su fecha y la pasada diaria actúa al vencer la gracia; relectura (LEYENDO), «Para después», volver a escuchar el final u otro ejemplar escuchando lo anulan o aplazan, sin tabla de pendientes |
+| Cómo | Transacción que bloquea los ejemplares del archivo, vuelve a comprobar y borra sus filas de `bah_lib_audio`; luego borra de `audio/<archivo>/` solo los ficheros anteriores a la pasada. Sin fila, `/audio/estado` encola el capítulo como en un libro nuevo y el taller lo regenera (un `regenerar` sin audio hace generación normal). `bah_lib_capitulo_voz` (preferencias) no se toca |
+| Regla de control | En la misma pasada: carpetas `audio/<archivo>/<voz>/` de un archivo vivo sin filas de esa voz ni voz en cola, con más de 6 h (`biblioteca.limpieza.edad-minima-horas`); y un borrado a medias (filas fuera, ficheros dentro) se termina en la siguiente. Las de archivos inexistentes siguen siendo de `TareaLimpieza`. Idempotente; log por libro y total en MB |
+| Seguridad | Nunca toca originales, normalizados, portadas ni otras tablas. Si la base no responde, la consulta falla antes de tocar el disco; si `/datos` no está montado, no hace nada |
+| Interruptor | `BIBLIOTECA_AUDIOS_LEIDOS` = `activo` (por defecto) \| `ensayo` (solo log) \| `apagado`; `BIBLIOTECA_AUDIOS_LEIDOS_MS` (86400000). Ver `despliegue.md` |
+
+Pruebas: `integracion/AudiosLeidos074Test` (14: un solo dueño tras la gracia y nada más; ABANDONADO sí y sin
+empezar/por leer no; idempotencia; borrado a medias; lo escrito durante la pasada se queda; archivo compartido con
+otro en LEYENDO o PARA_DESPUES no y retirado sí; relectura antes de la gracia; volver a escuchar aplaza; audio
+reciente o voz en cola aplazan; relectura después: PENDIENTE, encola y vuelve a LISTO; voces huérfanas; ensayo,
+apagado, gracia mínima, /datos sin montar) y `service/impl/AudiosLeidos074UnitariaTest` (4: base caída no borra nada,
+apagado, modo, borrado por fecha).
