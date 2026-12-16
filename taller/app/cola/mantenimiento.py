@@ -10,8 +10,10 @@ ninguna poda (QA-01, QA-08). Una vez al día (y unos minutos después de arranca
   a pedir sus frases). Si hiciera falta regenerar uno, se vuelven a sintetizar. También los `.tmp` de una escritura
   que murió a medias, con más de un día. Nunca se toca `volumen.json` (la calibración de cada voz) ni nada fuera de
   `cache-voz`.
-- **Audio generado** (`audio/`): NO se borra (decisión de la 0.7.2: el dueño escucha y vuelve a escuchar, y E: tiene
-  espacio de sobra). Solo se mide y se deja en el log para vigilar su crecimiento (QA-02).
+- **Audio generado** (`audio/`): el taller NO lo borra; solo lo mide y lo deja en el log para vigilar su crecimiento
+  (QA-02). (0.7.4) Lo libera biblioteca-service (`TareaAudiosLeidos`), que es quien sabe qué libros están leídos:
+  el de los archivos cuyos ejemplares están todos en Leído/Abandonado tras `BIBLIOTECA_AUDIOS_LEIDOS_DIAS` sin
+  moverse, y las carpetas de voz sin filas en `bah_lib_audio`. Si se vuelve a escuchar, el taller lo regenera.
 - **Cola**: se purgan los trabajos HECHO de más de `dias_trabajos_hechos` (nunca PENDIENTE, EN_CURSO ni ERROR).
 
 Cada pasada tiene un tope de tiempo y nunca lanza: un fallo se registra y se reintenta en la siguiente.
@@ -142,7 +144,9 @@ def mantener(
     try:
         n, b = medir_audio(rutas)
         cifras.update(audio_archivos=n, audio_bytes=b)
-        log.info("Mantenimiento: audio generado %d archivos, %s (no se borra; solo se vigila)", n, _mb(b))
+        log.info(
+            "Mantenimiento: audio generado %d archivos, %s (aquí solo se mide; lo libera biblioteca-service)", n, _mb(b)
+        )
     except Exception:
         log.exception("Mantenimiento: no se pudo medir el audio")
     return cifras
