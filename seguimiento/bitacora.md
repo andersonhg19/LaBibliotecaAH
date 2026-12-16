@@ -1199,3 +1199,39 @@ otro en LEYENDO o PARA_DESPUES no y retirado sí; relectura antes de la gracia; 
 reciente o voz en cola aplazan; relectura después: PENDIENTE, encola y vuelve a LISTO; voces huérfanas; ensayo,
 apagado, gracia mínima, /datos sin montar) y `service/impl/AudiosLeidos074UnitariaTest` (4: base caída no borra nada,
 apagado, modo, borrado por fecha).
+
+## 2026-12-16 — 0.7.4 (optimización web)
+
+Los dos pendientes de la QA web de la 0.7.2 y lo que se midió al buscar más. Contratos v1.16 (aditivo: una ruta
+nueva). La versión de la app no cambia en esta rama. Nada de diseño visual.
+
+| Qué | Cómo |
+| --- | --- |
+| Entrada en una petición | Medido con jest (demo, contando `api.post`): las «3 × `/libros/all`» no eran repetidas sino tres consultas distintas (Leyendo, Por leer, Recién llegados), más `/estantes/all` y, **en cascada**, un `/estantes/{id}/libros` por estante. Deduplicar en el cliente no ganaba nada. `POST /v1/libros/entrada` (`EntradaDTO`) devuelve exactamente esas páginas y los estantes con sus libros; la estantería (colecciones sin filtros) la usa. Con filtros o agrupando por género/autor, como antes. Servidor sin la ruta (404/405): se vuelve a lo de antes y se recuerda en la sesión; otro fallo (sin red) sigue a `useCarga` y a la última estantería guardada. La marca `deCopia` del service worker vale para «Leyendo» (no se borran copias con una lista vieja) y el SW guarda `/libros/entrada` como lectura |
+| mp4box diferido | `utils/cinta.ts` ya no lo importa: `cargarMp4box()` hace `import('mp4box')` (aislado en `utils/importarMp4box.ts`, que Jest sustituye por un `require` en `jest.setup.js`). `crearCinta` lo adelanta en cuanto sabe que habrá cinta (solo iPhone/iPad, o `bah.cinta=1`), y cada descarga lo pide a la vez que el audio. Si el trozo no se puede bajar, es fallo de RED (se reintenta; la cinta no se apaga) y se vuelve a pedir. El resto de navegadores no lo baja nunca |
+| Demo diferida | El adaptador y los libros de la demostración (~31 KB) iban en el JS de producción: ahora `api.ts` los importa solo con `EXPO_PUBLIC_MOCK=1` |
+| Otras pantallas | Catálogo (`/libros/all` + `/libros/facetas`) y ficha (`/libros/get` + sugerencia) sin peticiones repetidas. La cita del día pide `/libros/all` con notas una vez al día (guardada): se deja |
+
+Medidas (export web de producción; antes = `origin/main` en `10e189c`):
+
+| | Antes | Después |
+| --- | --- | --- |
+| JS de arranque (`index`) | 1.938.330 B (540.092 B gzip) | 1.707.967 B (484.391 B gzip): −230 KB, −11,9 % |
+| JS total en `dist` | 2.024.467 B (9 trozos) | 2.026.310 B (11 trozos: + `mp4box` 200.892 B, + `adaptador` 31.314 B) |
+| Peticiones al abrir la estantería | 3 × `/libros/all` + `/estantes/all` + N × `/estantes/{id}/libros` (en cascada) | 1 (`/libros/entrada`) |
+
+`scripts/precarga.mjs` ya lista todos los `.js` del export: `precarga-app.json` trae los 11 trozos (el SW guarda
+`mp4box` y `adaptador` al instalarse; sin red, la cinta y la demo abren igual).
+
+Pruebas: web `OptimizacionWeb074.test.tsx` (5: una sola petición con una colección, servidor sin la ruta y que no se
+vuelve a preguntar, sin red no es «servidor viejo», `deCopia` no sincroniza, estrategia del SW); la batería de la cinta
+(`cintaAdversarial`) pasa con mp4box cargado por `cargarMp4box`. Backend `integracion/Entrada074Test` (3: lo mismo
+que `/libros/all` y `/estantes/*` campo a campo, cada usuario lo suyo y FAVORITOS creado, 401 sin token); spec
+OpenAPI regenerada. Chromium (Playwright, build de demo con la CSP de `serve.json`): `adaptador` se baja al primer
+uso de la API y la estantería se pinta; `mp4box` solo con la cinta forzada al abrir el reproductor; sin errores de
+página ni de CSP. Totales: jest 1365 de 1367 (las 2 que fallan, `api.test` y `servicios.test`, esperan la URL por
+defecto `localhost:9920` y fallan igual en `main` con `EXPO_PUBLIC_API_URL=http://localhost:1`); `mvn -B verify` 542.
+
+Pendiente o anotado: falta ver en el iPhone (Safari) que el primer ▶ con la cinta suena como antes (en WebKit no se
+pudo probar aquí; el mecanismo de carga es el mismo de las pantallas diferidas de la 0.7.2, que ya van en producción).
+Desplegar backend y web juntos; si la web llega antes, funciona con las peticiones de antes.

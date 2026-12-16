@@ -6,9 +6,11 @@ import com.bibliotecaah.biblioteca.dto.input.AplicarDatosDTO;
 import com.bibliotecaah.biblioteca.dto.input.DeseoDTO;
 import com.bibliotecaah.biblioteca.dto.input.LibroSaveDTO;
 import com.bibliotecaah.biblioteca.dto.input.LoteLibrosDTO;
+import com.bibliotecaah.biblioteca.dto.output.EntradaDTO;
 import com.bibliotecaah.biblioteca.dto.output.ResultDTO;
 import com.bibliotecaah.biblioteca.enums.TipoEjemplar;
 import com.bibliotecaah.biblioteca.service.DatosLibroService;
+import com.bibliotecaah.biblioteca.service.EstanteService;
 import com.bibliotecaah.biblioteca.service.LecturaService;
 import com.bibliotecaah.biblioteca.service.LibroService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -37,11 +39,14 @@ public class LibroController {
     private final LibroService libros;
     private final LecturaService lectura;
     private final DatosLibroService datos;
+    private final EstanteService estantes;
 
-    public LibroController(LibroService libros, LecturaService lectura, DatosLibroService datos) {
+    public LibroController(LibroService libros, LecturaService lectura, DatosLibroService datos,
+                           EstanteService estantes) {
         this.libros = libros;
         this.lectura = lectura;
         this.datos = datos;
+        this.estantes = estantes;
     }
 
     /** Acepta el campo como "archivos" o "archivos[]" (asi lo mandan algunos navegadores). */
@@ -84,6 +89,27 @@ public class LibroController {
     @PostMapping(value = "/all", produces = "application/json")
     public ResponseEntity<ResultDTO> all(@Valid @RequestBody(required = false) FiltroLibrosDTO filtro) {
         return ResponseEntity.ok(new ResultDTO(libros.getAll(filtro)));
+    }
+
+    @Operation(summary = "(0.7.4, v1.16) La entrada de la web en una sola peticion: Leyendo, Por leer, Recien llegados "
+            + "y los estantes con sus libros",
+            description = "Lo mismo que /libros/all con LEYENDO+ULTIMO_ABIERTO (0, 20), POR_LEER+RECIENTES (0, 24) y "
+                    + "TODO+RECIENTES (0, 48), y /estantes/all con /estantes/{id}/libros de cada uno. Solo lee "
+                    + "(salvo crear FAVORITOS la primera vez, como /estantes/all).")
+    @PostMapping(value = "/entrada", produces = "application/json")
+    public ResponseEntity<ResultDTO> entrada() {
+        List<EntradaDTO.EstanteConLibrosDTO> conLibros = estantes.getAll().stream()
+                .map(e -> new EntradaDTO.EstanteConLibrosDTO(e, estantes.libros(e.getId())))
+                .toList();
+        return ResponseEntity.ok(new ResultDTO(new EntradaDTO(
+                libros.getAll(pagina(FiltroLibrosDTO.Pestana.LEYENDO, FiltroLibrosDTO.Orden.ULTIMO_ABIERTO, 20)),
+                libros.getAll(pagina(FiltroLibrosDTO.Pestana.POR_LEER, FiltroLibrosDTO.Orden.RECIENTES, 24)),
+                libros.getAll(pagina(FiltroLibrosDTO.Pestana.TODO, FiltroLibrosDTO.Orden.RECIENTES, 48)),
+                conLibros)));
+    }
+
+    private static FiltroLibrosDTO pagina(FiltroLibrosDTO.Pestana pestana, FiltroLibrosDTO.Orden orden, int size) {
+        return FiltroLibrosDTO.builder().pestana(pestana).orden(orden).page(0).size(size).build();
     }
 
     @Operation(summary = "Ficha del libro con capitulos y progreso")

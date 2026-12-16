@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 
 import { API_URL, AUTH_PREFIJO, MODO_DEMO } from '@config'
-import { adaptadorDemo } from '@servicios/mock/adaptador'
 import { enEspanol } from '@utils/mensajes'
 
 const TOKEN_KEY = '@biblioteca_ah_token'
@@ -18,9 +17,10 @@ const api: AxiosInstance = axios.create({
 })
 
 /* Modo demostración: la API vive en memoria (services/mock). Las pantallas no
-   se enteran: usan el mismo cliente, las mismas rutas y los mismos DTO. */
+   se enteran: usan el mismo cliente, las mismas rutas y los mismos DTO.
+   0.7.4: la demo (adaptador y libros de ejemplo, ~30 KB) va en su propio trozo de JS: la web de verdad no la baja. */
 if (MODO_DEMO) {
-  api.defaults.adapter = adaptadorDemo
+  api.defaults.adapter = async (config) => (await import('@servicios/mock/adaptador')).adaptadorDemo(config)
 }
 
 /** El token en memoria, para construir las URL de binarios (`?t=`) sin esperar al almacenamiento. */

@@ -12,6 +12,7 @@ import type {
   ComentarioDTO,
   EjemplarDTO,
   EjemplarDetalleDTO,
+  EntradaDTO,
   EntradaPronunciacion,
   EstadoAudioDTO,
   EstadoCasaDTO,
@@ -81,6 +82,8 @@ export const librosService = {
   /** 0.5.0 (C11): apuntar un libro sin archivo («solo registro»); devuelve el ejemplar con `sinArchivo: true`. */
   registro: (d: RegistroLibroDTO) => post<EjemplarDTO>('/libros/registro', d),
   todos: (f: FiltroLibrosDTO) => post<PageDTO<EjemplarDTO>>('/libros/all', f),
+  /** 0.7.4 (v1.16): la entrada en una sola petición (antes 3 × /libros/all + /estantes/all + 1 por estante). */
+  entrada: () => post<EntradaDTO>('/libros/entrada'),
   detalle: (id: string) => post<EjemplarDetalleDTO>(`/libros/get/${encodeURIComponent(id)}`),
   guardar: (d: GuardarEjemplarDTO) => post<EjemplarDTO>('/libros/save', d),
   borrar: (id: string) => post<boolean>(`/libros/delete/${encodeURIComponent(id)}`),

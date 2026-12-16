@@ -7,6 +7,12 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   getAllKeys: jest.fn(() => Promise.resolve([])),
 }))
 
+// 0.7.4: mp4box se carga con import() (trozo aparte en la web) y Jest no ejecuta import() sin
+// --experimental-vm-modules: aquí es un require (respeta el jest.mock('mp4box') de cada prueba).
+jest.mock('./src/utils/importarMp4box', () => ({
+  importarMp4box: () => Promise.resolve().then(() => require('mp4box')),
+}))
+
 // useToast is consumed by most screens. Stub it globally so component/screen
 // tests don't need to wrap everything in a ToastProvider. ToastProvider itself
 // is kept real (requireActual); the provider's own logic is exercised by its

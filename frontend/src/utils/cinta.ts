@@ -1,6 +1,7 @@
-import { MP4BoxBuffer, createFile } from 'mp4box'
+import type * as Mp4box from 'mp4box'
 
 import { clasificarFallo, errorCancelada, errorDeRed } from '@utils/fallosCinta'
+import { importarMp4box } from '@utils/importarMp4box'
 
 /*
  * LA CINTA: UN SOLO FLUJO DE AUDIO PARA TODO EL LIBRO (iPhone, 2026-11-12).
@@ -86,12 +87,33 @@ const POR_DETRAS = 40
  */
 export const SIN_DATOS_MS = 20_000
 
+/** mp4box (la librería, ~200 KB): solo lo usa la cinta del iPhone/iPad. */
+export type ModuloMp4box = Pick<typeof Mp4box, 'createFile' | 'MP4BoxBuffer'>
+
+let mp4box: Promise<ModuloMp4box> | null = null
+
+/**
+ * 0.7.4 · mp4box VA APARTE. Iba en el JS de arranque (~10 % del `index`) y solo lo necesita la cinta, que solo
+ * existe en el iPhone/iPad: se carga la primera vez que se pide (crearCinta lo adelanta en cuanto se sabe que habrá
+ * cinta, así que al primer ▶ ya está). Si no se pudo bajar el trozo (sin red y sin la copia del service worker),
+ * cuenta como fallo de RED (se reintenta, la cinta no se apaga) y la próxima vez se vuelve a pedir.
+ */
+export function cargarMp4box(): Promise<ModuloMp4box> {
+  if (!mp4box) {
+    mp4box = importarMp4box().catch((e: unknown) => {
+      mp4box = null
+      throw errorDeRed(e)
+    })
+  }
+  return mp4box
+}
+
 /**
  * Trocea un .m4a mientras llega: mp4box lee el moov en cuanto aparece (faststart:
  * al principio) y va soltando trozos según llegan las muestras.
  */
 export class Troceador {
-  private f = createFile()
+  private readonly f: ReturnType<ModuloMp4box['createFile']>
   private offset = 0
   private previa = 0
   private info: { id: number; timescale: number; porMuestra: number; retardo: number } | null = null
@@ -101,8 +123,9 @@ export class Troceador {
   /** Se llama cada vez que hay trozos nuevos (y al terminar). */
   alCrecer: (() => void) | null = null
 
-  constructor() {
-    const f = this.f
+  constructor(private readonly mp4: ModuloMp4box) {
+    const f = mp4.createFile()
+    this.f = f
     f.onError = (_m: string, msj: string) => {
       this.fallo = new Error(`mp4: ${msj}`)
     }
@@ -151,7 +174,7 @@ export class Troceador {
   /** Añade lo que acaba de llegar (en orden). */
   anadir(datos: ArrayBuffer, ultimo = false) {
     const antes = this.archivo?.trozos.length ?? -1
-    const b = MP4BoxBuffer.fromArrayBuffer(datos, this.offset)
+    const b = this.mp4.MP4BoxBuffer.fromArrayBuffer(datos, this.offset)
     this.offset += datos.byteLength
     this.f.appendBuffer(b, ultimo)
     this.revisar()
@@ -301,7 +324,10 @@ export class Cinta {
    */
   private bajar(url: string): Promise<ArchivoTroceado> {
     return new Promise<ArchivoTroceado>((resolver, rechazar) => {
-      const tr = new Troceador()
+      let tr: Troceador | null = null
+      /* Se pide ya, a la vez que el audio (normalmente ya está: crearCinta lo adelantó). */
+      const modulo = cargarMp4box()
+      modulo.catch(() => undefined)
       const control = typeof AbortController === 'function' ? new AbortController() : null
       let listo = false
       let cortadaCon: Error | null = null
@@ -330,21 +356,23 @@ export class Cinta {
       }
       this.enVuelo.set(url, cortar)
       const avisar = () => {
-        const a = tr.archivo
+        const a = tr?.archivo
         if (!a) return
         if (!listo && (a.trozos.length > 0 || a.completo)) {
           listo = true
           resolver(a)
         } else if (listo) this.bomba() // trozos nuevos: se siguen añadiendo
       }
-      tr.alCrecer = avisar
       const leer = async () => {
         vigilar()
         const d = await Promise.race([this.descargar(url, control?.signal), corte])
+        const t = new Troceador(await Promise.race([modulo, corte]))
+        t.alCrecer = avisar
+        tr = t
         if (!('flujo' in d)) {
           this.alProgresar?.(url, 1)
-          tr.anadir(d, true)
-          tr.terminar()
+          t.anadir(d, true)
+          t.terminar()
           return
         }
         const lector = d.flujo.getReader()
@@ -363,10 +391,10 @@ export class Cinta {
           recibido += v.byteLength
           if (d.total) this.alProgresar?.(url, Math.min(1, recibido / d.total))
           // Una copia propia: mp4box guarda el búfer y el del lector puede reutilizarse.
-          tr.anadir(v.slice().buffer as ArrayBuffer)
+          t.anadir(v.slice().buffer as ArrayBuffer)
         }
         this.alProgresar?.(url, 1)
-        tr.terminar()
+        t.terminar()
       }
       leer()
         .catch((e0: unknown) => {
@@ -683,6 +711,8 @@ export class Cinta {
 /** La cinta del motor de la voz, o null si en este navegador no hace falta (o no se puede). */
 export function crearCinta(el: HTMLAudioElement): Cinta | null {
   if (!cintaDisponible()) return null
+  /* 0.7.4: habrá cinta: mp4box se trae ya, para que el primer capítulo no lo espere. */
+  cargarMp4box().catch(() => undefined)
   let forzado = false
   try {
     forzado = window.localStorage?.getItem('bah.cinta') === '1'
