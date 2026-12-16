@@ -13,8 +13,10 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -32,6 +34,9 @@ public class DatosAutomaticosRepository {
 
     public record Cambio(UUID id, UUID loteId, Long usuarioId, UUID ejemplarId, UUID obraId, JsonNode antes,
                          JsonNode despues, boolean portada, Long portadaMarca, boolean deshecho) { }
+
+    /** (0.7.4) En {@link #camposYaCompletados}: algun cambio automatico puso la portada. */
+    public static final String PORTADA = "portada";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
@@ -78,6 +83,72 @@ public class DatosAutomaticosRepository {
         if (usuarios.isEmpty()) return List.of();
         return jdbc.queryForList("SELECT id FROM bah_lib_ejemplar WHERE tipo = 'LIBRO' AND retirado_en IS NULL "
                 + "AND usuario_id = ANY (?) ORDER BY fecha_llegada, id", UUID.class, (Object) usuarios.toArray(Long[]::new));
+    }
+
+    // ------------------------------------------------------------------ repaso (0.7.4, V14)
+
+    /**
+     * (0.7.4) ¿Alguien uso la app en los ultimos {@code minutos}? Latidos de lectura o escucha (bah_lib_sesion, cada
+     * minuto mientras se lee o se escucha), progreso guardado (bah_lib_progreso) o eventos del reproductor
+     * (bah_lib_diario). Todo con la hora del SERVIDOR (last_update / creado_en), nunca la del movil.
+     */
+    public boolean enUsoReciente(int minutos) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT "
+                + "EXISTS (SELECT 1 FROM bah_lib_sesion WHERE last_update > now() - make_interval(mins => ?)) "
+                + "OR EXISTS (SELECT 1 FROM bah_lib_progreso WHERE last_update > now() - make_interval(mins => ?)) "
+                + "OR EXISTS (SELECT 1 FROM bah_lib_diario WHERE creado_en > now() - make_interval(mins => ?))",
+                Boolean.class, minutos, minutos, minutos));
+    }
+
+    /**
+     * (0.7.4) Libros YA existentes de estos usuarios a los que les falta algo que el completado sabe buscar (año,
+     * editorial, ISBN, sinopsis, generos, autores, saga, total de la saga, o la portada es automatica) y que no se
+     * repasaron en los ultimos {@code dias}. Los recien subidos (datos_pendientes) son de TareaCompletarDatos. Primero
+     * los nunca repasados.
+     */
+    public List<UUID> paraRepasar(Collection<Long> usuarios, int dias, int maximo) {
+        if (usuarios.isEmpty() || maximo <= 0) return List.of();
+        return jdbc.queryForList("SELECT e.id FROM bah_lib_ejemplar e JOIN bah_lib_obra o ON o.id = e.obra_id "
+                + "JOIN bah_lib_archivo a ON a.id = e.archivo_id "
+                + "WHERE e.usuario_id = ANY (?) AND e.tipo = 'LIBRO' AND e.retirado_en IS NULL AND NOT o.datos_pendientes "
+                + "AND a.estado_conversion = 'LISTO' AND a.metadatos_aplicados "
+                + "AND (o.datos_repasados_en IS NULL OR o.datos_repasados_en < now() - make_interval(days => ?)) "
+                + "AND (o.anio IS NULL OR COALESCE(btrim(o.editorial), '') = '' OR COALESCE(btrim(o.isbn), '') = '' "
+                + "  OR COALESCE(btrim(o.sinopsis), '') = '' OR cardinality(o.generos) = 0 OR cardinality(o.autores) = 0 "
+                + "  OR o.saga IS NULL OR o.total_saga IS NULL "
+                + "  OR (NOT o.portada_propia AND NOT (a.formato_original = 'EPUB' AND a.tiene_portada))) "
+                + "ORDER BY o.datos_repasados_en NULLS FIRST, e.fecha_llegada, e.id LIMIT ?",
+                UUID.class, usuarios.toArray(Long[]::new), dias, maximo);
+    }
+
+    public void marcarRepasada(UUID obraId) {
+        jdbc.update("UPDATE bah_lib_obra SET datos_repasados_en = now() WHERE id = ?", obraId);
+    }
+
+    public boolean yaRepasada(UUID obraId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT datos_repasados_en IS NOT NULL FROM bah_lib_obra WHERE id = ?",
+                Boolean.class, obraId));
+    }
+
+    /**
+     * (0.7.4) Los campos que algun cambio automatico (subida, lote o repaso, deshecho o no) ya puso alguna vez en esta
+     * obra, y "portada" si alguno puso la portada. Si hoy estan vacios es que alguien los vacio (a mano o deshaciendo):
+     * el repaso no los vuelve a poner.
+     */
+    public Set<String> camposYaCompletados(UUID obraId) {
+        Set<String> r = new HashSet<>(jdbc.queryForList(
+                "SELECT DISTINCT jsonb_object_keys(despues) FROM bah_lib_cambio_datos WHERE obra_id = ?", String.class, obraId));
+        if (Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM bah_lib_cambio_datos WHERE obra_id = ? AND portada)", Boolean.class, obraId))) {
+            r.add(PORTADA);
+        }
+        return r;
+    }
+
+    /** (0.7.4) El lote (APLICADO) del repaso de esa noche, si ya existe. */
+    public Optional<UUID> loteDeRepaso(String noche) {
+        return jdbc.queryForList("SELECT id FROM bah_lib_lote_datos WHERE informe ->> 'origen' = 'REPASO' "
+                + "AND informe ->> 'noche' = ? AND estado = 'APLICADO' ORDER BY creado LIMIT 1", UUID.class, noche).stream().findFirst();
     }
 
     // ------------------------------------------------------------------ sugerencias

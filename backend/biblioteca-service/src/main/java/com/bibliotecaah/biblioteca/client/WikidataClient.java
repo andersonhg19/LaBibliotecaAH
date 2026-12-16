@@ -98,6 +98,7 @@ public class WikidataClient {
         }
     };
     private long siguienteTurno;
+    private final java.util.concurrent.atomic.AtomicLong fallos = new java.util.concurrent.atomic.AtomicLong();
 
     public WikidataClient(@Qualifier("clienteDeWikidata") RestClient api,
                           @Qualifier("clienteDeWikidataSparql") RestClient sparql,
@@ -324,7 +325,7 @@ public class WikidataClient {
                     .header("Accept", "application/sparql-results+json").header("User-Agent", userAgent)
                     .retrieve().body(JsonNode.class);
             List<String> ids = new ArrayList<>();
-            if (r == null) throw new SinRespuesta("SPARQL sin cuerpo");
+            if (r == null) throw fallo("SPARQL sin cuerpo");
             for (JsonNode f : r.path("results").path("bindings")) {
                 String uri = f.path("w").path("value").asText("");
                 String q = uri.substring(uri.lastIndexOf('/') + 1);
@@ -333,7 +334,7 @@ public class WikidataClient {
             return ids;
         } catch (RestClientException ex) {
             log.warn("Wikidata (SPARQL) no respondio: {}", ex.getMessage());
-            throw new SinRespuesta(ex.getMessage());
+            throw fallo(ex.getMessage());
         }
     }
 
@@ -481,6 +482,20 @@ public class WikidataClient {
 
     // ------------------------------------------------------------------ piezas
 
+    /**
+     * (0.7.4) Cuantas veces Wikidata no respondio desde que arranco el servicio. Como lo publico nunca lanza (sin
+     * respuesta = sin saga), el repaso de datos compara este numero antes y despues de un libro: si subio, el libro
+     * queda para otra vuelta en vez de darse por repasado.
+     */
+    public long fallos() {
+        return fallos.get();
+    }
+
+    private SinRespuesta fallo(String mensaje) {
+        fallos.incrementAndGet();
+        return new SinRespuesta(mensaje);
+    }
+
     /** Wikidata no respondio: no se guarda en la cache (se vuelve a intentar la proxima vez). */
     private static final class SinRespuesta extends RuntimeException {
         SinRespuesta(String m) {
@@ -495,7 +510,7 @@ public class WikidataClient {
                 JsonNode r = api.get().uri(uri).header("Accept", "application/json").header("User-Agent", userAgent)
                         .retrieve().body(JsonNode.class);
                 if (r == null || r.has("error")) {
-                    throw new SinRespuesta(r == null ? "sin cuerpo" : r.path("error").path("info").asText("error"));
+                    throw fallo(r == null ? "sin cuerpo" : r.path("error").path("info").asText("error"));
                 }
                 return r;
             } catch (org.springframework.web.client.RestClientResponseException ex) {
@@ -508,10 +523,10 @@ public class WikidataClient {
                 }
                 if (espera >= 0) esperarAlMenos(Math.min(espera, ESPERA_MAXIMA_MS));
                 log.warn("Wikidata no respondio: {} {}", codigo, ex.getStatusText());
-                throw new SinRespuesta(ex.getMessage());
+                throw fallo(ex.getMessage());
             } catch (RestClientException ex) {
                 log.warn("Wikidata no respondio: {}", ex.getMessage());
-                throw new SinRespuesta(ex.getMessage());
+                throw fallo(ex.getMessage());
             }
         }
     }

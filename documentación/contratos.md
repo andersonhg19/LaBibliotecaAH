@@ -1,9 +1,34 @@
 # Contratos entre componentes — La Biblioteca AH
 
 > Fuente de verdad técnica compartida por `backend/`, `taller/` y `frontend/`.
-> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.15 — 2026-12-15 (La Biblioteca AH 0.7.3).**
+> Cualquier cambio aquí se anota en `seguimiento/bitacora.md`. **Versión 1.16 — 2026-12-16 (La Biblioteca AH 0.7.4).**
 
 ## Cambios
+
+### v1.16 — 2026-12-16 (0.7.4: repaso de datos en horas sin uso; aditivo)
+Flyway **V14** (aditiva, sin relleno): `bah_lib_obra.datos_repasados_en` (timestamptz, null = nunca repasada). Sin
+endpoints nuevos ni cambios en los DTO.
+- **`TareaRepasoDatos`**: completa poco a poco los libros que YA estaban (tipo LIBRO, convertidos, sin
+  `datos_pendientes`) a los que les falta algo que el completado sabe buscar (año, editorial, ISBN, sinopsis,
+  géneros, autores, saga, total de la saga, o portada automática), con el MISMO `CompletadorDeDatos` que al subir
+  (planear → coherencia → aplicar; ALTA rellena solo huecos, MEDIA deja sugerencia; lo escrito nunca se pisa; la
+  fuente `MANUAL` se queda).
+- **Solo si**: el usuario está en `DATOS_REPASO_USUARIOS` (ids separados por comas; **vacío = apagado**) y tiene
+  «Completar datos solos» encendido; la hora de `America/Bogota` está en `DATOS_REPASO_VENTANA` (`01:00-06:00`; puede
+  cruzar la medianoche; iguales = todo el día); y **nadie usó la app** en `DATOS_REPASO_SIN_USO_MINUTOS` (30): ni
+  latidos de lectura o escucha (`bah_lib_sesion.last_update`), ni progreso (`bah_lib_progreso.last_update`), ni
+  eventos del reproductor (`bah_lib_diario.creado_en`), de cualquier usuario y con la hora del servidor. Se vuelve a
+  mirar antes de cada libro.
+- **Ciclos**: una vuelta cada 10 min en su propio hilo, `DATOS_REPASO_POR_VUELTA` (3) libros por vuelta, primero los
+  nunca repasados; cada obra como mucho una vez cada `DATOS_REPASO_DIAS` (30) aunque no se encuentre nada. Los
+  frenos de Open Library (~1/s) y Wikidata (una cada 6,5 s sin contacto) son los de siempre. Si Open Library o
+  Wikidata no responden (`WikidataClient.fallos()` sube), el libro no se toca ni se marca y la vuelta para.
+- **Además del resto de reglas**: un campo (o la portada) que algún cambio automático ya puso y hoy está vacío no se
+  vuelve a poner (alguien lo vació o lo deshizo); la sugerencia solo se deja en el primer repaso de cada libro.
+- **Registro y deshacer**: `bah_lib_cambio_datos.origen = 'REPASO'` y un lote por noche en `bah_lib_lote_datos`
+  (`pedido_por` 0, estado `APLICADO`, `informe {origen: 'REPASO', noche: 'AAAA-MM-DD', ventana}`; `total` = libros con
+  algo, `hechos` = con cambios). `ops/completar-biblioteca.sh lote|deshacer <lote>` funcionan igual que con un lote
+  del admin.
 
 ### v1.15 — 2026-12-15 (0.7.3: sagas con Wikidata; aditivo)
 Flyway **V13** (aditiva, sin relleno): `bah_lib_obra.total_saga` (integer, null = no se sabe).

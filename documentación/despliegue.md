@@ -337,6 +337,15 @@ grande tarda); con una URL o un correo del dueño del servidor (nunca de un usua
 `query.wikidata.org`. Después de desplegar, repetir el ensayo
 (`ops/completar-biblioteca.sh ensayar`) y revisar las columnas «Saga (fuente)» y «Total» antes de aplicar.
 
+**0.7.4 (repaso de datos en horas sin uso)**: Flyway V14 aditiva (`datos_repasados_en`, sin relleno). Variables
+opcionales nuevas: `DATOS_REPASO_USUARIOS` (vacío = **apagado**; ids separados por comas), `DATOS_REPASO_VENTANA`
+(`01:00-06:00`, hora de Colombia), `DATOS_REPASO_SIN_USO_MINUTOS` (30), `DATOS_REPASO_POR_VUELTA` (3) y
+`DATOS_REPASO_DIAS` (30). Con un usuario en la lista y su «Completar datos solos» encendido, de madrugada y sin nadie
+leyendo ni escuchando, el servicio completa sus libros de antes poco a poco, con las mismas reglas que al subir.
+Nombrar SOLO los usuarios cuyo dueño lo quiera. Cada noche deja un lote (`docker logs <biblioteca> 2>&1 | grep
+"Repaso de datos: lote"`, o `SELECT id, informe->>'noche', total, hechos FROM bah_lib_lote_datos WHERE
+informe->>'origen' = 'REPASO'`) que se consulta o se deshace con `ops/completar-biblioteca.sh lote|deshacer <lote>`.
+
 ## Reclasificar la estructura tras desplegar la 0.4.0 (una vez; se puede repetir sin riesgo)
 
 Los libros convertidos antes de la 0.4.0 tienen `estructura.json` v1 (sin tipo ni región de capítulo ni `enVoz`):
