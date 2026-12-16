@@ -5,8 +5,7 @@
 
 ## Cambios
 
-<<<<<<< HEAD
-### v1.16 — 2026-12-16 (0.7.4: repaso de datos en horas sin uso; aditivo)
+### v1.16 — 2026-12-16 (0.7.4: repaso de datos en horas sin uso y la entrada en una petición; aditivo)
 Flyway **V14** (aditiva, sin relleno): `bah_lib_obra.datos_repasados_en` (timestamptz, null = nunca repasada). Sin
 endpoints nuevos ni cambios en los DTO.
 - **`TareaRepasoDatos`**: completa poco a poco los libros que YA estaban (tipo LIBRO, convertidos, sin
@@ -30,8 +29,6 @@ endpoints nuevos ni cambios en los DTO.
   (`pedido_por` 0, estado `APLICADO`, `informe {origen: 'REPASO', noche: 'AAAA-MM-DD', ventana}`; `total` = libros con
   algo, `hechos` = con cambios). `ops/completar-biblioteca.sh lote|deshacer <lote>` funcionan igual que con un lote
   del admin.
-=======
-### v1.16 — 2026-12-16 (0.7.4: la entrada en una petición; aditivo)
 - **`POST /v1/libros/entrada`** (sin cuerpo) → `EntradaDTO` `{leyendo, porLeer, recientes, estantes}`: lo que pinta la
   entrada de la web (estantería por colecciones, sin filtros) en UNA respuesta. Cada página es exactamente la de
   `/libros/all` con `LEYENDO`+`ULTIMO_ABIERTO` (0, 20), `POR_LEER`+`RECIENTES` (0, 24) y `TODO`+`RECIENTES` (0, 48);
@@ -39,7 +36,6 @@ endpoints nuevos ni cambios en los DTO.
   `[{estante: EstanteDTO, libros: EjemplarDTO[]}]` (los de `/estantes/{id}/libros`, en su orden). Solo lo del token.
   Las rutas de siempre no cambian. La web la usa al abrir la estantería y, si el servidor responde 404/405 (anterior
   a la 0.7.4), vuelve a las peticiones de antes. El service worker la guarda como lectura (copia sin red, `deCopia`).
->>>>>>> origin/perf/074-web
 
 ### v1.15 — 2026-12-15 (0.7.3: sagas con Wikidata; aditivo)
 Flyway **V13** (aditiva, sin relleno): `bah_lib_obra.total_saga` (integer, null = no se sabe).

@@ -2,7 +2,7 @@
   "expo": {
     "name": "La Biblioteca AH",
     "slug": "la-biblioteca-ah",
-    "version": "0.7.3",
+    "version": "0.7.4",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
